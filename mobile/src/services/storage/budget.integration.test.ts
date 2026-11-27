@@ -377,7 +377,7 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993: giữ đúng từng ch�
     occurredAt: '2026-12-20',
   });
   expect(
-    dbA.prepare('SELECT CAST(occurrence_id AS TEXT) AS id FROM event_occurrences').get()?.id,
+    dbA.prepare('SELECT CAST(local_id AS TEXT) AS id FROM event_occurrences').get()?.id,
   ).toBe(OCCURRENCE_A_ID);
   dbA.close();
   const dbB = openProfileDb(profileB);
@@ -388,7 +388,7 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993: giữ đúng từng ch�
     occurredAt: '2026-12-20',
   });
   expect(
-    dbB.prepare('SELECT CAST(occurrence_id AS TEXT) AS id FROM event_occurrences').get()?.id,
+    dbB.prepare('SELECT CAST(local_id AS TEXT) AS id FROM event_occurrences').get()?.id,
   ).toBe(OCCURRENCE_A_ID);
   dbB.close();
 

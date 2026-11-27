@@ -24,10 +24,7 @@ export async function getBudgetSummary(input: GetBudgetSummaryInput): Promise<Bu
         'SELECT server_user_id FROM local_profile WHERE slot = 1',
       );
       if (owner === null || owner.server_user_id !== profile.serverUserId) {
-        throw new BudgetError(
-          'PROFILE_MISMATCH',
-          'Hồ sơ không thuộc tài khoản đang mở',
-        );
+        throw new BudgetError('PROFILE_MISMATCH', 'Hồ sơ không thuộc tài khoản đang mở');
       }
 
       // Với ngân sách dịp, lần diễn ra phải tồn tại trong đúng hồ sơ này.
@@ -37,10 +34,7 @@ export async function getBudgetSummary(input: GetBudgetSummaryInput): Promise<Bu
           scope.occurrenceId,
         );
         if (found === null) {
-          throw new BudgetError(
-            'OCCURRENCE_NOT_FOUND',
-            'Lần diễn ra không tồn tại trong hồ sơ',
-          );
+          throw new BudgetError('OCCURRENCE_NOT_FOUND', 'Lần diễn ra không tồn tại trong hồ sơ');
         }
       }
 
@@ -92,7 +86,7 @@ export async function getBudgetSummary(input: GetBudgetSummaryInput): Promise<Bu
       }
 
       // Quyết định cảnh báo bằng BigInt TRƯỚC khi tính phần trăm hiển thị.
-      const alert = shouldAlert(
+      const isAlert = shouldAlert(
         actualSpendX100,
         budget.amount_x100,
         budget.alert_threshold_percent,
@@ -105,7 +99,7 @@ export async function getBudgetSummary(input: GetBudgetSummaryInput): Promise<Bu
         actualSpendX100,
         alertThresholdPercent: budget.alert_threshold_percent,
         percent,
-        alert,
+        alert: isAlert,
       };
     } catch (error) {
       await db.execAsync('ROLLBACK').catch(() => undefined);

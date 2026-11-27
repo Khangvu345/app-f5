@@ -13,8 +13,7 @@ import { Worker as MockWorker } from 'node:worker_threads';
 import { BudgetError } from '../../types/budget';
 import type { BudgetScope } from '../../types/budget';
 import type { LocalProfile } from '../../types/local-storage';
-import { getBudgetSummary } from './budget-read';
-import { saveBudget } from './budget-write';
+
 import {
   addExpense,
   AMOUNT_300_000_VND,
@@ -30,11 +29,12 @@ import {
   softDeleteExpense,
   updateExpenseAmount,
 } from './__fixtures__/budget-16';
+import { getBudgetSummary } from './budget-read';
+import { saveBudget } from './budget-write';
 import { linkGuestProfile, openAccountProfile, openGuestProfile } from './local-storage';
 
 jest.setTimeout(30000);
 
-// eslint-disable-next-line @typescript-eslint/naming-convention
 const mockDirectory = mkdtempSync(mockJoin(tmpdir(), 'giftmate-budget-16-'));
 
 jest.mock('expo-sqlite', () => ({
@@ -376,9 +376,9 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993: giữ đúng từng ch�
     amountX100: AMOUNT_300_000_VND,
     occurredAt: '2026-12-20',
   });
-  expect(
-    dbA.prepare('SELECT CAST(local_id AS TEXT) AS id FROM event_occurrences').get()?.id,
-  ).toBe(OCCURRENCE_A_ID);
+  expect(dbA.prepare('SELECT CAST(local_id AS TEXT) AS id FROM event_occurrences').get()?.id).toBe(
+    OCCURRENCE_A_ID,
+  );
   dbA.close();
   const dbB = openProfileDb(profileB);
   addExpense(dbB, {
@@ -387,9 +387,9 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993: giữ đúng từng ch�
     amountX100: '5000000',
     occurredAt: '2026-12-20',
   });
-  expect(
-    dbB.prepare('SELECT CAST(local_id AS TEXT) AS id FROM event_occurrences').get()?.id,
-  ).toBe(OCCURRENCE_A_ID);
+  expect(dbB.prepare('SELECT CAST(local_id AS TEXT) AS id FROM event_occurrences').get()?.id).toBe(
+    OCCURRENCE_A_ID,
+  );
   dbB.close();
 
   const summaryA = await getBudgetSummary({

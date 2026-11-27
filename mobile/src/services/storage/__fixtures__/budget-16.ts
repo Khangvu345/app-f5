@@ -5,7 +5,7 @@
 // Khi #12/#14 xong, thay phần seed khoản chi bằng luồng tạo khoản chi thật
 // rồi đọc lại tổng qua getBudgetSummary; các ca kiểm tra giữ nguyên.
 // Mọi ID 64 bit và số tiền _x100 đều là chuỗi thập phân, không dùng number.
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 
 // ID lần diễn ra mẫu, lớn hơn 2^53 - 1 để kiểm tra giữ đủ 64 bit.
 export const RECIPIENT_ID = '9007199254740991';

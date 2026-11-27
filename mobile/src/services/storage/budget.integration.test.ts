@@ -1,0 +1,441 @@
+/** @jest-environment node */
+// Kiểm thử tích hợp Issue #16 trên SQLite thật: gọi saveBudget và
+// getBudgetSummary qua đúng giao diện FE sẽ sử dụng, trên file hồ sơ thật
+// do openGuestProfile / linkGuestProfile mở. Khoản chi và lần diễn ra được
+// seed trực tiếp bằng SQL qua fixture budget-16 vì #12/#14 chưa ghép;
+// khi #12/#14 xong, thay phần seed khoản chi bằng luồng tạo khoản thật.
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join as mockJoin } from 'node:path';
+import { DatabaseSync as MockDatabaseSync } from 'node:sqlite';
+import { Worker as MockWorker } from 'node:worker_threads';
+
+import { BudgetError } from '../../types/budget';
+import type { BudgetScope } from '../../types/budget';
+import type { LocalProfile } from '../../types/local-storage';
+import { getBudgetSummary } from './budget-read';
+import { saveBudget } from './budget-write';
+import {
+  addExpense,
+  AMOUNT_300_000_VND,
+  AMOUNT_400_000_VND,
+  AMOUNT_450_000_VND,
+  AMOUNT_500_000_VND,
+  countBudgets,
+  EVENT_ID,
+  OCCURRENCE_A_ID,
+  OCCURRENCE_B_ID,
+  RECIPIENT_ID,
+  seedBudget16Base,
+  softDeleteExpense,
+  updateExpenseAmount,
+} from './__fixtures__/budget-16';
+import { linkGuestProfile, openAccountProfile, openGuestProfile } from './local-storage';
+
+jest.setTimeout(30000);
+
+// eslint-disable-next-line @typescript-eslint/naming-convention
+const mockDirectory = mkdtempSync(mockJoin(tmpdir(), 'giftmate-budget-16-'));
+
+jest.mock('expo-sqlite', () => ({
+  get defaultDatabaseDirectory() {
+    return mockDirectory;
+  },
+  openDatabaseAsync: async (name: string) => {
+    const worker = new MockWorker(
+      `
+      const { parentPort, workerData } = require('node:worker_threads');
+      const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(workerData);
+      parentPort.on('message', ({ id, action, sql, params }) => {
+        try {
+          let value;
+          if (action === 'exec') db.exec(sql);
+          if (action === 'run') { const r = db.prepare(sql).run(...params); value = { lastInsertRowId: Number(r.lastInsertRowid), changes: Number(r.changes) }; }
+          if (action === 'first') value = db.prepare(sql).get(...params) ?? null;
+          if (action === 'all') value = db.prepare(sql).all(...params);
+          if (action === 'close') db.close();
+          parentPort.postMessage({ id, value });
+        } catch (error) { parentPort.postMessage({ id, error: String(error) }); }
+      });
+    `,
+      { eval: true, workerData: mockJoin(mockDirectory, name) },
+    );
+    let next = 0;
+    const pending = new Map<
+      number,
+      { resolve: (value: unknown) => void; reject: (error: Error) => void }
+    >();
+    worker.on('message', ({ id, value, error }) => {
+      const request = pending.get(id);
+      pending.delete(id);
+      if (error) request?.reject(new Error(error));
+      else request?.resolve(value);
+    });
+    const call = (action: string, sql = '', params: (string | number | null)[] = []) =>
+      new Promise<unknown>((resolve, reject) => {
+        const id = next++;
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ id, action, sql, params });
+      });
+    return {
+      execAsync: (sql: string) => call('exec', sql),
+      runAsync: (sql: string, ...params: (string | number | null)[]) => call('run', sql, params),
+      getFirstAsync: (sql: string, ...params: (string | number | null)[]) =>
+        call('first', sql, params),
+      getAllAsync: (sql: string, ...params: (string | number | null)[]) => call('all', sql, params),
+      closeAsync: async () => {
+        await call('close');
+        await worker.terminate();
+      },
+    };
+  },
+}));
+
+beforeEach(() => {
+  for (const file of readdirSync(mockDirectory)) {
+    rmSync(mockJoin(mockDirectory, file), { force: true });
+  }
+});
+
+afterAll(() => rmSync(mockDirectory, { recursive: true, force: true }));
+
+const annual = (scopeYear: number): BudgetScope => ({ type: 'ANNUAL', scopeYear });
+const event = (occurrenceId: string): BudgetScope => ({ type: 'EVENT', occurrenceId });
+
+// Mở một hồ sơ tài khoản mới tinh và seed dữ liệu nền #16 vào file của nó.
+async function openSeededAccount(serverUserId: string): Promise<LocalProfile> {
+  const guest = await openGuestProfile();
+  const account = await linkGuestProfile(serverUserId, guest);
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, account.dbName));
+  seedBudget16Base(db);
+  db.close();
+  return account;
+}
+
+function openProfileDb(profile: LocalProfile): MockDatabaseSync {
+  return new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+}
+
+test('ngưỡng 500.000 VND, 80%: 300.000 chưa báo, 399.999 chưa báo, 400.000 bắt đầu báo, 450.000 báo', async () => {
+  const profile = await openSeededAccount('1001');
+  await saveBudget({
+    profile,
+    scope: annual(2026),
+    amountX100: AMOUNT_500_000_VND,
+    currency: 'VND',
+  });
+  const db = openProfileDb(profile);
+  addExpense(db, { localId: '1', amountX100: AMOUNT_300_000_VND, occurredAt: '2026-12-01' });
+  db.close();
+  let summary = await getBudgetSummary({ profile, scope: annual(2026), currency: 'VND' });
+  expect(summary).toEqual({
+    scope: annual(2026),
+    currency: 'VND',
+    budgetAmountX100: AMOUNT_500_000_VND,
+    actualSpendX100: AMOUNT_300_000_VND,
+    alertThresholdPercent: 80,
+    percent: 60,
+    alert: false,
+  });
+
+  // Thêm 99.999 VND nữa: tổng 399.999, dưới ngưỡng, hiển thị 79.9% (cắt bỏ phần lẻ).
+  const db2 = openProfileDb(profile);
+  addExpense(db2, { localId: '2', amountX100: '9999900', occurredAt: '2026-12-02' });
+  db2.close();
+  summary = await getBudgetSummary({ profile, scope: annual(2026), currency: 'VND' });
+  expect(summary.actualSpendX100).toBe('39999900');
+  expect(summary.percent).toBe(79.9);
+  expect(summary.alert).toBe(false);
+
+  // Thêm đúng 1 VND: tổng 400.000, chạm ngưỡng, bắt đầu cảnh báo.
+  const db3 = openProfileDb(profile);
+  addExpense(db3, { localId: '3', amountX100: '100', occurredAt: '2026-12-03' });
+  db3.close();
+  summary = await getBudgetSummary({ profile, scope: annual(2026), currency: 'VND' });
+  expect(summary.actualSpendX100).toBe(AMOUNT_400_000_VND);
+  expect(summary.percent).toBe(80);
+  expect(summary.alert).toBe(true);
+
+  // Thêm 50.000 VND nữa: tổng 450.000, 90%, vẫn cảnh báo.
+  const db4 = openProfileDb(profile);
+  addExpense(db4, { localId: '4', amountX100: '5000000', occurredAt: '2026-12-04' });
+  db4.close();
+  summary = await getBudgetSummary({ profile, scope: annual(2026), currency: 'VND' });
+  expect(summary.actualSpendX100).toBe(AMOUNT_450_000_VND);
+  expect(summary.percent).toBe(90);
+  expect(summary.alert).toBe(true);
+});
+
+test('đổi ngưỡng riêng rồi sửa số tiền ngân sách: giữ ngưỡng mới, chỉ một bản ghi', async () => {
+  const profile = await openSeededAccount('1002');
+  const created = await saveBudget({
+    profile,
+    scope: annual(2026),
+    amountX100: AMOUNT_500_000_VND,
+    currency: 'VND',
+    alertThresholdPercent: 90,
+  });
+  expect(created.alertThresholdPercent).toBe(90);
+  const updated = await saveBudget({
+    profile,
+    scope: annual(2026),
+    amountX100: '60000000',
+    currency: 'VND',
+  });
+  expect(updated.alertThresholdPercent).toBe(90);
+  expect(updated.amountX100).toBe('60000000');
+  expect(updated.budgetId).toBe(created.budgetId);
+  // Đổi đồng tiền cũng là cập nhật cùng bản ghi, không thêm bản ghi mới.
+  await saveBudget({
+    profile,
+    scope: annual(2026),
+    amountX100: '60000000',
+    currency: 'USD',
+  });
+  const db = openProfileDb(profile);
+  expect(countBudgets(db)).toBe(1);
+  expect(db.prepare('SELECT currency FROM budgets').get()?.currency).toBe('USD');
+  db.close();
+});
+
+test('hai lần diễn ra của cùng sự kiện và một khoản ngoài dịp: mỗi dịp chỉ nhận phần chi của mình', async () => {
+  const profile = await openSeededAccount('1003');
+  const db = openProfileDb(profile);
+  addExpense(db, {
+    localId: '1',
+    occurrenceId: OCCURRENCE_A_ID,
+    amountX100: '10000000',
+    occurredAt: '2026-12-20',
+  });
+  addExpense(db, {
+    localId: '2',
+    occurrenceId: OCCURRENCE_B_ID,
+    amountX100: '20000000',
+    occurredAt: '2026-12-21',
+  });
+  // Khoản ngoài dịp: không tính vào dịp nào, nhưng tính vào tổng năm.
+  addExpense(db, { localId: '3', amountX100: '5000000', occurredAt: '2026-12-22' });
+  // Khoản bị loại khỏi tổng thực chi (theo #14) không được tính vào đâu.
+  addExpense(db, {
+    localId: '4',
+    occurrenceId: OCCURRENCE_A_ID,
+    amountX100: '7000000',
+    occurredAt: '2026-12-23',
+    counted: false,
+  });
+  expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  db.close();
+
+  await saveBudget({
+    profile,
+    scope: event(OCCURRENCE_A_ID),
+    amountX100: '20000000',
+    currency: 'VND',
+  });
+  const summaryA = await getBudgetSummary({
+    profile,
+    scope: event(OCCURRENCE_A_ID),
+    currency: 'VND',
+  });
+  expect(summaryA.actualSpendX100).toBe('10000000');
+  expect(summaryA.percent).toBe(50);
+  expect(summaryA.alert).toBe(false);
+  const summaryB = await getBudgetSummary({
+    profile,
+    scope: event(OCCURRENCE_B_ID),
+    currency: 'VND',
+  });
+  expect(summaryB.actualSpendX100).toBe('20000000');
+  expect(summaryB.budgetAmountX100).toBeNull();
+  expect(summaryB.percent).toBeNull();
+  expect(summaryB.alert).toBeNull();
+  // Tổng năm nhận đủ các khoản hợp lệ, mỗi khoản một lần: 100.000 + 200.000 + 50.000.
+  const summaryYear = await getBudgetSummary({ profile, scope: annual(2026), currency: 'VND' });
+  expect(summaryYear.actualSpendX100).toBe('35000000');
+  expect(summaryYear.budgetAmountX100).toBeNull();
+});
+
+test('cùng kỳ nhưng có VND và USD: không cộng lẫn tiền, xem được tổng USD khi chưa đặt ngân sách USD', async () => {
+  const profile = await openSeededAccount('1004');
+  await saveBudget({
+    profile,
+    scope: annual(2026),
+    amountX100: AMOUNT_500_000_VND,
+    currency: 'VND',
+  });
+  const db = openProfileDb(profile);
+  addExpense(db, {
+    localId: '1',
+    amountX100: '10000000',
+    currency: 'VND',
+    occurredAt: '2026-12-01',
+  });
+  addExpense(db, { localId: '2', amountX100: '10000', currency: 'USD', occurredAt: '2026-12-01' });
+  db.close();
+  const summaryVnd = await getBudgetSummary({ profile, scope: annual(2026), currency: 'VND' });
+  expect(summaryVnd.budgetAmountX100).toBe(AMOUNT_500_000_VND);
+  expect(summaryVnd.actualSpendX100).toBe('10000000');
+  expect(summaryVnd.percent).toBe(20);
+  expect(summaryVnd.alert).toBe(false);
+  const summaryUsd = await getBudgetSummary({ profile, scope: annual(2026), currency: 'USD' });
+  expect(summaryUsd.budgetAmountX100).toBeNull();
+  expect(summaryUsd.actualSpendX100).toBe('10000');
+  expect(summaryUsd.alertThresholdPercent).toBeNull();
+  expect(summaryUsd.percent).toBeNull();
+  expect(summaryUsd.alert).toBeNull();
+});
+
+test('chưa có chi, chưa đặt ngân sách, sửa hoặc bỏ khoản đã tính: phân biệt tổng 0 với chưa có ngân sách', async () => {
+  const profile = await openSeededAccount('1005');
+  // Chưa có chi, chưa đặt ngân sách: tổng 0 nhưng ngân sách null.
+  let summary = await getBudgetSummary({ profile, scope: annual(2027), currency: 'VND' });
+  expect(summary.actualSpendX100).toBe('0');
+  expect(summary.budgetAmountX100).toBeNull();
+  expect(summary.percent).toBeNull();
+  expect(summary.alert).toBeNull();
+
+  // Đặt ngân sách khi chưa có chi: tổng 0, phần trăm 0, chưa cảnh báo.
+  await saveBudget({
+    profile,
+    scope: annual(2027),
+    amountX100: AMOUNT_500_000_VND,
+    currency: 'VND',
+  });
+  summary = await getBudgetSummary({ profile, scope: annual(2027), currency: 'VND' });
+  expect(summary.actualSpendX100).toBe('0');
+  expect(summary.percent).toBe(0);
+  expect(summary.alert).toBe(false);
+
+  // Chi 450.000 thì cảnh báo; sửa khoản xuống 100.000 thì cảnh báo tắt.
+  const db = openProfileDb(profile);
+  addExpense(db, { localId: '1', amountX100: AMOUNT_450_000_VND, occurredAt: '2027-01-05' });
+  db.close();
+  summary = await getBudgetSummary({ profile, scope: annual(2027), currency: 'VND' });
+  expect(summary.alert).toBe(true);
+  expect(summary.percent).toBe(90);
+  const db2 = openProfileDb(profile);
+  updateExpenseAmount(db2, '1', '10000000');
+  db2.close();
+  summary = await getBudgetSummary({ profile, scope: annual(2027), currency: 'VND' });
+  expect(summary.actualSpendX100).toBe('10000000');
+  expect(summary.percent).toBe(20);
+  expect(summary.alert).toBe(false);
+
+  // Bỏ khoản chi đã tính: tổng về 0, ngân sách vẫn còn, phân biệt được với chưa đặt ngân sách.
+  const db3 = openProfileDb(profile);
+  softDeleteExpense(db3, '1');
+  db3.close();
+  summary = await getBudgetSummary({ profile, scope: annual(2027), currency: 'VND' });
+  expect(summary.actualSpendX100).toBe('0');
+  expect(summary.budgetAmountX100).toBe(AMOUNT_500_000_VND);
+  expect(summary.percent).toBe(0);
+  expect(summary.alert).toBe(false);
+});
+
+test('hai hồ sơ có cùng ID dịp 9007199254740993: giữ đúng từng chữ số, cách ly A/B, đóng mở lại vẫn đúng', async () => {
+  const profileA = await openSeededAccount('2001');
+  const profileB = await openSeededAccount('2002');
+  expect(profileA.dbName).not.toBe(profileB.dbName);
+  // Khách chưa đăng nhập gọi tính năng ngân sách thì bị chặn, không ghi được.
+  const guest = await openGuestProfile();
+  await expect(
+    saveBudget({
+      profile: guest,
+      scope: event(OCCURRENCE_A_ID),
+      amountX100: AMOUNT_500_000_VND,
+      currency: 'VND',
+    }),
+  ).rejects.toBeInstanceOf(BudgetError);
+  await expect(
+    saveBudget({
+      profile: guest,
+      scope: event(OCCURRENCE_A_ID),
+      amountX100: AMOUNT_500_000_VND,
+      currency: 'VND',
+    }),
+  ).rejects.toMatchObject({ code: 'LOGIN_REQUIRED' });
+
+  // Cùng một ID dịp nhưng ngân sách và thực chi khác nhau ở từng hồ sơ.
+  await saveBudget({
+    profile: profileA,
+    scope: event(OCCURRENCE_A_ID),
+    amountX100: AMOUNT_500_000_VND,
+    currency: 'VND',
+  });
+  await saveBudget({
+    profile: profileB,
+    scope: event(OCCURRENCE_A_ID),
+    amountX100: '10000000',
+    currency: 'VND',
+  });
+  const dbA = openProfileDb(profileA);
+  addExpense(dbA, {
+    localId: '1',
+    occurrenceId: OCCURRENCE_A_ID,
+    amountX100: AMOUNT_300_000_VND,
+    occurredAt: '2026-12-20',
+  });
+  expect(
+    dbA.prepare('SELECT CAST(occurrence_id AS TEXT) AS id FROM event_occurrences').get()?.id,
+  ).toBe(OCCURRENCE_A_ID);
+  dbA.close();
+  const dbB = openProfileDb(profileB);
+  addExpense(dbB, {
+    localId: '1',
+    occurrenceId: OCCURRENCE_A_ID,
+    amountX100: '5000000',
+    occurredAt: '2026-12-20',
+  });
+  expect(
+    dbB.prepare('SELECT CAST(occurrence_id AS TEXT) AS id FROM event_occurrences').get()?.id,
+  ).toBe(OCCURRENCE_A_ID);
+  dbB.close();
+
+  const summaryA = await getBudgetSummary({
+    profile: profileA,
+    scope: event(OCCURRENCE_A_ID),
+    currency: 'VND',
+  });
+  expect(summaryA.budgetAmountX100).toBe(AMOUNT_500_000_VND);
+  expect(summaryA.actualSpendX100).toBe(AMOUNT_300_000_VND);
+  expect(summaryA.percent).toBe(60);
+  expect(summaryA.alert).toBe(false);
+  const summaryB = await getBudgetSummary({
+    profile: profileB,
+    scope: event(OCCURRENCE_A_ID),
+    currency: 'VND',
+  });
+  expect(summaryB.budgetAmountX100).toBe('10000000');
+  expect(summaryB.actualSpendX100).toBe('5000000');
+  expect(summaryB.percent).toBe(50);
+  expect(summaryB.alert).toBe(false);
+
+  // Đóng và mở lại file lúc offline (không có mạng trong cả quá trình test):
+  // mở lại hồ sơ A bằng openAccountProfile rồi đọc lại, kết quả phải như cũ.
+  const reopenedA = await openAccountProfile('2001');
+  expect(reopenedA.dbName).toBe(profileA.dbName);
+  const summaryAgain = await getBudgetSummary({
+    profile: reopenedA,
+    scope: event(OCCURRENCE_A_ID),
+    currency: 'VND',
+  });
+  expect(summaryAgain).toEqual(summaryA);
+  // Dữ liệu nền của lần diễn ra vẫn đủ 64 bit sau khi mở lại.
+  const dbAgain = openProfileDb(reopenedA);
+  expect(
+    dbAgain
+      .prepare(
+        'SELECT CAST(local_id AS TEXT) AS id FROM event_occurrences WHERE local_id = 9007199254740993',
+      )
+      .get()?.id,
+  ).toBe(OCCURRENCE_A_ID);
+  expect(dbAgain.prepare('SELECT count(*) AS count FROM events').get()?.count).toBe(1);
+  expect(dbAgain.prepare('SELECT CAST(local_id AS TEXT) AS id FROM events').get()?.id).toBe(
+    EVENT_ID,
+  );
+  expect(dbAgain.prepare('SELECT CAST(local_id AS TEXT) AS id FROM recipients').get()?.id).toBe(
+    RECIPIENT_ID,
+  );
+  dbAgain.close();
+});

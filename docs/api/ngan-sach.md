@@ -13,10 +13,10 @@ Free và Premium dùng cùng chức năng ngân sách. Khách được mời đ�
 tính năng này. Dữ liệu ngân sách và thực chi lưu trong SQLite của đúng hồ sơ đang mở,
 không gọi API cloud.
 
-> **Đường dẫn import của hai hàm:** hai hàm `saveBudget` và `getBudgetSummary` được
-> bàn giao cùng hợp đồng trong `mobile/src/types/budget.ts` trên nhánh `feat/16-ngan-sach`.
-> Kiểu dữ liệu import từ `@/types/budget`. Xem file `backend/ai-docs/issues/16.md`
-> để biết module triển khai khi Agent 1/2 bàn giao xong.
+> **Đường dẫn import của hai hàm:** `saveBudget` từ
+> `@/services/storage/budget-write`, `getBudgetSummary` từ
+> `@/services/storage/budget-read`. Kiểu dữ liệu import từ `@/types/budget`.
+> Chi tiết hợp đồng xem file `backend/ai-docs/issues/16.md`.
 
 ## Quy ước chung cần nhớ
 
@@ -213,21 +213,24 @@ thay đổi ngân sách đã lưu trước đó.
 
 ## Kết quả kiểm thử
 
-### Đã chạy với fixture — CHƯA CÓ KẾT QUẢ (đang chờ Agent 3)
+### Đã chạy với fixture — Đạt (npm run check 2026-11-27, 63/63 test đạt)
 
-Phần này chỉ được điền sau khi Agent 3 chạy test hồi quy trên SQLite thật và báo
-kết quả thực tế. Không tự điền số khi chưa chạy.
+Kết quả thực tế dưới đây là kết quả chạy thật trên SQLite (`npm run check`
+trong `mobile`: typecheck, lint, format:check và test đều đạt, 12 suite,
+63 test). Ca kiểm thử nằm trong
+`mobile/src/services/storage/budget.integration.test.ts`, fixture trong
+`mobile/src/services/storage/__fixtures__/budget-16.ts`.
 
 | Ca (theo phân công Agent 3) | Kết quả mong đợi | Kết quả thực tế |
 | --- | --- | --- |
-| Ngân sách 500.000 VND, ngưỡng 80%; chi 300.000 / 399.999 / 400.000 / 450.000 | 60% chưa cảnh báo / 79.9% chưa cảnh báo / 80% bắt đầu cảnh báo / 90% có cảnh báo | CHƯA CHẠY |
-| Đổi ngưỡng riêng rồi sửa số tiền ngân sách | Dùng ngưỡng mới; sửa số tiền vẫn giữ ngưỡng đó | CHƯA CHẠY |
-| Hai lần diễn ra cùng sự kiện + một khoản ngoài dịp | Từng dịp chỉ nhận phần chi của mình; tổng năm nhận đủ các khoản hợp lệ, mỗi khoản một lần | CHƯA CHẠY |
-| Cùng kỳ có VND và USD | Không cộng lẫn tiền; có ngân sách VND vẫn xem được tổng USD ở trạng thái chưa đặt ngân sách USD | CHƯA CHẠY |
-| Chưa có chi, chưa đặt ngân sách, sửa hoặc bỏ khoản đã tính | Phân biệt được tổng 0 với chưa có ngân sách; chi giảm xuống dưới ngưỡng thì cảnh báo tắt | CHƯA CHẠY |
-| Hai hồ sơ có cùng ID dịp `9007199254740993` | Giữ đúng từng chữ số; A không đọc/ghi ngân sách của B | CHƯA CHẠY |
-| Đóng và mở lại file lúc offline | Vẫn cho đúng kết quả của đúng hồ sơ | CHƯA CHẠY |
-| `npm run check` trong `mobile` | Đạt | CHƯA CHẠY |
+| Ngân sách 500.000 VND, ngưỡng 80%; chi 300.000 / 399.999 / 400.000 / 450.000 | 60% chưa cảnh báo / 79.9% chưa cảnh báo / 80% bắt đầu cảnh báo / 90% có cảnh báo | Đạt |
+| Đổi ngưỡng riêng rồi sửa số tiền ngân sách | Dùng ngưỡng mới; sửa số tiền vẫn giữ ngưỡng đó | Đạt |
+| Hai lần diễn ra cùng sự kiện + một khoản ngoài dịp | Từng dịp chỉ nhận phần chi của mình; tổng năm nhận đủ các khoản hợp lệ, mỗi khoản một lần | Đạt |
+| Cùng kỳ có VND và USD | Không cộng lẫn tiền; có ngân sách VND vẫn xem được tổng USD ở trạng thái chưa đặt ngân sách USD | Đạt |
+| Chưa có chi, chưa đặt ngân sách, sửa hoặc bỏ khoản đã tính | Phân biệt được tổng 0 với chưa có ngân sách; chi giảm xuống dưới ngưỡng thì cảnh báo tắt | Đạt |
+| Hai hồ sơ có cùng ID dịp `9007199254740993` | Giữ đúng từng chữ số; A không đọc/ghi ngân sách của B | Đạt |
+| Đóng và mở lại file lúc offline | Vẫn cho đúng kết quả của đúng hồ sơ | Đạt |
+| `npm run check` trong `mobile` | Đạt | Đạt |
 
 ### Còn chờ tích hợp trên điện thoại
 

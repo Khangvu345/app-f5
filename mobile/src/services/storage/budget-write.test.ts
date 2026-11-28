@@ -11,8 +11,11 @@ import { Worker as MockWorker } from 'node:worker_threads';
 import { BudgetError, type BudgetErrorCode, type BudgetScope } from '@/types/budget';
 import type { LocalProfile } from '@/types/local-storage';
 
+import { setBudgetTestProfile } from './__fixtures__/budget-auth';
 import { saveBudget } from './budget-write';
 import { linkGuestProfile, openAccountProfile, openGuestProfile } from './local-storage';
+
+jest.mock('@/store/auth.store', () => jest.requireActual('./__fixtures__/budget-auth'));
 
 jest.setTimeout(30000);
 
@@ -74,6 +77,7 @@ jest.mock('expo-sqlite', () => ({
 }));
 
 beforeEach(() => {
+  setBudgetTestProfile(null);
   for (const file of readdirSync(mockDirectory)) {
     rmSync(mockJoin(mockDirectory, file), { force: true });
   }
@@ -100,7 +104,9 @@ interface BudgetRow {
 // Mở một hồ sơ tài khoản mới tinh.
 async function openAccount(serverUserId: string): Promise<LocalProfile> {
   const guest = await openGuestProfile();
-  return linkGuestProfile(serverUserId, guest);
+  const profile = await linkGuestProfile(serverUserId, guest);
+  setBudgetTestProfile(profile);
+  return profile;
 }
 
 function openDb(profile: LocalProfile): MockDatabaseSync {
@@ -277,12 +283,14 @@ test('cách ly hồ sơ A/B và mở lại tài khoản vẫn cập nhật đún
   const accountA = await openAccount('1001');
   const accountB = await openAccount('1002');
   expect(accountA.dbName).not.toBe(accountB.dbName);
+  setBudgetTestProfile(accountA);
   const savedA = await saveBudget({
     profile: accountA,
     scope: annual(2026),
     amountX100: '50000000',
     currency: 'VND',
   });
+  setBudgetTestProfile(accountB);
   const savedB = await saveBudget({
     profile: accountB,
     scope: annual(2026),
@@ -304,6 +312,7 @@ test('cách ly hồ sơ A/B và mở lại tài khoản vẫn cập nhật đún
   // Đóng và mở lại file tài khoản A rồi lưu tiếp: vẫn đúng bản ghi của A.
   const reopenedA = await openAccountProfile('1001');
   expect(reopenedA.dbName).toBe(accountA.dbName);
+  setBudgetTestProfile(reopenedA);
   const updatedA = await saveBudget({
     profile: reopenedA,
     scope: annual(2026),
@@ -361,6 +370,7 @@ test('ngân sách dịp: dịp tồn tại thì lưu, dịp lạ hoặc dịp c�
   const dbB = openDb(accountB);
   seedOccurrence(dbB, OTHER_OCCURRENCE_ID);
   dbB.close();
+  setBudgetTestProfile(accountA);
   await expectBudgetError(
     saveBudget({
       profile: accountA,
@@ -370,6 +380,7 @@ test('ngân sách dịp: dịp tồn tại thì lưu, dịp lạ hoặc dịp c�
     }),
     'OCCURRENCE_NOT_FOUND',
   );
+  setBudgetTestProfile(accountB);
   const savedB = await saveBudget({
     profile: accountB,
     scope: event(OTHER_OCCURRENCE_ID),

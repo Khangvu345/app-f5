@@ -43,18 +43,16 @@ không gọi API cloud.
 
 ## Lấy hồ sơ hiện tại
 
-Hai hàm đều nhận `profile: LocalProfile` (`{ dbName, serverUserId }`). FE lấy hồ sơ
-hiện tại từ trạng thái auth (đã có sẵn `profile` trong auth store: khách thì
-`status: 'guest'`, đã đăng nhập thì `status: 'authenticated'`), hoặc mở trực tiếp
-bằng cách đã bàn giao ở #10 (xem [Bàn giao lưu trữ cục bộ](./local-storage.md)):
+Truyền `profile` của phiên hiện tại từ auth store của #10 vào cả hai hàm.
+Khi khởi động, chờ hydrate xong trước khi gọi. Với khách, hiển thị lời mời đăng nhập.
+Nếu một callback còn giữ hồ sơ A sau khi chuyển sang B, service trả `PROFILE_MISMATCH`.
+Sau đăng xuất, cùng callback đó nhận `LOGIN_REQUIRED`. Bỏ kết quả của màn hình cũ
+và xóa dữ liệu đang hiển thị khi đổi phiên. Chỉ tải lại cho hồ sơ hiện tại và chỉ
+lưu ngân sách theo một thao tác mới của người dùng.
 
-- Khách: `openGuestProfile()` — trả `LocalProfile` với `serverUserId` là `null`.
-- Đã đăng nhập: `openAccountProfile(user.id)` — `user.id` là ID tài khoản dạng chuỗi
-  thập phân từ phiên đăng nhập.
-
-Luôn truyền đúng `profile` của hồ sơ đang mở. Không tự mở file của hồ sơ khác:
-hàm kiểm tra tài khoản sở hữu file trước khi ghi/đọc và báo lỗi `PROFILE_MISMATCH`
-nếu không khớp.
+`actualSpendX100` luôn là chuỗi tiền nguyên, kể cả khi tổng nhiều khoản vượt
+giới hạn INTEGER 64 bit của SQLite. Giữ nguyên chuỗi khi định dạng tiền và dùng
+trường `alert` mà service trả về để hiển thị cảnh báo.
 
 ## Lưu ngân sách — `saveBudget`
 
@@ -163,12 +161,12 @@ báo mới bật và màn hình hiện 80%. FE phải lấy trạng thái cảnh
 
 | Mã | Khi nào | FE làm gì |
 | --- | --- | --- |
-| `LOGIN_REQUIRED` | Hồ sơ hiện tại là khách | Mời đăng nhập (xem trên đây) |
+| `LOGIN_REQUIRED` | Phiên chưa xác thực hoặc đã đăng xuất | Mời đăng nhập (xem trên đây) |
 | `INVALID_AMOUNT` | `amountX100` không phải số nguyên dương dạng chuỗi thập phân, hoặc vượt giới hạn schema | Báo lỗi nhập liệu, giữ nguyên ngân sách cũ |
 | `INVALID_CURRENCY` | `currency` không phải mã 3 chữ cái in hoa | Báo lỗi nhập liệu |
 | `INVALID_THRESHOLD` | `alertThresholdPercent` ngoài khoảng 1–100 | Báo lỗi nhập liệu |
 | `OCCURRENCE_NOT_FOUND` | `occurrenceId` không tồn tại trong đúng hồ sơ đang mở | Báo dịp không còn tồn tại, yêu cầu chọn lại dịp |
-| `PROFILE_MISMATCH` | `profile` truyền vào không khớp file hồ sơ (sai tài khoản sở hữu) | Không thử lại với hồ sơ khác; mở lại đúng hồ sơ hiện tại rồi gọi lại |
+| `PROFILE_MISMATCH` | `profile` truyền vào khác phiên đang hoạt động hoặc khác chủ sở hữu file | Bỏ thao tác cũ và tải lại dữ liệu cho hồ sơ hiện tại |
 
 Mọi lỗi đều ném `BudgetError` (xem `mobile/src/types/budget.ts`). Lỗi ghi không làm
 thay đổi ngân sách đã lưu trước đó.

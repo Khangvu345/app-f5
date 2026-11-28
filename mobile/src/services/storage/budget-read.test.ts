@@ -7,8 +7,11 @@ import { Worker as MockWorker } from 'node:worker_threads';
 
 import { BudgetError } from '@/types/budget';
 
+import { setBudgetTestProfile } from './__fixtures__/budget-auth';
 import { getBudgetSummary } from './budget-read';
 import { linkGuestProfile, openGuestProfile } from './local-storage';
+
+jest.mock('@/store/auth.store', () => jest.requireActual('./__fixtures__/budget-auth'));
 
 jest.setTimeout(30000);
 
@@ -71,6 +74,7 @@ jest.mock('expo-sqlite', () => ({
 }));
 
 beforeEach(() => {
+  setBudgetTestProfile(null);
   for (const file of readdirSync(mockDirectory)) {
     rmSync(mockJoin(mockDirectory, file), { force: true });
   }
@@ -133,6 +137,7 @@ async function expectBudgetError(promise: Promise<unknown>, code: string): Promi
 test('ngân sách năm chưa có chi thì tổng 0, phần trăm 0, chưa cảnh báo', async () => {
   const guest = await openGuestProfile();
   const account = await linkGuestProfile('9007199254740993', guest);
+  setBudgetTestProfile(account);
   seedSql(
     account.dbName,
     `INSERT INTO budgets(scope_type,scope_year,amount_x100,currency,alert_threshold_percent)
@@ -157,6 +162,7 @@ test('ngân sách năm chưa có chi thì tổng 0, phần trăm 0, chưa cảnh
 test('ngưỡng 80%: 300.000 → 60%, 399.999 → 79.9%, 400.000 → 80% cảnh báo, 450.000 → 90%', async () => {
   const guest = await openGuestProfile();
   const account = await linkGuestProfile('9007199254740993', guest);
+  setBudgetTestProfile(account);
   seedSql(
     account.dbName,
     `INSERT INTO budgets(scope_type,scope_year,amount_x100,currency,alert_threshold_percent)
@@ -200,6 +206,7 @@ test('ngưỡng 80%: 300.000 → 60%, 399.999 → 79.9%, 400.000 → 80% cảnh 
 test('có chi nhưng chưa đặt ngân sách thì vẫn trả tổng, các trường ngân sách null', async () => {
   const guest = await openGuestProfile();
   const account = await linkGuestProfile('9007199254740993', guest);
+  setBudgetTestProfile(account);
   seedExpense(account.dbName, 20, null, 1234500, 'VND', '2026-05-01');
   const summary = await getBudgetSummary({
     profile: account,
@@ -220,6 +227,7 @@ test('có chi nhưng chưa đặt ngân sách thì vẫn trả tổng, các trư
 test('ngân sách VND, xem USD thì ngân sách null nhưng vẫn trả tổng USD riêng', async () => {
   const guest = await openGuestProfile();
   const account = await linkGuestProfile('9007199254740993', guest);
+  setBudgetTestProfile(account);
   seedSql(
     account.dbName,
     `INSERT INTO budgets(scope_type,scope_year,amount_x100,currency,alert_threshold_percent)
@@ -250,6 +258,7 @@ test('khoản ngoài dịp tính vào năm nhưng không tính vào dịp', asyn
   const occurrenceId = '9007199254740993';
   const guest = await openGuestProfile();
   const account = await linkGuestProfile('9007199254740993', guest);
+  setBudgetTestProfile(account);
   seedOccurrence(account.dbName, occurrenceId, '2026-12-20');
   seedSql(
     account.dbName,
@@ -290,6 +299,7 @@ test('khoản ngoài dịp tính vào năm nhưng không tính vào dịp', asyn
 test('đọc lại sau khi sửa hoặc bỏ khoản chi thì tổng cập nhật theo', async () => {
   const guest = await openGuestProfile();
   const account = await linkGuestProfile('9007199254740993', guest);
+  setBudgetTestProfile(account);
   seedSql(
     account.dbName,
     `INSERT INTO budgets(scope_type,scope_year,amount_x100,currency,alert_threshold_percent)
@@ -324,6 +334,7 @@ test('đọc lại sau khi sửa hoặc bỏ khoản chi thì tổng cập nhậ
 test('ngân sách đã xóa mềm coi như chưa đặt', async () => {
   const guest = await openGuestProfile();
   const account = await linkGuestProfile('9007199254740993', guest);
+  setBudgetTestProfile(account);
   seedSql(
     account.dbName,
     `INSERT INTO budgets(scope_type,scope_year,amount_x100,currency,alert_threshold_percent)
@@ -358,6 +369,7 @@ test('khách thì lỗi LOGIN_REQUIRED', async () => {
 test('dịp không tồn tại trong hồ sơ thì lỗi OCCURRENCE_NOT_FOUND', async () => {
   const guest = await openGuestProfile();
   const account = await linkGuestProfile('9007199254740993', guest);
+  setBudgetTestProfile(account);
   await expectBudgetError(
     getBudgetSummary({
       profile: account,
@@ -371,6 +383,7 @@ test('dịp không tồn tại trong hồ sơ thì lỗi OCCURRENCE_NOT_FOUND', 
 test('sai hồ sơ thì lỗi PROFILE_MISMATCH', async () => {
   const guest = await openGuestProfile();
   const account = await linkGuestProfile('9007199254740993', guest);
+  setBudgetTestProfile(account);
   await expectBudgetError(
     getBudgetSummary({
       profile: { ...account, serverUserId: '9007199254740994' },
@@ -404,6 +417,7 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993 thì đọc đúng từng
   seedExpense(accountB.dbName, 20, occurrenceId, 6000000, 'VND', '2026-12-12');
 
   // A không đọc ngân sách hay khoản chi của B dù trùng ID dịp từng chữ số.
+  setBudgetTestProfile(accountA);
   const summaryA = await getBudgetSummary({
     profile: accountA,
     scope: { type: 'EVENT', occurrenceId },
@@ -416,6 +430,7 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993 thì đọc đúng từng
     percent: 53.3,
     alert: false,
   });
+  setBudgetTestProfile(accountB);
   const summaryB = await getBudgetSummary({
     profile: accountB,
     scope: { type: 'EVENT', occurrenceId },

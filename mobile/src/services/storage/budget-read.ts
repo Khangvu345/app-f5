@@ -1,18 +1,54 @@
 import * as SQLite from 'expo-sqlite';
 
-import type { BudgetSummary, GetBudgetSummaryInput } from '@/types/budget';
+import type { BudgetScope, BudgetSummary, GetBudgetSummaryInput } from '@/types/budget';
 import { BudgetError, computeDisplayPercent, shouldAlert } from '@/types/budget';
+
+import { assertActiveBudgetProfile } from './budget-access';
+
+async function readActualSpend(
+  db: SQLite.SQLiteDatabase,
+  scope: BudgetScope,
+  currency: string,
+): Promise<string> {
+  try {
+    const spend = await db.getFirstAsync<{ actual_spend_x100: string }>(
+      scope.type === 'ANNUAL'
+        ? `SELECT CAST(actual_spend_x100 AS TEXT) AS actual_spend_x100
+             FROM v_annual_spend WHERE scope_year = ? AND currency = ?`
+        : `SELECT CAST(actual_spend_x100 AS TEXT) AS actual_spend_x100
+             FROM v_occurrence_spend WHERE occurrence_id = ? AND currency = ?`,
+      scope.type === 'ANNUAL' ? scope.scopeYear : scope.occurrenceId,
+      currency,
+    );
+    return spend?.actual_spend_x100 ?? '0';
+  } catch (error) {
+    // SQLite SUM may overflow even when each individual expense is a valid INTEGER.
+    if (!(error instanceof Error) || !/integer overflow/i.test(error.message)) throw error;
+  }
+  const isAnnual = scope.type === 'ANNUAL';
+  const filter = isAnnual ? 'CAST(substr(occurred_at, 1, 4) AS INTEGER)' : 'occurrence_id';
+  const rows = db.getEachAsync<{ amount: string }>(
+    `SELECT CAST(amount_x100 AS TEXT) AS amount FROM v_actual_expenses WHERE ${filter} = ? AND currency = ?`,
+    isAnnual ? scope.scopeYear : scope.occurrenceId,
+    currency,
+  );
+  let total = 0n;
+  for await (const row of rows) total += BigInt(row.amount);
+  return total.toString();
+}
 
 // Đọc ngân sách và tổng thực chi của một phạm vi trong cùng một giao dịch
 // đọc, rồi tính trạng thái cảnh báo. Chỉ đọc, không ghi gì vào file hồ sơ.
 // Mọi số tiền _x100 trả về là chuỗi thập phân, kể cả khi vượt 2^53 - 1.
 export async function getBudgetSummary(input: GetBudgetSummaryInput): Promise<BudgetSummary> {
-  const { profile, scope, currency } = input;
+  assertActiveBudgetProfile(input.profile);
+  const summary = await readProfileSummary(input);
+  assertActiveBudgetProfile(input.profile);
+  return summary;
+}
 
-  // Khách chưa đăng nhập thì mời đăng nhập, không mở file hồ sơ.
-  if (profile.serverUserId === null) {
-    throw new BudgetError('LOGIN_REQUIRED', 'Cần đăng nhập để xem ngân sách');
-  }
+async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetSummary> {
+  const { profile, scope, currency } = input;
 
   const db = await SQLite.openDatabaseAsync(profile.dbName, { useNewConnection: true });
   try {
@@ -57,19 +93,8 @@ export async function getBudgetSummary(input: GetBudgetSummaryInput): Promise<Bu
 
       // Tổng thực chi từ view của #14: khoản ngoài dịp vẫn tính vào tổng năm
       // theo occurred_at, khoản không hợp lệ đã bị view loại từ trước.
-      const spend = await db.getFirstAsync<{ actual_spend_x100: string }>(
-        scope.type === 'ANNUAL'
-          ? `SELECT CAST(actual_spend_x100 AS TEXT) AS actual_spend_x100
-             FROM v_annual_spend WHERE scope_year = ? AND currency = ?`
-          : `SELECT CAST(actual_spend_x100 AS TEXT) AS actual_spend_x100
-             FROM v_occurrence_spend WHERE occurrence_id = ? AND currency = ?`,
-        scope.type === 'ANNUAL' ? scope.scopeYear : scope.occurrenceId,
-        currency,
-      );
+      const actualSpendX100 = await readActualSpend(db, scope, currency);
       await db.execAsync('COMMIT');
-
-      // Chưa có khoản chi thì tổng bằng 0.
-      const actualSpendX100 = spend === null ? '0' : spend.actual_spend_x100;
 
       // Chưa đặt ngân sách cho phạm vi và đồng tiền đang xem: vẫn trả tổng,
       // các trường ngân sách, phần trăm và cảnh báo là null.

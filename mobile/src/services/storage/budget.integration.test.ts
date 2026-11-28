@@ -29,13 +29,20 @@ import {
   softDeleteExpense,
   updateExpenseAmount,
 } from './__fixtures__/budget-16';
+import { setBudgetTestProfile } from './__fixtures__/budget-auth';
 import { getBudgetSummary } from './budget-read';
 import { saveBudget } from './budget-write';
 import { linkGuestProfile, openAccountProfile, openGuestProfile } from './local-storage';
 
+jest.mock('@/store/auth.store', () => jest.requireActual('./__fixtures__/budget-auth'));
+
 jest.setTimeout(30000);
 
 const mockDirectory = mkdtempSync(mockJoin(tmpdir(), 'giftmate-budget-16-'));
+
+async function* mockEachRow(result: Promise<unknown>) {
+  yield* (await result) as object[];
+}
 
 jest.mock('expo-sqlite', () => ({
   get defaultDatabaseDirectory() {
@@ -84,6 +91,8 @@ jest.mock('expo-sqlite', () => ({
       getFirstAsync: (sql: string, ...params: (string | number | null)[]) =>
         call('first', sql, params),
       getAllAsync: (sql: string, ...params: (string | number | null)[]) => call('all', sql, params),
+      getEachAsync: (sql: string, ...params: (string | number | null)[]) =>
+        mockEachRow(call('all', sql, params)),
       closeAsync: async () => {
         await call('close');
         await worker.terminate();
@@ -93,6 +102,7 @@ jest.mock('expo-sqlite', () => ({
 }));
 
 beforeEach(() => {
+  setBudgetTestProfile(null);
   for (const file of readdirSync(mockDirectory)) {
     rmSync(mockJoin(mockDirectory, file), { force: true });
   }
@@ -110,6 +120,7 @@ async function openSeededAccount(serverUserId: string): Promise<LocalProfile> {
   const db = new MockDatabaseSync(mockJoin(mockDirectory, account.dbName));
   seedBudget16Base(db);
   db.close();
+  setBudgetTestProfile(account);
   return account;
 }
 
@@ -357,12 +368,14 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993: giữ đúng từng ch�
   ).rejects.toMatchObject({ code: 'LOGIN_REQUIRED' });
 
   // Cùng một ID dịp nhưng ngân sách và thực chi khác nhau ở từng hồ sơ.
+  setBudgetTestProfile(profileA);
   await saveBudget({
     profile: profileA,
     scope: event(OCCURRENCE_A_ID),
     amountX100: AMOUNT_500_000_VND,
     currency: 'VND',
   });
+  setBudgetTestProfile(profileB);
   await saveBudget({
     profile: profileB,
     scope: event(OCCURRENCE_A_ID),
@@ -392,6 +405,7 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993: giữ đúng từng ch�
   );
   dbB.close();
 
+  setBudgetTestProfile(profileA);
   const summaryA = await getBudgetSummary({
     profile: profileA,
     scope: event(OCCURRENCE_A_ID),
@@ -401,6 +415,7 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993: giữ đúng từng ch�
   expect(summaryA.actualSpendX100).toBe(AMOUNT_300_000_VND);
   expect(summaryA.percent).toBe(60);
   expect(summaryA.alert).toBe(false);
+  setBudgetTestProfile(profileB);
   const summaryB = await getBudgetSummary({
     profile: profileB,
     scope: event(OCCURRENCE_A_ID),
@@ -415,6 +430,7 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993: giữ đúng từng ch�
   // mở lại hồ sơ A bằng openAccountProfile rồi đọc lại, kết quả phải như cũ.
   const reopenedA = await openAccountProfile('2001');
   expect(reopenedA.dbName).toBe(profileA.dbName);
+  setBudgetTestProfile(reopenedA);
   const summaryAgain = await getBudgetSummary({
     profile: reopenedA,
     scope: event(OCCURRENCE_A_ID),
@@ -438,4 +454,62 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993: giữ đúng từng ch�
     RECIPIENT_ID,
   );
   dbAgain.close();
+});
+
+test('tham chiếu A cũ bị chặn sau khi chuyển sang B hoặc đăng xuất', async () => {
+  const a = await openSeededAccount('101');
+  const b = await openSeededAccount('102');
+  const request = { profile: a, scope: annual(2026), currency: 'VND' };
+  async function expectBlocked(code: string) {
+    await expect(saveBudget({ ...request, amountX100: '100' })).rejects.toMatchObject({ code });
+    await expect(getBudgetSummary(request)).rejects.toMatchObject({ code });
+  }
+  setBudgetTestProfile(b);
+  await expectBlocked('PROFILE_MISMATCH');
+  setBudgetTestProfile(null);
+  await expectBlocked('LOGIN_REQUIRED');
+  for (const profile of [a, b]) {
+    const db = openProfileDb(profile);
+    expect(countBudgets(db)).toBe(0);
+    db.close();
+  }
+});
+
+test('tổng vượt INTEGER 64 bit vẫn chính xác theo năm, dịp và đồng tiền', async () => {
+  const profile = await openSeededAccount('103');
+  const db = openProfileDb(profile);
+  for (let i = 1; i <= 10; i++) {
+    addExpense(db, {
+      localId: String(i),
+      occurrenceId: OCCURRENCE_A_ID,
+      amountX100: '999999999999999999',
+      occurredAt: '2026-12-20',
+    });
+  }
+  addExpense(db, { localId: '11', amountX100: '1', occurredAt: '2026-12-20' });
+  addExpense(db, {
+    localId: '12',
+    occurrenceId: OCCURRENCE_A_ID,
+    currency: 'USD',
+    amountX100: '7',
+    occurredAt: '2026-12-20',
+  });
+  addExpense(db, {
+    localId: '13',
+    occurrenceId: OCCURRENCE_A_ID,
+    counted: false,
+    amountX100: '3',
+    occurredAt: '2026-12-20',
+  });
+  db.close();
+  const occurrence = { profile, scope: event(OCCURRENCE_A_ID), currency: 'VND' };
+  await saveBudget({ ...occurrence, amountX100: '999999999999999999' });
+  expect(await getBudgetSummary(occurrence)).toMatchObject({
+    actualSpendX100: '9999999999999999990',
+    alert: true,
+    percent: 1000,
+  });
+  expect(await getBudgetSummary({ ...occurrence, scope: annual(2026) })).toMatchObject({
+    actualSpendX100: '9999999999999999991',
+  });
 });

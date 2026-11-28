@@ -2,6 +2,8 @@ import * as SQLite from 'expo-sqlite';
 
 import { BudgetError, type SaveBudgetInput, type SaveBudgetResult } from '@/types/budget';
 
+import { assertActiveBudgetProfile } from './budget-access';
+
 // Số tiền _x100 lớn nhất cho phép theo CHECK của bảng budgets.
 const MAX_AMOUNT_X100 = 999999999999999999n;
 
@@ -72,10 +74,7 @@ function checkOccurrenceId(value: string): void {
 // trong một giao dịch BEGIN IMMEDIATE nên ghi lỗi thì giữ nguyên ngân sách cũ.
 export async function saveBudget(input: SaveBudgetInput): Promise<SaveBudgetResult> {
   const { profile } = input;
-  // Khách chưa đăng nhập không được ghi ngân sách.
-  if (profile.serverUserId === null) {
-    throw new BudgetError('LOGIN_REQUIRED', 'Cần đăng nhập để đặt ngân sách');
-  }
+  assertActiveBudgetProfile(profile);
   // Không mở file có tên ngoài quy ước của #10 để tránh tạo file lạ.
   if (!PROFILE_FILE.test(profile.dbName)) {
     throw new BudgetError('PROFILE_MISMATCH', 'Hồ sơ không hợp lệ');
@@ -159,6 +158,7 @@ export async function saveBudget(input: SaveBudgetInput): Promise<SaveBudgetResu
       if (!saved || saved.deleted_at !== null) {
         throw new Error('Không đọc lại được ngân sách vừa lưu');
       }
+      assertActiveBudgetProfile(profile);
       await db.execAsync('COMMIT');
       return {
         budgetId: saved.local_id,

@@ -1,7 +1,15 @@
+import { isRunningInExpoGo } from 'expo';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
+import { Platform } from 'react-native';
 
-import { notificationScheduler, parseReminderRequest } from './notification.scheduler';
+import {
+  notificationScheduler,
+  parseReminderRequest,
+  REMINDER_CHANNEL_ID,
+} from './notification.scheduler';
 
+jest.mock('expo', () => ({ isRunningInExpoGo: jest.fn() }));
 jest.mock('expo-notifications', () => ({
   getAllScheduledNotificationsAsync: jest.fn(),
   getPermissionsAsync: jest.fn(),
@@ -33,6 +41,8 @@ beforeEach(() => {
   mocked.cancelScheduledNotificationAsync.mockResolvedValue(undefined);
 });
 
+afterEach(() => jest.restoreAllMocks());
+
 describe('parseReminderRequest', () => {
   it('nhận dữ liệu đúng dạng và từ chối dữ liệu sai', () => {
     expect(parseReminderRequest(request(null))).toEqual(request(null));
@@ -42,6 +52,37 @@ describe('parseReminderRequest', () => {
 });
 
 describe('ensureScheduled', () => {
+  it('dùng kênh mặc định trên Android Expo Go', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    jest.mocked(isRunningInExpoGo).mockReturnValue(true);
+
+    await expect(
+      notificationScheduler.ensureScheduled('op-1', request(futureFireAt())),
+    ).resolves.toBe(true);
+    expect(mocked.setNotificationChannelAsync).not.toHaveBeenCalled();
+    expect(mocked.scheduleNotificationAsync.mock.calls[0][0].trigger).toMatchObject({
+      type: 'date',
+      channelId: undefined,
+    });
+  });
+
+  it('dùng kênh nhắc riêng trong bản Android cài riêng', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    jest.mocked(isRunningInExpoGo).mockReturnValue(false);
+
+    await expect(
+      notificationScheduler.ensureScheduled('op-1', request(futureFireAt())),
+    ).resolves.toBe(true);
+    expect(mocked.setNotificationChannelAsync).toHaveBeenCalledWith(REMINDER_CHANNEL_ID, {
+      name: 'Nhắc nhở',
+      importance: AndroidImportance.DEFAULT,
+    });
+    expect(mocked.scheduleNotificationAsync.mock.calls[0][0].trigger).toMatchObject({
+      type: 'date',
+      channelId: REMINDER_CHANNEL_ID,
+    });
+  });
+
   it('đặt lịch với identifier = operationId', async () => {
     await expect(
       notificationScheduler.ensureScheduled('op-1', request(futureFireAt())),

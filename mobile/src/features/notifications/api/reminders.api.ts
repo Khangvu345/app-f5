@@ -7,6 +7,7 @@ import {
 } from '@/services/storage/local-db';
 import {
   getTrialUsage,
+  PendingReminderConflictError,
   reconcileReminders,
   scheduleReminder,
 } from '@/services/storage/local-storage';
@@ -438,14 +439,22 @@ export async function saveReminderRules(
 ): Promise<SaveRemindersResult> {
   const context = makeContext(profile, eventId, options);
   return serializeReminders(context, async () => {
-    const result = await applyReminderRules(context, rules);
-    if (result.outcome !== 'limit-reached' || (await getReminderTrialRemaining(profile)) === 0) {
+    const apply = () =>
+      applyReminderRules(context, rules).catch((error: unknown) => {
+        if (error instanceof PendingReminderConflictError) {
+          return { outcome: 'schedule-pending' } as const;
+        }
+        throw error;
+      });
+    const result = await apply();
+    if (result.outcome === 'limit-reached' && (await getReminderTrialRemaining(profile)) === 0) {
       return result;
     }
+    if (result.outcome !== 'limit-reached' && result.outcome !== 'schedule-pending') return result;
 
     // SQLite reserves a slot during scheduling. Only OS-confirmed reminders count as used.
     await reconcileReminders(context.scheduler).catch(() => undefined);
-    const retried = await applyReminderRules(context, rules);
+    const retried = await apply();
     if (retried.outcome === 'limit-reached' && (await getReminderTrialRemaining(profile)) !== 0) {
       return { outcome: 'schedule-pending' };
     }

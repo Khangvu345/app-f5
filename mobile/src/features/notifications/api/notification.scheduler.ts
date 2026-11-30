@@ -1,3 +1,4 @@
+import { isRunningInExpoGo } from 'expo';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
@@ -25,14 +26,6 @@ export function parseReminderRequest(value: JsonValue): ReminderRequest | null {
   return { eventId, daysBefore, title, body, fireAt };
 }
 
-async function ensureAndroidChannel(): Promise<void> {
-  if (Platform.OS !== 'android') return;
-  await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
-    name: 'Nhắc nhở',
-    importance: AndroidImportance.DEFAULT,
-  });
-}
-
 async function isGranted(): Promise<boolean> {
   const permission = await Notifications.getPermissionsAsync();
   return permission.granted;
@@ -56,7 +49,15 @@ export const notificationScheduler: ReminderScheduler = {
     if (!fireAt || fireAt.getTime() <= Date.now()) return false;
     // Chưa được cấp quyền: hệ điều hành sẽ không hiện thông báo nên từ chối chắc chắn.
     if (!(await isGranted())) return false;
-    await ensureAndroidChannel();
+    // Expo Go supplies a fallback channel. Use a dedicated channel in the Android app build.
+    const channelId =
+      Platform.OS === 'android' && !isRunningInExpoGo() ? REMINDER_CHANNEL_ID : undefined;
+    if (channelId) {
+      await Notifications.setNotificationChannelAsync(channelId, {
+        name: 'Nhắc nhở',
+        importance: AndroidImportance.DEFAULT,
+      });
+    }
     const identifier = await Notifications.scheduleNotificationAsync({
       identifier: operationId,
       content: {
@@ -67,7 +68,7 @@ export const notificationScheduler: ReminderScheduler = {
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date: fireAt,
-        channelId: REMINDER_CHANNEL_ID,
+        channelId,
       },
     });
     if (identifier !== operationId) {

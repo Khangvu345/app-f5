@@ -429,6 +429,8 @@ export function scheduleReminder(input: ReminderWrite, scheduler: ReminderSchedu
   return writeReminder(input, scheduler, false);
 }
 
+export class PendingReminderConflictError extends Error {}
+
 async function writeReminder(
   input: ReminderWrite,
   scheduler: ReminderScheduler,
@@ -472,11 +474,13 @@ async function writeReminder(
         input.operationId,
       );
       if (previous) {
-        if (
-          previous.kind !== 'reminder' ||
-          previous.profile_id !== id ||
-          previous.payload !== payload
-        ) {
+        if (previous.kind !== 'reminder' || previous.profile_id !== id) {
+          throw new Error('Operation ID already used');
+        }
+        if (previous.payload !== payload) {
+          if (previous.state === 'pending') {
+            throw new PendingReminderConflictError('A previous reminder schedule is still pending');
+          }
           throw new Error('Operation ID already used');
         }
         return previous.state;

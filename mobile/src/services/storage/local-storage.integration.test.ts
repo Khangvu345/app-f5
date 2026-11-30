@@ -31,6 +31,7 @@ import {
 } from './local-storage';
 
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+jest.mock('expo', () => ({ isRunningInExpoGo: () => false }));
 jest.mock('expo-notifications', () => ({ AndroidImportance: { DEFAULT: 3 } }));
 jest.mock('@/features/notifications/store/notification-prefs.store', () => ({
   useNotificationPrefsStore: { getState: () => ({ isPrivate: true }) },
@@ -637,13 +638,16 @@ test('reminders charge on first OS acceptance, recover a pending result and canc
   expect((await getTrialUsage()).reminder).toBe(0);
   expect(os.size).toBe(1);
   isUncertain = false;
-  await reconcileReminders(scheduler);
+  const changedRule = { ...rule, reminderTime: '09:00' };
+  await expect(
+    saveReminderRules(profile, f.event_id, [changedRule], { now, scheduler }),
+  ).resolves.toEqual({ outcome: 'saved' });
   expect((await getTrialUsage()).reminder).toBe(1);
-  expect([...os.values()]).toEqual(['2026-12-13T01:00:00.000Z']);
+  expect([...os.values()]).toEqual(['2026-12-13T02:00:00.000Z']);
 
   await updateEvent(profile, f.event_id, { ...eventDraft, day: 27 }, '2026-12-01');
   await refreshEventReminders(profile, f.event_id, { now, scheduler });
-  expect([...os.values()]).toEqual(['2026-12-20T01:00:00.000Z']);
+  expect([...os.values()]).toEqual(['2026-12-20T02:00:00.000Z']);
   expect((await getTrialUsage()).reminder).toBe(1);
   await deleteEvent(profile, f.event_id, 'THIS', f.occurrence_id);
   await refreshEventReminders(profile, f.event_id, { now, scheduler });

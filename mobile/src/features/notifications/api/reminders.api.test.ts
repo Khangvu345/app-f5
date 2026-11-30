@@ -1,6 +1,7 @@
 import { queryAll, queryFirst } from '@/services/storage/local-db';
 import {
   getTrialUsage,
+  PendingReminderConflictError,
   reconcileReminders,
   scheduleReminder,
 } from '@/services/storage/local-storage';
@@ -17,6 +18,7 @@ jest.mock('@/services/storage/local-db', () => ({
 }));
 jest.mock('@/services/storage/local-storage', () => ({
   getTrialUsage: jest.fn(),
+  PendingReminderConflictError: class extends Error {},
   reconcileReminders: jest.fn(),
   scheduleReminder: jest.fn(),
 }));
@@ -150,6 +152,28 @@ describe('saveReminderRules', () => {
 
     expect(reconcileReminders).toHaveBeenCalledWith(scheduler);
     expect(mockedSchedule).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({ outcome: 'saved' });
+  });
+
+  it('thử lại giờ mới sau khi đối soát lịch cũ trùng mã thao tác', async () => {
+    setupRows();
+    setupRows();
+    mockedSchedule
+      .mockRejectedValueOnce(new PendingReminderConflictError())
+      .mockResolvedValueOnce('created');
+
+    const result = await saveReminderRules(
+      profile,
+      '1',
+      [{ daysBefore: 0, reminderTime: '09:00', isEnabled: true }],
+      { scheduler, now },
+    );
+
+    expect(reconcileReminders).toHaveBeenCalledWith(scheduler);
+    expect(mockedSchedule).toHaveBeenCalledTimes(2);
+    expect(mockedSchedule.mock.calls[1][0].request).toMatchObject({
+      fireAt: '2026-11-03T02:00:00.000Z',
+    });
     expect(result).toEqual({ outcome: 'saved' });
   });
 

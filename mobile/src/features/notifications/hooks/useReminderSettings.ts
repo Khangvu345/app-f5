@@ -16,14 +16,14 @@ import { useNotificationPrefsStore } from '../store/notification-prefs.store';
 import type {
   ReminderDays,
   ReminderEventInfo,
+  SaveRemindersOutcome,
   SnoozeOption,
   SnoozeResult,
 } from '../types/notifications.types';
 import { DEFAULT_REMINDER_TIME, isValidReminderTime, REMINDER_DAYS } from '../utils/reminderTime';
 
 type LoadStatus = 'loading' | 'ready' | 'error';
-export type SaveNotice =
-  'saved' | 'limit-reached' | 'selection-limit' | 'permission-denied' | 'error' | null;
+export type SaveNotice = SaveRemindersOutcome | 'selection-limit' | 'error' | null;
 
 /** Chọn một mốc để khách có thể đặt nhắc mà không dùng nhiều lượt chỉ với một lần lưu. */
 const GUEST_DEFAULT_DAYS: readonly ReminderDays[] = [0];
@@ -152,7 +152,7 @@ export function useReminderSettings(eventId: string) {
         days.map((daysBefore) => ({ daysBefore, reminderTime: time, isEnabled })),
         { isPrivate },
       );
-      setNotice(result.outcome === 'saved' ? 'saved' : result.outcome);
+      setNotice(result.outcome);
       setSaved(result.outcome === 'saved');
       await load();
       return result.outcome === 'saved';

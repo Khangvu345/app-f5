@@ -5,7 +5,11 @@ import {
   runInTransaction,
   toLocalId,
 } from '@/services/storage/local-db';
-import { getTrialUsage, scheduleReminder } from '@/services/storage/local-storage';
+import {
+  getTrialUsage,
+  reconcileReminders,
+  scheduleReminder,
+} from '@/services/storage/local-storage';
 import type { LocalProfile, ReminderScheduler } from '@/types/local-storage';
 
 import { useNotificationPrefsStore } from '../store/notification-prefs.store';
@@ -433,7 +437,25 @@ export async function saveReminderRules(
   options: ReminderApiOptions = {},
 ): Promise<SaveRemindersResult> {
   const context = makeContext(profile, eventId, options);
-  return serializeReminders(context, () => applyReminderRules(context, rules));
+  return serializeReminders(context, async () => {
+    const result = await applyReminderRules(context, rules);
+    if (result.outcome !== 'limit-reached' || (await getReminderTrialRemaining(profile)) === 0) {
+      return result;
+    }
+
+    // SQLite reserves a slot during scheduling. Only OS-confirmed reminders count as used.
+    try {
+      await reconcileReminders(context.scheduler);
+    } catch {
+      return { outcome: 'schedule-pending' };
+    }
+
+    const retried = await applyReminderRules(context, rules);
+    if (retried.outcome === 'limit-reached' && (await getReminderTrialRemaining(profile)) !== 0) {
+      return { outcome: 'schedule-pending' };
+    }
+    return retried;
+  });
 }
 
 /** Gọi sau khi thay đổi dịp; dùng các mốc đã lưu và hủy cả lịch của dịp đã xóa. */

@@ -191,6 +191,11 @@ export function ReminderSettingsScreen() {
             {settings.notice === 'permission-denied' ? (
               <Text style={styles.error}>Chưa bật thông báo nên chưa đặt được lịch nhắc.</Text>
             ) : null}
+            {settings.notice === 'schedule-pending' ? (
+              <Text style={styles.error}>
+                Có lịch nhắc đang chờ hệ điều hành xác nhận. Vui lòng thử lưu lại sau.
+              </Text>
+            ) : null}
 
             <Button
               title="Lưu"

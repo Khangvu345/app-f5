@@ -1,5 +1,9 @@
 import { queryAll, queryFirst } from '@/services/storage/local-db';
-import { scheduleReminder } from '@/services/storage/local-storage';
+import {
+  getTrialUsage,
+  reconcileReminders,
+  scheduleReminder,
+} from '@/services/storage/local-storage';
 import type { LocalProfile, ReminderScheduler } from '@/types/local-storage';
 
 import { listReminderRules, saveReminderRules } from './reminders.api';
@@ -13,6 +17,7 @@ jest.mock('@/services/storage/local-db', () => ({
 }));
 jest.mock('@/services/storage/local-storage', () => ({
   getTrialUsage: jest.fn(),
+  reconcileReminders: jest.fn(),
   scheduleReminder: jest.fn(),
 }));
 jest.mock('../store/notification-prefs.store', () => ({
@@ -112,6 +117,7 @@ describe('saveReminderRules', () => {
 
   it('dừng tạo thêm và báo hết lượt khi scheduleReminder trả limit-reached', async () => {
     setupRows();
+    jest.mocked(getTrialUsage).mockResolvedValue({ recipient: 0, event: 0, reminder: 3, idea: 0 });
     mockedSchedule.mockResolvedValue('limit-reached');
     const result = await saveReminderRules(
       profile,
@@ -124,6 +130,42 @@ describe('saveReminderRules', () => {
     );
     expect(result).toEqual({ outcome: 'limit-reached' });
     expect(mockedSchedule).toHaveBeenCalledTimes(1);
+    expect(reconcileReminders).not.toHaveBeenCalled();
+  });
+
+  it('kiểm tra lịch đang chờ rồi lưu lại khi lượt giữ chỗ đã được giải phóng', async () => {
+    setupRows();
+    setupRows();
+    jest.mocked(getTrialUsage).mockResolvedValue({ recipient: 0, event: 0, reminder: 2, idea: 0 });
+    mockedSchedule.mockResolvedValueOnce('limit-reached').mockResolvedValueOnce('created');
+
+    const result = await saveReminderRules(
+      profile,
+      '1',
+      [{ daysBefore: 0, reminderTime: '08:00', isEnabled: true }],
+      { scheduler, now },
+    );
+
+    expect(reconcileReminders).toHaveBeenCalledWith(scheduler);
+    expect(mockedSchedule).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({ outcome: 'saved' });
+  });
+
+  it('báo lịch đang chờ nếu lượt còn lại vẫn bị giữ chỗ', async () => {
+    setupRows();
+    setupRows();
+    jest.mocked(getTrialUsage).mockResolvedValue({ recipient: 0, event: 0, reminder: 2, idea: 0 });
+    mockedSchedule.mockResolvedValue('limit-reached');
+
+    const result = await saveReminderRules(
+      profile,
+      '1',
+      [{ daysBefore: 0, reminderTime: '08:00', isEnabled: true }],
+      { scheduler, now },
+    );
+
+    expect(mockedSchedule).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({ outcome: 'schedule-pending' });
   });
 
   it('báo thiếu quyền khi hệ điều hành từ chối lịch', async () => {

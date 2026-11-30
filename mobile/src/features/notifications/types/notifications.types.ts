@@ -44,7 +44,8 @@ export interface ReminderRequest {
   fireAt: string | null;
 }
 
-export type SaveRemindersOutcome = 'saved' | 'limit-reached' | 'permission-denied';
+export type SaveRemindersOutcome =
+  'saved' | 'limit-reached' | 'schedule-pending' | 'permission-denied';
 
 export interface SaveRemindersResult {
   outcome: SaveRemindersOutcome;

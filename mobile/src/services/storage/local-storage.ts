@@ -279,6 +279,18 @@ export async function linkGuestProfile(
 export async function guardedCreate(
   input: GuardedWrite,
 ): Promise<'created' | 'already-created' | 'limit-reached'> {
+  return (await guardedInsert(input)).status;
+}
+
+/** Trả đúng ID sự kiện của thao tác, kể cả khi thử lại sau khi giao dịch đã commit. */
+export async function guardedCreateEvent(input: Omit<GuardedWrite, 'kind'>) {
+  return guardedInsert({ ...input, kind: 'event' });
+}
+
+async function guardedInsert(input: GuardedWrite): Promise<{
+  status: 'created' | 'already-created' | 'limit-reached';
+  localId: string | null;
+}> {
   if (!input.operationId.trim() || input.statements.length === 0) {
     throw new Error('An operation ID and statements are required');
   }
@@ -304,22 +316,28 @@ export async function guardedCreate(
       ) {
         throw new Error('Profile is no longer active');
       }
-      const previous = await db.getFirstAsync<{ kind: string; profile_id: number }>(
-        'SELECT kind, profile_id FROM operations WHERE operation_id=?',
+      const previous = await db.getFirstAsync<{
+        kind: string;
+        profile_id: number;
+        payload: string | null;
+      }>(
+        'SELECT kind, profile_id, payload FROM operations WHERE operation_id=?',
         input.operationId,
       );
       if (previous) {
         if (previous.kind !== input.kind || previous.profile_id !== id) {
           throw new Error('Operation ID already used');
         }
-        return 'already-created';
+        return { status: 'already-created', localId: previous.payload };
       }
       if (!profile.owner) {
         const count = await db.getFirstAsync<{ count: number }>(
           'SELECT count(*) AS count FROM operations WHERE kind=? AND charged=1',
           input.kind,
         );
-        if ((count?.count ?? 0) >= LIMITS[input.kind]) return 'limit-reached';
+        if ((count?.count ?? 0) >= LIMITS[input.kind]) {
+          return { status: 'limit-reached', localId: null };
+        }
       }
       const before = await db.getFirstAsync<{ count: number }>(
         `SELECT count(*) AS count FROM profile.${table}`,
@@ -330,11 +348,18 @@ export async function guardedCreate(
               "SELECT count(*) AS count FROM profile.gifts WHERE source='MANUAL'",
             )
           : null;
-      for (const statement of input.statements) {
+      let localId: string | null = null;
+      for (const [index, statement] of input.statements.entries()) {
         if (!/^\s*INSERT\s+INTO\s+profile\./i.test(statement.sql)) {
           throw new Error('Only profile inserts are supported');
         }
         await db.runAsync(statement.sql, ...(statement.params ?? []));
+        if (index === 0 && input.kind === 'event') {
+          const inserted = await db.getFirstAsync<{ id: string }>(
+            'SELECT CAST(last_insert_rowid() AS TEXT) AS id',
+          );
+          localId = inserted?.id ?? null;
+        }
       }
       const after = await db.getFirstAsync<{ count: number }>(
         `SELECT count(*) AS count FROM profile.${table}`,
@@ -351,14 +376,15 @@ export async function guardedCreate(
         }
       }
       await db.runAsync(
-        'INSERT INTO operations(operation_id,kind,profile_id,state,charged) VALUES(?,?,?,?,?)',
+        'INSERT INTO operations(operation_id,kind,profile_id,state,charged,payload) VALUES(?,?,?,?,?,?)',
         input.operationId,
         input.kind,
         id,
         'confirmed',
         profile.owner ? 0 : 1,
+        localId,
       );
-      return 'created';
+      return { status: 'created', localId };
     });
   } finally {
     await db.closeAsync();
@@ -379,10 +405,36 @@ export async function getTrialUsage(): Promise<Record<TrialKind, number>> {
   }
 }
 
+async function releasePendingReminder(
+  db: SQLite.SQLiteDatabase,
+  operationId: string,
+  payload: string | null,
+  scheduler: ReminderScheduler,
+): Promise<boolean> {
+  return tx(db, async () => {
+    const row = await db.getFirstAsync(
+      "SELECT 1 FROM operations WHERE operation_id=? AND kind='reminder' AND state='pending' AND payload IS ?",
+      operationId,
+      payload,
+    );
+    if (!row) return true;
+    if (!(await scheduler.cancelScheduled(operationId))) return false;
+    await db.runAsync('DELETE FROM operations WHERE operation_id=?', operationId);
+    return true;
+  });
+}
+
 /** Schedule with an idempotent adapter. An ambiguous OS result remains pending for retry. */
-export async function scheduleReminder(
+export function scheduleReminder(input: ReminderWrite, scheduler: ReminderScheduler) {
+  return writeReminder(input, scheduler, false);
+}
+
+export class PendingReminderConflictError extends Error {}
+
+async function writeReminder(
   input: ReminderWrite,
   scheduler: ReminderScheduler,
+  onlyPending: boolean,
 ): Promise<'created' | 'already-created' | 'limit-reached' | 'rejected'> {
   if (!input.operationId.trim() || input.statements.length === 0) {
     throw new Error('Missing reminder operation');
@@ -393,6 +445,11 @@ export async function scheduleReminder(
   ) {
     throw new Error('Reminder statements must create a rule in the profile');
   }
+  const payload = JSON.stringify({
+    statements: input.statements,
+    request: input.request,
+    existingRuleId: input.existingRuleId,
+  });
   const id = idFromProfile(input.profile);
   const db = await registry();
   try {
@@ -416,17 +473,19 @@ export async function scheduleReminder(
         'SELECT kind,profile_id,state,payload FROM operations WHERE operation_id=?',
         input.operationId,
       );
-      const payload = JSON.stringify({ statements: input.statements, request: input.request });
       if (previous) {
-        if (
-          previous.kind !== 'reminder' ||
-          previous.profile_id !== id ||
-          previous.payload !== payload
-        ) {
+        if (previous.kind !== 'reminder' || previous.profile_id !== id) {
+          throw new Error('Operation ID already used');
+        }
+        if (previous.payload !== payload) {
+          if (previous.state === 'pending') {
+            throw new PendingReminderConflictError('A previous reminder schedule is still pending');
+          }
           throw new Error('Operation ID already used');
         }
         return previous.state;
       }
+      if (onlyPending) return 'rejected';
       if (!profile.owner) {
         const count = await db.getFirstAsync<{ count: number }>(
           "SELECT count(*) AS count FROM operations WHERE kind='reminder' AND charged=1",
@@ -446,14 +505,16 @@ export async function scheduleReminder(
     });
     if (state === 'confirmed') return 'already-created';
     if (state === 'limit-reached') return 'limit-reached';
+    if (state === 'rejected') return 'rejected';
     let isAccepted = false;
     try {
       return await tx(db, async () => {
         const current = await db.getFirstAsync<{ state: string }>(
-          'SELECT state FROM operations WHERE operation_id=?',
+          'SELECT state FROM operations WHERE operation_id=? AND payload=?',
           input.operationId,
+          payload,
         );
-        if (!current) throw new Error('Reminder reservation missing');
+        if (!current) return 'rejected';
         if (current.state === 'confirmed') return 'already-created';
         isAccepted = await scheduler.ensureScheduled(input.operationId, input.request);
         if (!isAccepted) {
@@ -463,14 +524,24 @@ export async function scheduleReminder(
         const before = await db.getFirstAsync<{ count: number }>(
           'SELECT count(*) AS count FROM profile.reminder_rules',
         );
+        if (input.existingRuleId) {
+          const unconfirmed = await db.getFirstAsync(
+            `SELECT 1 FROM profile.reminder_rules r WHERE r.local_id = ?
+             AND NOT EXISTS (SELECT 1 FROM profile.notification_schedules s
+               WHERE s.event_id = r.event_id AND s.days_before = r.days_before)`,
+            input.existingRuleId,
+          );
+          if (!unconfirmed) throw new Error('Reminder rule is already scheduled or missing');
+        }
         for (const statement of input.statements) {
           await db.runAsync(statement.sql, ...(statement.params ?? []));
         }
         const after = await db.getFirstAsync<{ count: number }>(
           'SELECT count(*) AS count FROM profile.reminder_rules',
         );
-        if ((after?.count ?? 0) !== (before?.count ?? 0) + 1) {
-          throw new Error('A reminder must add exactly one rule');
+        const added = input.existingRuleId ? 0 : 1;
+        if ((after?.count ?? 0) !== (before?.count ?? 0) + added) {
+          throw new Error('A reminder must create one rule or activate an existing rule');
         }
         const violations = await db.getAllAsync('PRAGMA profile.foreign_key_check');
         if (violations.length) throw new Error('Reminder has invalid foreign keys');
@@ -481,19 +552,8 @@ export async function scheduleReminder(
         return 'created';
       });
     } catch (error) {
-      if (isAccepted) {
-        await tx(db, async () => {
-          const current = await db.getFirstAsync<{ state: string }>(
-            'SELECT state FROM operations WHERE operation_id=?',
-            input.operationId,
-          );
-          if (
-            current?.state === 'pending' &&
-            (await scheduler.cancelScheduled(input.operationId))
-          ) {
-            await db.runAsync('DELETE FROM operations WHERE operation_id=?', input.operationId);
-          }
-        });
+      if (isAccepted && !onlyPending) {
+        await releasePendingReminder(db, input.operationId, payload, scheduler);
       }
       throw error;
     }
@@ -502,7 +562,7 @@ export async function scheduleReminder(
   }
 }
 
-/** Retry every unresolved OS scheduling call after restart. */
+/** Retry each unresolved schedule and release a failed reservation after OS cancellation. */
 export async function reconcileReminders(scheduler: ReminderScheduler): Promise<void> {
   const db = await registry();
   try {
@@ -510,21 +570,37 @@ export async function reconcileReminders(scheduler: ReminderScheduler): Promise<
       operation_id: string;
       profile_id: number;
       owner: string | null;
-      payload: string;
+      payload: string | null;
     }>(
       "SELECT o.operation_id,o.profile_id,p.owner,o.payload FROM operations o JOIN profiles p ON p.id=o.profile_id WHERE o.kind='reminder' AND o.state='pending'",
     );
+    const unresolved: unknown[] = [];
     for (const row of rows) {
-      const saved: Pick<ReminderWrite, 'statements' | 'request'> = JSON.parse(row.payload);
-      await scheduleReminder(
-        {
-          profile: { dbName: name(row.profile_id), serverUserId: row.owner },
-          operationId: row.operation_id,
-          ...saved,
-        },
-        scheduler,
-      );
+      try {
+        if (!row.payload) throw new Error('Missing saved reminder operation');
+        const saved: Pick<ReminderWrite, 'statements' | 'request' | 'existingRuleId'> = JSON.parse(
+          row.payload,
+        );
+        await writeReminder(
+          {
+            profile: { dbName: name(row.profile_id), serverUserId: row.owner },
+            operationId: row.operation_id,
+            ...saved,
+          },
+          scheduler,
+          true,
+        );
+      } catch (error) {
+        const didRelease = await releasePendingReminder(
+          db,
+          row.operation_id,
+          row.payload,
+          scheduler,
+        ).catch(() => false);
+        if (!didRelease) unresolved.push(error);
+      }
     }
+    if (unresolved.length) throw new AggregateError(unresolved, 'Unresolved reminder schedules');
   } finally {
     await db.closeAsync();
   }

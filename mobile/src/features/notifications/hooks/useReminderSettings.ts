@@ -22,10 +22,11 @@ import type {
 import { DEFAULT_REMINDER_TIME, isValidReminderTime, REMINDER_DAYS } from '../utils/reminderTime';
 
 type LoadStatus = 'loading' | 'ready' | 'error';
-export type SaveNotice = 'saved' | 'limit-reached' | 'permission-denied' | 'error' | null;
+export type SaveNotice =
+  'saved' | 'limit-reached' | 'selection-limit' | 'permission-denied' | 'error' | null;
 
-/** Khách mới chọn sẵn các mốc gần ngày nhất vì chỉ có tối đa 3 mốc nhắc. */
-const GUEST_DEFAULT_DAYS: readonly ReminderDays[] = [7, 3, 1];
+/** Chọn một mốc để khách có thể đặt nhắc mà không dùng nhiều lượt chỉ với một lần lưu. */
+const GUEST_DEFAULT_DAYS: readonly ReminderDays[] = [0];
 
 function sortDays(days: readonly ReminderDays[]): ReminderDays[] {
   return REMINDER_DAYS.filter((day) => days.includes(day));
@@ -120,8 +121,8 @@ export function useReminderSettings(eventId: string) {
     () => days.filter((day) => !knownDays.includes(day)).length,
     [days, knownDays],
   );
-  /** Chọn thêm mốc chưa từng tạo sẽ vượt hạn mức dùng thử của khách. */
-  const isTrialExhausted = remaining !== null && newDaysCount >= remaining;
+  const isTrialExhausted = remaining === 0;
+  const isSelectionFull = remaining !== null && newDaysCount >= remaining;
   const isTimeValid = isValidReminderTime(time);
 
   const toggleDay = useCallback(
@@ -130,14 +131,14 @@ export function useReminderSettings(eventId: string) {
       if (days.includes(day)) {
         setNotice(null);
         setDays(days.filter((item) => item !== day));
-      } else if (!knownDays.includes(day) && isTrialExhausted) {
-        setNotice('limit-reached');
+      } else if (!knownDays.includes(day) && isSelectionFull) {
+        setNotice(isTrialExhausted ? 'limit-reached' : 'selection-limit');
       } else {
         setNotice(null);
         setDays(sortDays([...days, day]));
       }
     },
-    [days, knownDays, isTrialExhausted],
+    [days, knownDays, isSelectionFull, isTrialExhausted],
   );
 
   const save = useCallback(async (): Promise<boolean> => {

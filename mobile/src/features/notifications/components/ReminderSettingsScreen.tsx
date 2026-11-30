@@ -180,6 +180,11 @@ export function ReminderSettingsScreen() {
                 />
               </View>
             ) : null}
+            {settings.notice === 'selection-limit' ? (
+              <Text style={styles.hint}>
+                Bạn đã chọn đủ số mốc có thể thêm. Bỏ chọn một mốc để chọn mốc khác.
+              </Text>
+            ) : null}
             {settings.notice === 'error' ? (
               <Text style={styles.error}>Không lưu được nhắc nhở. Vui lòng thử lại.</Text>
             ) : null}

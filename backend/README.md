@@ -66,6 +66,7 @@ src/main/java/com/example/backend/
   config/    JwtProperties, JwtConfig (ký/kiểm tra JWT), SecurityConfig
   auth/      AuthController, AuthService, TokenService, dto/
   user/      User (entity), UserRepository, UserService, UserController
+  recipient/ RecipientController, RecipientService, RecipientRepository, DTOs
   common/    ApiException, ApiError, GlobalExceptionHandler
 src/main/resources/
   application.yaml
@@ -82,11 +83,16 @@ ERD cùng `refresh_tokens` nằm trong `appdb.public`. Xem [hướng dẫn Flywa
 | ------ | ----------------------- | ------ | --------------------------------------------------------------- |
 | POST   | `/api/v1/auth/register` | không  | Body `{displayName, email, password}` → `201 {accessToken, user}`  |
 | POST   | `/api/v1/auth/login`    | không  | Body `{email, password}` → `200 {accessToken, user}`            |
+| GET/POST | `/api/v1/recipients` | có | Tìm, lọc, phân trang hoặc tạo người nhận |
+| GET/PATCH/DELETE | `/api/v1/recipients/{id}` | có | Xem, sửa hoặc xóa mềm người nhận |
+| GET/POST | `/api/v1/recipients/{id}/preferences` | có | Liệt kê hoặc thêm sở thích |
+| GET/PATCH/DELETE | `/api/v1/recipients/{id}/preferences/{preferenceId}` | có | Xem, sửa hoặc xóa mềm sở thích |
 | GET    | `/api/v1/users/me`      | Bearer | Trả `{id, email, fullName}`                                     |
 | GET    | `/actuator/health`      | không  | Kiểm tra sống/chết                                              |
 
-Lỗi trả về dạng `{timestamp, status, code, message, fieldErrors}`; app hiển thị trường `message`.
-Mã lỗi chính: `VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401), `EMAIL_ALREADY_USED` (409).
+Lỗi trả về dạng `{code, message, details}`; HTTP status nằm trong response. App hiển thị trường `message`.
+Mã lỗi chính: `VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401), `EMAIL_ALREADY_USED` (409), `PREFERENCE_ALREADY_EXISTS` (409).
+Chi tiết module người nhận và các ràng buộc API: [ai-docs/modules/recipients](ai-docs/modules/recipients/README.md).
 
 Thử nhanh:
 

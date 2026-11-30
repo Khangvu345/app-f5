@@ -66,11 +66,11 @@ describe('ensureScheduled', () => {
     expect(mocked.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
-  it('không có thời điểm nhắc tương lai thì chỉ lưu mốc', async () => {
-    await expect(notificationScheduler.ensureScheduled('op-1', request(null))).resolves.toBe(true);
+  it('không xác nhận lịch nếu giờ nhắc trống hoặc đã qua', async () => {
+    await expect(notificationScheduler.ensureScheduled('op-1', request(null))).resolves.toBe(false);
     await expect(
       notificationScheduler.ensureScheduled('op-2', request('2020-01-01T08:00')),
-    ).resolves.toBe(true);
+    ).resolves.toBe(false);
     expect(mocked.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 

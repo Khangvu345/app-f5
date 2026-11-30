@@ -194,14 +194,14 @@ export async function updateGift(
 
 async function upsertExpense(
   db: ProfileDb,
-  gift: { id: number; occurrenceId: number | null },
+  gift: { id: string; occurrenceId: string | null },
   type: 'GIFT' | 'OTHER',
   vnd: number,
   date: string,
   description: string | null,
 ): Promise<void> {
-  const existing = await db.getFirstAsync<{ local_id: number }>(
-    `SELECT local_id FROM expenses
+  const existing = await db.getFirstAsync<{ local_id: string }>(
+    `SELECT CAST(local_id AS TEXT) AS local_id FROM expenses
      WHERE gift_id = ? AND expense_type = ? AND deleted_at IS NULL
        AND (? = 'GIFT' OR description IS ?)
      ORDER BY local_id LIMIT 1`,
@@ -232,7 +232,7 @@ async function upsertExpense(
 
 interface StepRow {
   status: GiftStatus;
-  occurrence_id: number | null;
+  occurrence_id: string | null;
 }
 
 /**
@@ -249,7 +249,7 @@ export async function transitionGift(
   const localId = toLocalId(id);
   await runInTransaction(profile, async (db) => {
     const gift = await db.getFirstAsync<StepRow>(
-      'SELECT status, occurrence_id FROM gifts WHERE local_id = ? AND deleted_at IS NULL',
+      'SELECT status, CAST(occurrence_id AS TEXT) AS occurrence_id FROM gifts WHERE local_id = ? AND deleted_at IS NULL',
       localId,
     );
     if (!gift) throw new Error('Không tìm thấy món quà');

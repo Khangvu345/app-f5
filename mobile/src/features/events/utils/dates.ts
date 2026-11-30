@@ -51,7 +51,9 @@ export function isValidYmd(year: number, month: number, day: number): boolean {
 
 function toUtcDay(value: string): number {
   const { year, month, day } = parseYmd(value);
-  return Date.UTC(year, month - 1, day);
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date.getTime();
 }
 
 /** Số ngày từ `from` đến `to` (âm nếu `to` ở trước `from`). */

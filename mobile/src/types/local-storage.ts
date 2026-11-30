@@ -23,6 +23,8 @@ export interface ReminderWrite {
   profile: LocalProfile;
   operationId: string;
   request: JsonValue;
+  /** Mốc mới chỉ lưu cấu hình; nhận lượt ở lần đặt lịch thành công đầu tiên. */
+  existingRuleId?: string;
   statements: LocalStatement[];
 }
 

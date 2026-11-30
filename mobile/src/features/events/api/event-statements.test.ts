@@ -30,7 +30,7 @@ describe('buildCreateEventStatements', () => {
   });
 
   it('binds the anchor, trimmed title and budget x100', () => {
-    expect(statements[0].params?.slice(0, 2)).toEqual([5, 'Sinh nhật mẹ']);
+    expect(statements[0].params?.slice(0, 2)).toEqual(['5', 'Sinh nhật mẹ']);
     expect(statements[0].params).toContain(50000000);
     expect(statements[0].params).toContain('ANNUAL');
   });
@@ -38,8 +38,8 @@ describe('buildCreateEventStatements', () => {
   it('links every recipient with exactly one primary', () => {
     const members = statements.filter((s) => s.sql.includes('profile.event_recipients'));
     expect(members.map((s) => s.params)).toEqual([
-      [3, 0],
-      [5, 1],
+      ['3', 0],
+      ['5', 1],
     ]);
   });
 

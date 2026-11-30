@@ -9,7 +9,7 @@ jest.mock('@/services/storage/local-db', () => ({
   queryAll: jest.fn(),
   queryFirst: jest.fn(),
   runInTransaction: jest.fn(),
-  toLocalId: (value: string) => Number(value),
+  toLocalId: (value: string) => value,
 }));
 jest.mock('@/services/storage/local-storage', () => ({
   getTrialUsage: jest.fn(),
@@ -32,7 +32,7 @@ const mockedSchedule = jest.mocked(scheduleReminder);
 
 beforeEach(() => {
   jest.resetAllMocks();
-  mockedFirst.mockResolvedValue({ title: 'Sinh nhật Mẹ' });
+  mockedFirst.mockResolvedValue({ title: 'Sinh nhật Mẹ', timezone: 'Asia/Ho_Chi_Minh' });
 });
 
 describe('listReminderRules', () => {
@@ -73,10 +73,41 @@ describe('saveReminderRules', () => {
     expect(result).toEqual({ outcome: 'saved' });
     const call = mockedSchedule.mock.calls[0][0];
     expect(call.statements[0].sql).toMatch(/^INSERT INTO profile\.reminder_rules/);
-    expect(call.statements[0].params).toEqual([1, 7, '08:00', 1]);
+    expect(call.statements[0].params).toEqual(['1', 7, '08:00', 1]);
     expect(call.statements[1].sql).toMatch(/INSERT INTO profile\.notification_schedules/);
-    expect(call.statements[1].params?.slice(0, 4)).toEqual([9, 7, 1, '2026-10-27T08:00']);
-    expect(call.request).toMatchObject({ fireAt: '2026-10-27T08:00', daysBefore: 7 });
+    expect(call.statements[1].params?.slice(0, 4)).toEqual([
+      '9',
+      7,
+      '1',
+      '2026-10-27T01:00:00.000Z',
+    ]);
+    expect(call.request).toMatchObject({ fireAt: '2026-10-27T01:00:00.000Z', daysBefore: 7 });
+  });
+
+  it('một mốc lặp đặt lịch cho mỗi lần diễn ra và chỉ dùng một lần gọi bộ đếm', async () => {
+    mockedAll
+      .mockResolvedValueOnce([
+        { id: '9007199254740995', date: '2026-11-03' },
+        { id: '9007199254740996', date: '2027-11-03' },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    mockedSchedule.mockResolvedValue('created');
+    jest.mocked(scheduler.ensureScheduled).mockResolvedValue(true);
+
+    const result = await saveReminderRules(
+      profile,
+      '9007199254740994',
+      [{ daysBefore: 7, reminderTime: '08:00', isEnabled: true }],
+      { scheduler, now },
+    );
+    expect(result.outcome).toBe('saved');
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+    expect(mockedSchedule.mock.calls[0][0].statements[1].params?.[0]).toBe('9007199254740995');
+    expect(scheduler.ensureScheduled).toHaveBeenCalledWith(
+      expect.stringContaining('9007199254740996'),
+      expect.objectContaining({ fireAt: '2027-10-27T01:00:00.000Z' }),
+    );
   });
 
   it('dừng tạo thêm và báo hết lượt khi scheduleReminder trả limit-reached', async () => {

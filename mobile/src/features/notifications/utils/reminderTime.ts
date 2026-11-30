@@ -26,10 +26,39 @@ export function computeReminderDate(
   occurrenceDate: string,
   daysBefore: number,
   reminderTime: string,
+  timezone?: string,
 ): Date | null {
   const date = DATE_PATTERN.exec(occurrenceDate);
   const time = TIME_PATTERN.exec(reminderTime);
   if (!date || !time) return null;
+  if (timezone) {
+    const desired = Date.UTC(
+      Number(date[1]),
+      Number(date[2]) - 1,
+      Number(date[3]) - daysBefore,
+      Number(time[1]),
+      Number(time[2]),
+    );
+    const formatter = new Intl.DateTimeFormat('en-GB', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    const wallTime = (instant: number) => {
+      const parts = Object.fromEntries(
+        formatter.formatToParts(instant).map((part) => [part.type, Number(part.value)]),
+      );
+      return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+    };
+    // Hai lần hiệu chỉnh để chuyển giờ địa phương sang thời điểm UTC qua mốc đổi DST.
+    const estimate = desired + (desired - wallTime(desired));
+    const instant = estimate + (desired - wallTime(estimate));
+    return wallTime(instant) === desired ? new Date(instant) : null;
+  }
   const result = new Date(
     Number(date[1]),
     Number(date[2]) - 1,
@@ -49,6 +78,10 @@ export function formatFireAt(date: Date): string {
 }
 
 export function parseFireAt(value: string): Date | null {
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
   const match = FIRE_AT_PATTERN.exec(value);
   if (!match) return null;
   const date = new Date(
@@ -63,7 +96,17 @@ export function parseFireAt(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-export function toDateKey(date: Date): string {
+export function toDateKey(date: Date, timezone?: string): string {
+  if (timezone) {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const value = (type: string) => parts.find((part) => part.type === type)?.value;
+    return `${value('year')}-${value('month')}-${value('day')}`;
+  }
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 

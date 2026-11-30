@@ -7,6 +7,20 @@ import { DatabaseSync as MockDatabaseSync } from 'node:sqlite';
 import { Worker as MockWorker } from 'node:worker_threads';
 
 import {
+  createEvent,
+  deleteEvent,
+  listOccurrencesBetween,
+  updateEvent,
+} from '@/features/events/api/events.api';
+import type { EventDraft } from '@/features/events/types/events.types';
+import {
+  refreshEventReminders,
+  saveReminderRules,
+} from '@/features/notifications/api/reminders.api';
+import type { ReminderScheduler } from '@/types/local-storage';
+
+import { event12Fixture } from './__fixtures__/event-12';
+import {
   getTrialUsage,
   guardedCreate,
   linkGuestProfile,
@@ -15,6 +29,12 @@ import {
   scheduleReminder,
   reconcileReminders,
 } from './local-storage';
+
+jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+jest.mock('expo-notifications', () => ({ AndroidImportance: { DEFAULT: 3 } }));
+jest.mock('@/features/notifications/store/notification-prefs.store', () => ({
+  useNotificationPrefsStore: { getState: () => ({ isPrivate: true }) },
+}));
 
 jest.setTimeout(30000);
 
@@ -38,7 +58,7 @@ jest.mock('expo-sqlite', () => ({
         try {
           let value;
           if (action === 'exec') db.exec(sql);
-          if (action === 'run') { const r = db.prepare(sql).run(...params); value = { lastInsertRowId: Number(r.lastInsertRowid), changes: Number(r.changes) }; }
+          if (action === 'run') { const stmt = db.prepare(sql); stmt.setReadBigInts(true); const r = stmt.run(...params); value = { lastInsertRowId: Number(r.lastInsertRowid), changes: Number(r.changes) }; }
           if (action === 'first') value = db.prepare(sql).get(...params) ?? null;
           if (action === 'all') value = db.prepare(sql).all(...params);
           if (action === 'close') db.close();
@@ -79,10 +99,12 @@ jest.mock('expo-sqlite', () => ({
       });
     return {
       execAsync: (sql: string) => call('exec', sql),
-      runAsync: (sql: string, ...params: (string | number | null)[]) => call('run', sql, params),
+      runAsync: (sql: string, ...params: (string | number | null)[]) =>
+        call('run', sql, params.flat()),
       getFirstAsync: (sql: string, ...params: (string | number | null)[]) =>
-        call('first', sql, params),
-      getAllAsync: (sql: string, ...params: (string | number | null)[]) => call('all', sql, params),
+        call('first', sql, params.flat()),
+      getAllAsync: (sql: string, ...params: (string | number | null)[]) =>
+        call('all', sql, params.flat()),
       closeAsync: async () => {
         await call('close');
         await worker.terminate();
@@ -471,3 +493,134 @@ test('colliding 64-bit IDs remap relationships and survive interrupted merge', a
   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   db.close();
 });
+
+function seedEventRecipients(db: MockDatabaseSync) {
+  const f = event12Fixture;
+  db.prepare("INSERT INTO recipients(local_id,name,relationship) VALUES(?,?,'FRIEND')").run(
+    f.recipient_id,
+    'Linh',
+  );
+  db.prepare("INSERT INTO recipients(local_id,name,relationship) VALUES(?,?,'FRIEND')").run(
+    '9007199254741000',
+    'Ngọc',
+  );
+  const sequence = db.prepare('INSERT INTO sqlite_sequence(name,seq) VALUES(?,CAST(? AS INTEGER))');
+  sequence.run('events', (BigInt(f.event_id) - 1n).toString());
+  sequence.run('event_occurrences', (BigInt(f.occurrence_id) - 1n).toString());
+}
+
+const eventDraft: EventDraft = {
+  title: 'Sinh nhật Linh',
+  eventType: 'BIRTHDAY',
+  recipientIds: [event12Fixture.recipient_id, '9007199254741000'],
+  primaryRecipientId: event12Fixture.recipient_id,
+  calendarType: 'SOLAR',
+  day: 20,
+  month: 12,
+  year: 2026,
+  isLeapMonth: false,
+  isRecurring: false,
+  leapDayPolicy: null,
+  endDate: null,
+  defaultBudget: null,
+  notes: '',
+};
+
+test('event created offline keeps all 64-bit links when changing the date and retries the same result', async () => {
+  const profile = await openGuestProfile();
+  const f = event12Fixture;
+  let db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  seedEventRecipients(db);
+  db.close();
+  await expect(
+    createEvent(profile, { ...eventDraft, recipientIds: [] }, 'bad-event'),
+  ).rejects.toThrow();
+  expect((await getTrialUsage()).event).toBe(0);
+  await expect(createEvent(profile, eventDraft, 'event12')).resolves.toEqual({
+    status: 'created',
+    eventId: f.event_id,
+  });
+  await createEvent(profile, { ...eventDraft, title: 'Dịp khác' }, 'other-event');
+  await expect(createEvent(profile, eventDraft, 'event12')).resolves.toEqual({
+    status: 'created',
+    eventId: f.event_id,
+  });
+  expect(await getTrialUsage()).toMatchObject({ event: 2, reminder: 0 });
+
+  db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  db.prepare("INSERT INTO gifts(recipient_id,occurrence_id,name) VALUES(?,?,'Quà mẫu')").run(
+    f.recipient_id,
+    f.occurrence_id,
+  );
+  db.prepare(
+    "INSERT INTO budgets(scope_type,occurrence_id,amount_x100) VALUES('EVENT',?,50000000)",
+  ).run(f.occurrence_id);
+  db.close();
+  await updateEvent(profile, f.event_id, { ...eventDraft, day: 25 }, '2026-12-01');
+  const calendar = await listOccurrencesBetween(profile, '2026-12-25', '2026-12-25');
+  expect(calendar).toHaveLength(1);
+  expect(calendar[0]).toMatchObject({
+    id: f.occurrence_id,
+    eventId: f.event_id,
+    date: '2026-12-25',
+    timezone: f.timezone,
+  });
+  expect(calendar[0].recipientNames).toEqual(expect.arrayContaining(['Linh', 'Ngọc']));
+  db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  expect(db.prepare('SELECT CAST(occurrence_id AS TEXT) AS id FROM gifts').get()?.id).toBe(
+    f.occurrence_id,
+  );
+  expect(db.prepare('SELECT CAST(occurrence_id AS TEXT) AS id FROM budgets').get()?.id).toBe(
+    f.occurrence_id,
+  );
+  expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  db.close();
+}, 60000);
+
+test('reminders charge on first OS acceptance, recover a pending result and cancel when the event moves', async () => {
+  const profile = await openGuestProfile();
+  const f = event12Fixture;
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  seedEventRecipients(db);
+  db.close();
+  const now = new Date('2026-12-01T00:00:00.000Z');
+  await createEvent(profile, eventDraft, 'event15');
+  const os = new Map<string, string>();
+  let isUncertain = false;
+  const scheduler: ReminderScheduler = {
+    async ensureScheduled(identifier, request) {
+      const fireAt = (request as { fireAt: string }).fireAt;
+      const hasSchedule = os.has(identifier);
+      os.set(identifier, fireAt);
+      if (isUncertain && !hasSchedule) throw new Error('OS accepted; response lost');
+      return true;
+    },
+    async cancelScheduled(identifier) {
+      os.delete(identifier);
+      return true;
+    },
+  };
+  const rule = { daysBefore: 7 as const, reminderTime: '08:00', isEnabled: true };
+  await saveReminderRules(profile, f.event_id, [{ ...rule, isEnabled: false }], { now, scheduler });
+  expect((await getTrialUsage()).reminder).toBe(0);
+  expect(os.size).toBe(0);
+  isUncertain = true;
+  await expect(saveReminderRules(profile, f.event_id, [rule], { now, scheduler })).rejects.toThrow(
+    'response lost',
+  );
+  expect((await getTrialUsage()).reminder).toBe(0);
+  expect(os.size).toBe(1);
+  isUncertain = false;
+  await reconcileReminders(scheduler);
+  expect((await getTrialUsage()).reminder).toBe(1);
+  expect([...os.values()]).toEqual(['2026-12-13T01:00:00.000Z']);
+
+  await updateEvent(profile, f.event_id, { ...eventDraft, day: 27 }, '2026-12-01');
+  await refreshEventReminders(profile, f.event_id, { now, scheduler });
+  expect([...os.values()]).toEqual(['2026-12-20T01:00:00.000Z']);
+  expect((await getTrialUsage()).reminder).toBe(1);
+  await deleteEvent(profile, f.event_id, 'THIS', f.occurrence_id);
+  await refreshEventReminders(profile, f.event_id, { now, scheduler });
+  expect(os.size).toBe(0);
+  expect((await getTrialUsage()).reminder).toBe(1);
+}, 60000);

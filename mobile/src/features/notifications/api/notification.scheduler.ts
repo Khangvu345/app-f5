@@ -51,16 +51,13 @@ export const notificationScheduler: ReminderScheduler = {
   async ensureScheduled(operationId, request) {
     const parsed = parseReminderRequest(request);
     if (!parsed) return false;
-    // Chỉ lưu mốc: không có thời điểm nhắc ở tương lai thì không cần lịch hệ điều hành.
-    const fireAt = parsed.fireAt ? parseFireAt(parsed.fireAt) : null;
-    if (parsed.fireAt && !fireAt) return false;
-    if (!fireAt || fireAt.getTime() <= Date.now()) return true;
-
     if (await findScheduled(operationId)) return true;
+    const fireAt = parsed.fireAt ? parseFireAt(parsed.fireAt) : null;
+    if (!fireAt || fireAt.getTime() <= Date.now()) return false;
     // Chưa được cấp quyền: hệ điều hành sẽ không hiện thông báo nên từ chối chắc chắn.
     if (!(await isGranted())) return false;
     await ensureAndroidChannel();
-    await Notifications.scheduleNotificationAsync({
+    const identifier = await Notifications.scheduleNotificationAsync({
       identifier: operationId,
       content: {
         title: parsed.title,
@@ -73,6 +70,10 @@ export const notificationScheduler: ReminderScheduler = {
         channelId: REMINDER_CHANNEL_ID,
       },
     });
+    if (identifier !== operationId) {
+      await Notifications.cancelScheduledNotificationAsync(identifier);
+      throw new Error('Hệ điều hành trả mã lịch khác yêu cầu');
+    }
     return true;
   },
 

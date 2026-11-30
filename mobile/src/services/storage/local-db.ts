@@ -56,9 +56,11 @@ export async function runInTransaction(
 }
 
 /** ID cục bộ là số nguyên 64 bit; ở biên TypeScript luôn dùng chuỗi thập phân. */
-export function toLocalId(value: string): number {
-  if (!/^[1-9][0-9]*$/.test(value)) throw new Error('ID không hợp lệ');
-  return Number(value);
+export function toLocalId(value: string): string {
+  if (!/^[1-9][0-9]{0,18}$/.test(value) || (value.length === 19 && value > '9223372036854775807')) {
+    throw new Error('ID không hợp lệ');
+  }
+  return value;
 }
 
 /** Số tiền lưu dạng nguyên = số tiền × 100. */

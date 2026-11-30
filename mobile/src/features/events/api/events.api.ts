@@ -8,10 +8,10 @@ import {
   withProfileDb,
   type ProfileDb,
 } from '@/services/storage/local-db';
-import { guardedCreate } from '@/services/storage/local-storage';
+import { guardedCreateEvent } from '@/services/storage/local-storage';
 import type { LocalProfile } from '@/types/local-storage';
 
-import { saveDefaultReminderRules, saveReminderRules } from '../../notifications/api/reminders.api';
+import { refreshEventReminders } from '../../notifications/api/reminders.api';
 import type {
   CreateEventResult,
   EventDraft,
@@ -55,13 +55,14 @@ interface EventRow {
   endDate: string | null;
   budgetX100: number | null;
   notes: string | null;
+  timezone: string;
 }
 
 const EVENT_SELECT = `SELECT CAST(local_id AS TEXT) AS id, title, event_type AS eventType,
     calendar_type AS calendarType, original_day AS day, original_month AS month,
     original_year AS year, is_lunar_leap_month AS isLeapMonth,
     recurrence_frequency AS frequency, leap_day_policy AS leapDayPolicy, end_date AS endDate,
-    default_budget_x100 AS budgetX100, notes FROM events`;
+    default_budget_x100 AS budgetX100, notes, timezone FROM events`;
 
 function ruleFromRow(row: EventRow): RecurrenceRule {
   return {
@@ -104,6 +105,7 @@ export async function getEvent(profile: LocalProfile, id: string): Promise<Event
     eventType: row.eventType,
     defaultBudget: row.budgetX100 === null ? null : row.budgetX100 / 100,
     notes: row.notes ?? '',
+    timezone: row.timezone,
     recipients: await loadRecipients(profile, id),
   };
 }
@@ -114,7 +116,7 @@ export async function getEvent(profile: LocalProfile, id: string): Promise<Event
  */
 async function insertMissingOccurrences(
   db: ProfileDb,
-  eventId: number,
+  eventId: string,
   dates: readonly string[],
 ): Promise<void> {
   for (const date of dates) {
@@ -164,29 +166,14 @@ export async function createEvent(
   if (hasErrors(validateEventDraft(draft))) throw new Error('Thông tin sự kiện chưa hợp lệ');
   const today = todayVn();
   const dates = occurrenceDates(ruleFromDraft(draft), yearsToCover(today));
-  const result = await guardedCreate({
+  if (!draft.isRecurring && dates.length === 0) throw new Error('Ngày sự kiện không hợp lệ');
+  const result = await guardedCreateEvent({
     profile,
-    kind: 'event',
     operationId,
     statements: buildCreateEventStatements(draft, dates),
   });
-  if (result === 'limit-reached') return { status: 'limit-reached' };
-  const created = await queryFirst<{ id: string }>(
-    profile,
-    'SELECT CAST(MAX(local_id) AS TEXT) AS id FROM events',
-  );
-  const eventId = created?.id ?? null;
-  let isReminderSaved = false;
-  if (eventId) {
-    try {
-      const reminders = await saveDefaultReminderRules(profile, eventId);
-      isReminderSaved = reminders.outcome === 'saved';
-    } catch {
-      // Sự kiện đã tạo thành công; nhắc nhở có thể đặt lại ở màn Tùy chỉnh.
-      isReminderSaved = false;
-    }
-  }
-  return { status: 'created', eventId, isReminderSaved };
+  if (result.status === 'limit-reached') return { status: 'limit-reached' };
+  return { status: 'created', eventId: result.localId };
 }
 
 /** Sửa sự kiện: cập nhật dòng chính, thành viên và các lần diễn ra từ hôm nay trở đi. */
@@ -198,10 +185,24 @@ export async function updateEvent(
 ): Promise<void> {
   if (hasErrors(validateEventDraft(draft))) throw new Error('Thông tin sự kiện chưa hợp lệ');
   const eventId = toLocalId(id);
-  const rule = ruleFromDraft(draft);
-  const wanted = occurrenceDates(rule, yearsToCover(today));
   const anchorId = toLocalId(draft.primaryRecipientId);
   await runInTransaction(profile, async (db) => {
+    const current = await db.getFirstAsync<{
+      frequency: 'NONE' | 'ANNUAL';
+      startDate: string | null;
+      endDate: string | null;
+    }>(
+      'SELECT recurrence_frequency AS frequency, start_date AS startDate, end_date AS endDate FROM events WHERE local_id = ? AND deleted_at IS NULL',
+      eventId,
+    );
+    if (!current) throw new Error('Không tìm thấy sự kiện');
+    const rule = ruleFromDraft({ ...draft, endDate: draft.endDate ?? current.endDate });
+    const wanted = occurrenceDates(rule, yearsToCover(today)).filter(
+      (date) => !current.startDate || date >= current.startDate,
+    );
+    if (!draft.isRecurring && wanted.length === 0) throw new Error('Ngày sự kiện không hợp lệ');
+    const isSingleDateEdit = current.frequency === 'NONE' && !draft.isRecurring;
+    const isEditable = (date: string) => isSingleDateEdit || date >= today;
     await db.runAsync(
       `UPDATE events SET anchor_recipient_id = ?, title = ?, event_type = ?, occasion_type = ?,
         calendar_type = ?, original_day = ?, original_month = ?, original_year = ?,
@@ -232,55 +233,94 @@ export async function updateEvent(
         recipientId === draft.primaryRecipientId ? 1 : 0,
       );
     }
-    // Lần diễn ra tương lai không còn khớp quy tắc mới thì lưu trữ (xóa mềm, không phải "bỏ qua").
-    const future = await db.getAllAsync<{ id: number; date: string }>(
-      `SELECT local_id AS id, local_date AS date FROM event_occurrences
-       WHERE event_id = ? AND deleted_at IS NULL AND local_date >= ?`,
+    // Chuyển ngày ngay trên bản ghi lần diễn ra để giữ khóa ngoại của quà và ngân sách.
+    const rows = await db.getAllAsync<{
+      id: string;
+      date: string;
+      deletedAt: string | null;
+      status: OccurrenceStatus;
+      hasLinks: number;
+    }>(
+      `SELECT CAST(o.local_id AS TEXT) AS id, o.local_date AS date, o.deleted_at AS deletedAt,
+          o.status,
+          (EXISTS(SELECT 1 FROM gifts WHERE occurrence_id = o.local_id)
+           OR EXISTS(SELECT 1 FROM budgets WHERE occurrence_id = o.local_id)
+           OR EXISTS(SELECT 1 FROM expenses WHERE occurrence_id = o.local_id)
+           OR EXISTS(SELECT 1 FROM occurrence_tasks WHERE occurrence_id = o.local_id)) AS hasLinks
+       FROM event_occurrences o WHERE o.event_id = ? ORDER BY o.local_date`,
       eventId,
-      today,
     );
-    for (const occurrence of future) {
-      if (!wanted.includes(occurrence.date)) {
+    const wantedDates = new Set(wanted.filter(isEditable));
+    const occupied = new Set(rows.map((row) => row.date));
+    const freeDates = [...wantedDates].filter((date) => !occupied.has(date));
+    const obsolete = rows.filter(
+      (row) => isEditable(row.date) && row.deletedAt === null && !wantedDates.has(row.date),
+    );
+    for (const row of obsolete) {
+      // Ưu tiên lần diễn ra cùng năm; dịp một lần có thể dời sang năm khác.
+      const index =
+        !draft.isRecurring && obsolete.length === 1 && freeDates.length === 1
+          ? 0
+          : freeDates.findIndex((date) => date.slice(0, 4) === row.date.slice(0, 4));
+      if (
+        index >= 0 &&
+        (isSingleDateEdit || (row.status !== 'COMPLETED' && row.status !== 'CANCELLED'))
+      ) {
+        const [date] = freeDates.splice(index, 1);
+        await db.runAsync(
+          'UPDATE event_occurrences SET nominal_date = ?, local_date = ? WHERE local_id = ?',
+          date,
+          date,
+          row.id,
+        );
+      } else if (row.hasLinks) {
+        throw new Error(
+          'Lần diễn ra đã gắn quà hoặc ngân sách. Hãy chọn ngày khác để giữ liên kết.',
+        );
+      } else {
         await db.runAsync(
           `UPDATE event_occurrences SET deleted_at = ${NOW_SQL} WHERE local_id = ?`,
-          occurrence.id,
+          row.id,
         );
       }
     }
-    // Khôi phục lần diễn ra từng bị lưu trữ do sửa (không phải do người dùng bỏ qua).
-    if (wanted.length > 0) {
-      await db.runAsync(
-        `UPDATE event_occurrences SET deleted_at = NULL
-         WHERE event_id = ? AND deleted_at IS NOT NULL AND status <> 'SKIPPED'
-           AND local_date IN (${wanted.map(() => '?').join(',')})`,
-        eventId,
-        ...wanted,
-      );
+    // Lễ đã bị người dùng bỏ qua vẫn giữ nguyên; chỉ khôi phục ngày từng lưu trữ do sửa.
+    for (const row of rows) {
+      if (row.deletedAt && row.status !== 'SKIPPED' && wantedDates.has(row.date)) {
+        await db.runAsync(
+          'UPDATE event_occurrences SET deleted_at = NULL WHERE local_id = ?',
+          row.id,
+        );
+      }
     }
     await insertMissingOccurrences(db, eventId, wanted);
     await db.runAsync(
       `UPDATE event_occurrences SET anchor_recipient_id = ?
-       WHERE event_id = ? AND deleted_at IS NULL AND local_date >= ?`,
+       WHERE event_id = ? AND deleted_at IS NULL AND (local_date >= ? OR ? = 1)`,
       anchorId,
       eventId,
       today,
+      isSingleDateEdit ? 1 : 0,
     );
     await db.runAsync(
       `DELETE FROM occurrence_recipients WHERE occurrence_id IN (
          SELECT local_id FROM event_occurrences
-         WHERE event_id = ? AND deleted_at IS NULL AND local_date >= ?)`,
+         WHERE event_id = ? AND deleted_at IS NULL AND (local_date >= ? OR ? = 1))`,
       eventId,
       today,
+      isSingleDateEdit ? 1 : 0,
     );
     await db.runAsync(
       `INSERT INTO occurrence_recipients (occurrence_id, recipient_id)
        SELECT o.local_id, er.recipient_id FROM event_occurrences o
        JOIN event_recipients er ON er.event_id = o.event_id
-       WHERE o.event_id = ? AND o.deleted_at IS NULL AND o.local_date >= ?`,
+       WHERE o.event_id = ? AND o.deleted_at IS NULL AND (o.local_date >= ? OR ? = 1)`,
       eventId,
       today,
+      isSingleDateEdit ? 1 : 0,
     );
   });
+  await refreshEventReminders(profile, id).catch(() => undefined);
 }
 
 export type DeleteScope = 'THIS' | 'ALL';
@@ -302,12 +342,8 @@ export async function deleteEvent(
         toLocalId(eventId),
       );
     });
+    await refreshEventReminders(profile, eventId).catch(() => undefined);
     return;
-  }
-  try {
-    await saveReminderRules(profile, eventId, []);
-  } catch {
-    // Không chặn việc xóa nếu không hủy được lịch nhắc của hệ điều hành.
   }
   await runInTransaction(profile, async (db) => {
     await db.runAsync(
@@ -319,6 +355,7 @@ export async function deleteEvent(
       toLocalId(eventId),
     );
   });
+  await refreshEventReminders(profile, eventId).catch(() => undefined);
 }
 
 interface OccurrenceRow {
@@ -328,6 +365,7 @@ interface OccurrenceRow {
   eventType: EventType;
   date: string;
   status: OccurrenceStatus;
+  timezone: string;
   recipientNames: string | null;
   primaryName: string | null;
   openTasks: number;
@@ -336,7 +374,7 @@ interface OccurrenceRow {
 
 const OCCURRENCE_SELECT = `SELECT CAST(o.local_id AS TEXT) AS id, CAST(o.event_id AS TEXT) AS eventId,
     COALESCE(o.title, e.title) AS title, e.event_type AS eventType, o.local_date AS date,
-    o.status AS status,
+    o.status AS status, e.timezone,
     (SELECT group_concat(r.name, '||') FROM occurrence_recipients orr
        JOIN recipients r ON r.local_id = orr.recipient_id
        WHERE orr.occurrence_id = o.local_id AND r.deleted_at IS NULL) AS recipientNames,
@@ -356,6 +394,7 @@ function toOccurrence(row: OccurrenceRow): OccurrenceItem {
     eventType: row.eventType,
     date: row.date,
     status: row.status,
+    timezone: row.timezone,
     recipientNames: row.recipientNames ? row.recipientNames.split('||') : [],
     primaryRecipientName: row.primaryName ?? '',
     openTaskCount: row.openTasks,

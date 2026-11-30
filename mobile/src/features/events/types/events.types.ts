@@ -54,6 +54,7 @@ export interface EventRecord extends RecurrenceRule {
   eventType: EventType;
   defaultBudget: number | null;
   notes: string;
+  timezone: string;
   recipients: EventRecipient[];
 }
 
@@ -75,6 +76,7 @@ export interface OccurrenceItem {
   eventType: EventType;
   date: string;
   status: OccurrenceStatus;
+  timezone: string;
   recipientNames: string[];
   primaryRecipientName: string;
   openTaskCount: number;
@@ -82,8 +84,7 @@ export interface OccurrenceItem {
 }
 
 export type CreateEventResult =
-  | { status: 'created'; eventId: string | null; isReminderSaved: boolean }
-  | { status: 'limit-reached' };
+  { status: 'created'; eventId: string | null } | { status: 'limit-reached' };
 
 export interface EventTask {
   id: string;

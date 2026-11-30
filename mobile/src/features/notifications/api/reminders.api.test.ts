@@ -37,6 +37,7 @@ const mockedSchedule = jest.mocked(scheduleReminder);
 
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.mocked(reconcileReminders).mockResolvedValue(undefined);
   mockedFirst.mockResolvedValue({ title: 'Sinh nhật Mẹ', timezone: 'Asia/Ho_Chi_Minh' });
 });
 
@@ -137,6 +138,7 @@ describe('saveReminderRules', () => {
     setupRows();
     setupRows();
     jest.mocked(getTrialUsage).mockResolvedValue({ recipient: 0, event: 0, reminder: 2, idea: 0 });
+    jest.mocked(reconcileReminders).mockRejectedValue(new Error('One schedule is still pending'));
     mockedSchedule.mockResolvedValueOnce('limit-reached').mockResolvedValueOnce('created');
 
     const result = await saveReminderRules(

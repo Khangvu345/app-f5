@@ -444,12 +444,7 @@ export async function saveReminderRules(
     }
 
     // SQLite reserves a slot during scheduling. Only OS-confirmed reminders count as used.
-    try {
-      await reconcileReminders(context.scheduler);
-    } catch {
-      return { outcome: 'schedule-pending' };
-    }
-
+    await reconcileReminders(context.scheduler).catch(() => undefined);
     const retried = await applyReminderRules(context, rules);
     if (retried.outcome === 'limit-reached' && (await getReminderTrialRemaining(profile)) !== 0) {
       return { outcome: 'schedule-pending' };

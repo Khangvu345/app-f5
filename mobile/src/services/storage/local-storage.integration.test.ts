@@ -293,9 +293,35 @@ test('event, idea and reminder trial boundaries, races and compensation', async 
   expect(
     registry.prepare("SELECT state FROM operations WHERE operation_id='uncancelled'").get()?.state,
   ).toBe('pending');
+  const unableToSchedule = {
+    ...scheduler,
+    ensureScheduled: async () => {
+      throw new Error('unknown OS outcome');
+    },
+  };
+  for (const [n, day] of [
+    [125, 1],
+    [126, 3],
+  ]) {
+    await expect(scheduleReminder(reminder(n, day), unableToSchedule)).rejects.toThrow(
+      'unknown OS outcome',
+    );
+  }
+  expect((await getTrialUsage()).reminder).toBe(0);
+  expect(await scheduleReminder(reminder(121, 14), scheduler)).toBe('limit-reached');
+
+  // Failure to cancel one reservation must not prevent cleanup of the other two.
+  await expect(
+    reconcileReminders({
+      ...unableToSchedule,
+      cancelScheduled: async (operationId) => operationId !== 'uncancelled',
+    }),
+  ).rejects.toThrow('Unresolved reminder schedules');
+  expect(
+    registry.prepare("SELECT operation_id FROM operations WHERE state='pending'").all(),
+  ).toEqual([{ operation_id: 'uncancelled' }]);
   registry.close();
-  // Recover after the scheduler can confirm cancellation.
-  await expect(reconcileReminders(scheduler)).rejects.toThrow();
+  await expect(reconcileReminders(scheduler)).resolves.toBeUndefined();
   for (const [n, days] of [
     [121, 14],
     [122, 3],

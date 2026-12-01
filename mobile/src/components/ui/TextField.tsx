@@ -28,6 +28,9 @@ export function TextField({
         {optionalText ? <Text style={styles.optional}> {optionalText}</Text> : null}
       </View>
       <TextInput
+        accessibilityLabel={label}
+        placeholderTextColor={colors.textMuted}
+        style={[styles.input, error ? styles.inputError : null, style]}
         placeholderTextColor={colors.placeholder}
         multiline={multiline}
         textAlignVertical={multiline ? 'top' : 'center'}

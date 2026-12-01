@@ -52,6 +52,9 @@ public class UserService {
     @Transactional(readOnly = true)
     public UserResponse getById(Long id) { return UserResponse.from(active(id)); }
 
+    @Transactional(readOnly = true)
+    public void assertActive(Long id) { active(id); }
+
     @Transactional
     public UserResponse update(Long id, String displayName) {
         User user = activeForUpdate(id);

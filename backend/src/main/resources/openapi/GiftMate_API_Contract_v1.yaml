@@ -1510,8 +1510,9 @@ paths:
       summary: Thêm ý tưởng quà
       description: >
         UC-11. Tên và recipientId bắt buộc. productUrl phải đúng định dạng URL
-        (sai trả 400). Trạng thái ban đầu IDEA. Đây là hợp đồng cloud dự kiến;
-        MVP lưu SQLite, khách có 5 lượt lưu thủ công cộng dồn và Free mở chức năng cơ bản.
+        http/https (sai trả 400). Trạng thái ban đầu IDEA. Đây là API cloud;
+        MVP vẫn lưu dữ liệu theo hồ sơ SQLite trên thiết bị. Khách tạo ý tưởng
+        thủ công qua SQLite có 5 lượt cộng dồn; Free đã xác thực không bị giới hạn.
       requestBody:
         required: true
         content:
@@ -1529,16 +1530,14 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
   /gifts/{id}:
     get:
       tags: [Quà và chi]
       operationId: getGift
       summary: Lấy 1 món quà
       description: >
-        UC-11. Kèm actualSpend (chi thực tế = SUM expenses qua view
-        v_gift_actual_spend; không lưu cột actual_amount ở gifts).
+        UC-11. Tính tổng thực chi riêng theo từng mã tiền trong actualSpendByCurrency
+        từ public.v_actual_expenses. actualSpend có giá trị khi có đúng một loại tiền.
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
@@ -1601,10 +1600,10 @@ paths:
       summary: Chuyển trạng thái quà
       description: >
         UC-12. Vòng đời duy nhất: IDEA → CONSIDERING → SELECTED → PURCHASED →
-        GIVEN (+ RETURNED/CANCELLED). Chuyển sai bị chặn 409 (trigger DB
-        trg_gift_status_transition là lưới cuối, app cũng phải chặn ở UI).
-        Chuyển sang PURCHASED bắt buộc có purchasedOn; chuyển sang GIVEN
-        nên có givenOn. Hợp lệ: IDEA→CONSIDERING/SELECTED/CANCELLED,
+        GIVEN (+ RETURNED/CANCELLED). Chuyển sai bị chặn 409; trigger
+        public.check_gift_status là lưới cuối. Gửi lại trạng thái hiện tại là
+        thao tác không đổi. Chuyển sang PURCHASED bắt buộc có purchasedOn;
+        chuyển sang GIVEN nên có givenOn. Hợp lệ: IDEA→CONSIDERING/SELECTED/CANCELLED,
         CONSIDERING→IDEA/SELECTED/CANCELLED, SELECTED→CONSIDERING/PURCHASED/CANCELLED,
         PURCHASED→GIVEN/RETURNED/CANCELLED, GIVEN→RETURNED.
       parameters:
@@ -1636,9 +1635,10 @@ paths:
       operationId: checkDuplicateGift
       summary: Kiểm tra trùng quà đã tặng
       description: >
-        UC-13. Đối soát tên/danh mục quà mới với lịch sử quà đã tặng của
-        người nhận đó (so khớp name_normalized). Trả danh sách các món đã tặng
-        trước đây kèm ngày tặng để user chọn tiếp tục lưu hay hủy.
+        UC-13. Đối soát name_normalized trong lịch sử đã tặng của đúng người
+        nhận; nếu gửi category thì chỉ khớp cùng danh mục (không phân biệt hoa
+        thường). Trả các món phù hợp kèm ngày tặng để người dùng chọn tiếp tục
+        lưu hoặc hủy; endpoint kiểm tra không tự chặn thao tác lưu.
         Không trùng trả matches rỗng.
       parameters:
         - name: recipientId
@@ -1695,9 +1695,20 @@ paths:
       description: >
         UC-12. Ghi giá thực tế (amount >= 0, occurredAt bắt buộc). Khoản chi
         được cộng dồn vào tổng chi thực tế của ngân sách (UC-10) qua view,
-        chỉ khi isCountedInActualSpend=true.
+        chỉ khi isCountedInActualSpend=true. Bắt buộc gửi Idempotency-Key ổn
+        định cho một lần ghi; gửi lại cùng khóa và nội dung trả lại khoản chi
+        ban đầu, dùng khóa đó với nội dung khác trả 409. Nếu bỏ occurrenceId,
+        kế thừa occurrenceId của quà; nếu gửi cả hai thì phải cùng một dịp.
       parameters:
         - $ref: '#/components/parameters/IdParam'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Khóa ổn định cho lần ghi nhận chi phí này, tối đa 100 ký tự.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
       requestBody:
         required: true
         content:
@@ -1717,6 +1728,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /gifts/{id}/expenses/{expenseId}:
     get:
       tags: [Quà và chi]
@@ -3295,9 +3308,9 @@ components:
     Gift:
       type: object
       description: >
-        Map 1-1 bảng gifts. actualSpend suy ra từ view v_gift_actual_spend
+        Map 1-1 bảng gifts. actualSpend suy ra từ view public.v_actual_expenses
         (SUM expenses), không phải cột của gifts.
-      required: [id, recipientId, name, source, status]
+      required: [id, recipientId, name, source, status, actualSpendByCurrency]
       properties:
         id:
           $ref: '#/components/schemas/ServerId'
@@ -3360,7 +3373,13 @@ components:
           description: Cảm nhận sau khi tặng
         actualSpend:
           type: [number, "null"]
-          description: Chi thực tế = SUM(expenses) qua view v_gift_actual_spend
+          description: Tổng chi nếu có đúng một mã tiền đủ điều kiện. Trả null khi có nhiều mã tiền hoặc chưa có khoản chi.
+        actualSpendByCurrency:
+          type: object
+          description: Tổng các khoản thực chi đủ điều kiện của quà, nhóm theo mã tiền. Trả đối tượng rỗng khi chưa có khoản chi đủ điều kiện.
+          additionalProperties:
+            type: number
+          example: { VND: 150000.00, USD: 12.50 }
         version:
           type: integer
           example: 1

@@ -66,15 +66,21 @@ src/main/java/com/example/backend/
   config/    JwtProperties, JwtConfig (ký/kiểm tra JWT), SecurityConfig
   auth/      AuthController, AuthService, TokenService, dto/
   user/      User (entity), UserRepository, UserService, UserController
+  recipient/ RecipientController, RecipientService, RecipientRepository, DTOs
   common/    ApiException, ApiError, GlobalExceptionHandler
 src/main/resources/
   application.yaml
-  db/migration/                        # Flyway V1–V4, schema DB chính
+  db/migration/                        # Chuỗi Flyway mặc định
+  db/auth-history/                     # Nâng cấp DB đã chạy V3 OAuth và V4 xóa tài khoản
   db/setup/02-server.sql               # Bản SQL thủ công tương ứng V4
 ```
 
 Flyway áp dụng schema PostgreSQL khi backend khởi động. Sau V4, toàn bộ 19 bảng
 ERD cùng `refresh_tokens` nằm trong `appdb.public`. Xem [hướng dẫn Flyway](../FLYWAY.md).
+
+Khi V3 trong `public.flyway_schema_history` là `V3__oauth_identities.sql`, backend tự chọn chuỗi tương thích. V4.1 chuyển tên và gói cũ sang `user_settings`, V4.2 áp dụng cùng schema ERD. Cả hai chuỗi sau đó dùng chung V5 trở đi.
+
+Có thể chạy thủ công `PostgresBackendTest` trên PostgreSQL 18 để kiểm tra DB mới và cả hai lịch sử V4. Với PostgreSQL thử nghiệm trên localhost, đặt `GIFTMATE_TEST_POSTGRES_PORT` và `GIFTMATE_TEST_POSTGRES_PASSWORD` cho tài khoản `postgres`, rồi chạy `./gradlew test --tests '*PostgresBackendTest' --rerun-tasks`. Mỗi ca tự tạo và dọn database riêng.
 
 ## API đã triển khai trong backend mẫu
 
@@ -82,11 +88,16 @@ ERD cùng `refresh_tokens` nằm trong `appdb.public`. Xem [hướng dẫn Flywa
 | ------ | ----------------------- | ------ | --------------------------------------------------------------- |
 | POST   | `/api/v1/auth/register` | không  | Body `{displayName, email, password}` → `201 {accessToken, user}`  |
 | POST   | `/api/v1/auth/login`    | không  | Body `{email, password}` → `200 {accessToken, user}`            |
+| GET/POST | `/api/v1/recipients` | có | Tìm, lọc, phân trang hoặc tạo người nhận |
+| GET/PATCH/DELETE | `/api/v1/recipients/{id}` | có | Xem, sửa hoặc xóa mềm người nhận |
+| GET/POST | `/api/v1/recipients/{id}/preferences` | có | Liệt kê hoặc thêm sở thích |
+| GET/PATCH/DELETE | `/api/v1/recipients/{id}/preferences/{preferenceId}` | có | Xem, sửa hoặc xóa mềm sở thích |
 | GET    | `/api/v1/users/me`      | Bearer | Trả `{id, email, fullName}`                                     |
 | GET    | `/actuator/health`      | không  | Kiểm tra sống/chết                                              |
 
-Lỗi trả về dạng `{timestamp, status, code, message, fieldErrors}`; app hiển thị trường `message`.
-Mã lỗi chính: `VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401), `EMAIL_ALREADY_USED` (409).
+Lỗi trả về dạng `{code, message, details}`; HTTP status nằm trong response. App hiển thị trường `message`.
+Mã lỗi chính: `VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401), `EMAIL_ALREADY_USED` (409), `PREFERENCE_ALREADY_EXISTS` (409).
+Chi tiết module người nhận và các ràng buộc API: [ai-docs/modules/recipients](ai-docs/modules/recipients/README.md).
 
 Thử nhanh:
 

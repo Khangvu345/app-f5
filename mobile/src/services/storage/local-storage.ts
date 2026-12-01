@@ -275,6 +275,32 @@ export async function linkGuestProfile(
   }
 }
 
+// Lock the registry and profile together so linking cannot invalidate a handle mid-operation.
+export async function withActiveProfile<T>(
+  active: LocalProfile,
+  work: (db: SQLite.SQLiteDatabase, profileId: number) => Promise<T>,
+): Promise<T> {
+  const id = idFromProfile(active);
+  const db = await registry();
+  try {
+    await initialize(id);
+    await attach(db, id, 'profile');
+    return await tx(db, async () => {
+      const profile = await profileRow(db, id);
+      if (
+        !profile ||
+        profile.owner !== active.serverUserId ||
+        (!profile.owner && !profile.is_guest)
+      ) {
+        throw new Error('Profile is no longer active');
+      }
+      return work(db, id);
+    });
+  } finally {
+    await db.closeAsync();
+  }
+}
+
 /** Statements must write to the attached `profile` schema, in a single logical creation. */
 export async function guardedCreate(
   input: GuardedWrite,
@@ -302,6 +328,14 @@ async function guardedInsert(input: GuardedWrite): Promise<{
   ) {
     throw new Error('First insert must create the requested record');
   }
+  return withActiveProfile(input.profile, async (db, id) => {
+    const previous = await db.getFirstAsync<{ kind: string; profile_id: number }>(
+      'SELECT kind, profile_id FROM operations WHERE operation_id=?',
+      input.operationId,
+    );
+    if (previous) {
+      if (previous.kind !== input.kind || previous.profile_id !== id) {
+        throw new Error('Operation ID already used');
   const id = idFromProfile(input.profile);
   const db = await registry();
   try {
@@ -339,9 +373,27 @@ async function guardedInsert(input: GuardedWrite): Promise<{
           return { status: 'limit-reached', localId: null };
         }
       }
-      const before = await db.getFirstAsync<{ count: number }>(
-        `SELECT count(*) AS count FROM profile.${table}`,
+      return 'already-created';
+    }
+    if (!input.profile.serverUserId) {
+      const count = await db.getFirstAsync<{ count: number }>(
+        'SELECT count(*) AS count FROM operations WHERE kind=? AND charged=1',
+        input.kind,
       );
+      if ((count?.count ?? 0) >= LIMITS[input.kind]) return 'limit-reached';
+    }
+    const before = await db.getFirstAsync<{ count: number }>(
+      `SELECT count(*) AS count FROM profile.${table}`,
+    );
+    const manualBefore =
+      input.kind === 'idea'
+        ? await db.getFirstAsync<{ count: number }>(
+            "SELECT count(*) AS count FROM profile.gifts WHERE source='MANUAL'",
+          )
+        : null;
+    for (const statement of input.statements) {
+      if (!/^\s*INSERT\s+INTO\s+profile\./i.test(statement.sql)) {
+        throw new Error('Only profile inserts are supported');
       const manualBefore =
         input.kind === 'idea'
           ? await db.getFirstAsync<{ count: number }>(
@@ -361,20 +413,32 @@ async function guardedInsert(input: GuardedWrite): Promise<{
           localId = inserted?.id ?? null;
         }
       }
-      const after = await db.getFirstAsync<{ count: number }>(
-        `SELECT count(*) AS count FROM profile.${table}`,
+      await db.runAsync(statement.sql, ...(statement.params ?? []));
+    }
+    const after = await db.getFirstAsync<{ count: number }>(
+      `SELECT count(*) AS count FROM profile.${table}`,
+    );
+    if ((after?.count ?? 0) !== (before?.count ?? 0) + 1) {
+      throw new Error('A creation must add exactly one record');
+    }
+    if (input.kind === 'idea') {
+      const manualAfter = await db.getFirstAsync<{ count: number }>(
+        "SELECT count(*) AS count FROM profile.gifts WHERE source='MANUAL'",
       );
-      if ((after?.count ?? 0) !== (before?.count ?? 0) + 1) {
-        throw new Error('A creation must add exactly one record');
+      if ((manualAfter?.count ?? 0) !== (manualBefore?.count ?? 0) + 1) {
+        throw new Error('Trial ideas must be manual');
       }
-      if (input.kind === 'idea') {
-        const manualAfter = await db.getFirstAsync<{ count: number }>(
-          "SELECT count(*) AS count FROM profile.gifts WHERE source='MANUAL'",
-        );
-        if ((manualAfter?.count ?? 0) !== (manualBefore?.count ?? 0) + 1) {
-          throw new Error('Trial ideas must be manual');
-        }
-      }
+    }
+    await db.runAsync(
+      'INSERT INTO operations(operation_id,kind,profile_id,state,charged) VALUES(?,?,?,?,?)',
+      input.operationId,
+      input.kind,
+      id,
+      'confirmed',
+      input.profile.serverUserId ? 0 : 1,
+    );
+    return 'created';
+  });
       await db.runAsync(
         'INSERT INTO operations(operation_id,kind,profile_id,state,charged,payload) VALUES(?,?,?,?,?,?)',
         input.operationId,

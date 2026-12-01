@@ -39,6 +39,22 @@ tasks.withType<Test> {
     useJUnitPlatform()
 }
 
+// Both released histories used V3 and V4. Keep their original checksums and
+// package the same ERD migration after the legacy account schema is ready.
+tasks.processResources {
+    val migrations = "src/main/resources/db/migration"
+    from(migrations) {
+        include("V*__*.sql")
+        exclude("V3__*.sql", "V4__*.sql")
+        into("db/auth-history")
+    }
+    from(migrations) {
+        include("V4__add_giftmate_tables_to_public.sql")
+        rename { it.replaceFirst("V4__", "V4_2__") }
+        into("db/auth-history")
+    }
+}
+
 openApiValidate {
     inputSpec.set("$projectDir/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml")
 }

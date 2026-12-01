@@ -30,6 +30,11 @@
 | V2 | `V2__add_refresh_tokens.sql` | Thêm bảng `refresh_tokens` (API contract, login/refresh token) | Đã chạy |
 | V3 | `V3__add_giftmate_account_schema.sql` | Mở rộng `public.users` cho EMAIL/Google/Apple, tạo `giftmate.user_settings` và điền tên hiển thị cho tài khoản cũ | Flyway tự chạy khi backend khởi động |
 | V4 | `V4__add_giftmate_tables_to_public.sql` | Chuyển `user_settings` sang `public` và bổ sung 17 bảng, các view và trigger từ ERD PostgreSQL gốc | Flyway tự chạy khi backend khởi động |
+| V5 | `V5__add_expense_idempotency_key.sql` | Khóa chống ghi trùng khoản chi theo tài khoản | Tự áp dụng |
+| V6 | `V6__reconcile_account_storage.sql` | Đồng bộ schema tài khoản, định danh OAuth và xác nhận xóa | Tự áp dụng |
+| V7 | `V7__preserve_expense_create_response.sql` | Giữ giá trị ban đầu khi khoản chi có khóa được chỉnh sửa | Tự áp dụng |
+
+DB cũ có V3 `oauth_identities` và V4 `account_deletion_receipts` dùng chuỗi tương thích riêng. Backend nhận diện V3 trong lịch sử và giữ nguyên checksum. Xem [cách nâng cấp và kiểm thử](backend/README.md#cấu-trúc).
 
 Sau V4, cả 19 bảng ERD nằm trong schema `public` của `appdb`. V4 giữ dữ liệu `users`,
 `refresh_tokens` và `user_settings` đã có. Với Docker, khởi động bằng `docker compose up -d --build`

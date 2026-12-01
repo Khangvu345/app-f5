@@ -70,12 +70,15 @@ src/main/java/com/example/backend/
   common/    ApiException, ApiError, GlobalExceptionHandler
 src/main/resources/
   application.yaml
-  db/migration/                        # Flyway V1–V4, schema DB chính
+  db/migration/                        # Chuỗi Flyway mặc định
+  db/auth-history/                     # Nâng cấp DB đã chạy V3 OAuth và V4 xóa tài khoản
   db/setup/02-server.sql               # Bản SQL thủ công tương ứng V4
 ```
 
 Flyway áp dụng schema PostgreSQL khi backend khởi động. Sau V4, toàn bộ 19 bảng
 ERD cùng `refresh_tokens` nằm trong `appdb.public`. Xem [hướng dẫn Flyway](../FLYWAY.md).
+
+Khi V3 trong `public.flyway_schema_history` là `V3__oauth_identities.sql`, backend tự chọn chuỗi tương thích. V4.1 chuyển tên và gói cũ sang `user_settings`, V4.2 áp dụng cùng schema ERD. Cả hai chuỗi sau đó dùng chung V5 trở đi.
 
 ## API đã triển khai trong backend mẫu
 

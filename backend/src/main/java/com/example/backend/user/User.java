@@ -3,10 +3,13 @@ package com.example.backend.user;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -34,8 +37,14 @@ public class User {
     @Column(nullable = false, length = 10)
     private String status = "ACTIVE";
 
-    @Column(name = "plan_type", nullable = false, length = 10)
-    private String planType = "FREE";
+    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    private AccountSettings settings;
+
+    @Column(name = "auth_provider", nullable = false, length = 20)
+    private String authProvider = "EMAIL";
+
+    @Column(name = "provider_subject")
+    private String providerSubject;
 
     @Column(name = "deleted_at")
     private Instant deletedAt;
@@ -54,6 +63,14 @@ public class User {
         this.email = email;
         this.passwordHash = passwordHash;
         this.fullName = fullName;
+        this.settings = new AccountSettings(this, fullName);
+    }
+
+    public static User oauth(String email, String fullName, String provider, String subject) {
+        User user = new User(email, null, fullName);
+        user.authProvider = provider;
+        user.providerSubject = subject;
+        return user;
     }
 
     @PrePersist
@@ -81,18 +98,26 @@ public class User {
     }
 
     public String getFullName() {
-        return fullName;
+        return settings == null ? fullName : settings.getDisplayName();
     }
 
     public void deleteAccount() {
         this.email = null;
         this.passwordHash = null;
-        this.fullName = "Deleted account";
+        this.providerSubject = null;
+        setFullName("Deleted account");
         this.status = "DELETED";
         this.deletedAt = Instant.now();
     }
 
-    public void setFullName(String fullName) { this.fullName = fullName; }
+    public void setFullName(String fullName) {
+        this.fullName = fullName;
+        if (settings == null) {
+            settings = new AccountSettings(this, fullName);
+        } else {
+            settings.setDisplayName(fullName);
+        }
+    }
 
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 
@@ -105,7 +130,7 @@ public class User {
     }
 
     public String getPlanType() {
-        return planType;
+        return settings == null ? "FREE" : settings.getPlanType();
     }
 
     public Instant getCreatedAt() {

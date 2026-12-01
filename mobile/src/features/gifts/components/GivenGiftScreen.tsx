@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -15,7 +15,7 @@ import {
 import { newOperationId } from '@/services/storage/local-db';
 import type { LocalProfile } from '@/services/storage/local-storage';
 import { useAuthStore } from '@/store/auth.store';
-import { colors, fonts, fontSize, radius, spacing } from '@/theme';
+import { colors, fonts, fontSize, spacing } from '@/theme';
 
 import { createGivenGift } from '../api/gifts.api';
 import { useGift } from '../hooks/useGift';
@@ -38,9 +38,13 @@ type Mode = 'PURCHASED' | 'GIVEN';
 export function GivenGiftScreen() {
   const profile = useAuthStore((s) => s.profile);
   const { giftId } = useLocalSearchParams<{ giftId?: string }>();
-  const { gift, isLoading, errorMessage, reload } = useGift(giftId ? profile : null, giftId);
+  const { gift, isLoading, errorMessage, reload } = useGift(
+    profile?.serverUserId ? profile : null,
+    giftId,
+  );
 
   if (!profile) return <Loading />;
+  if (!profile.serverUserId) return <Redirect href="/(auth)/login" />;
   if (giftId) {
     if (isLoading) return <Loading />;
     const canRecord = gift ? getTransitionPath(gift.status, 'GIVEN') : null;
@@ -82,7 +86,6 @@ function GivenGiftForm({ profile, gift }: FormProps) {
   const [note, setNote] = useState(gift?.note ?? '');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [isLimitReached, setIsLimitReached] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const operationId = useRef(newOperationId('idea'));
 
@@ -134,7 +137,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
           note: note.trim() || null,
         });
       } else {
-        const result = await createGivenGift(
+        await createGivenGift(
           profile,
           {
             recipientId,
@@ -148,11 +151,6 @@ function GivenGiftForm({ profile, gift }: FormProps) {
           },
           operationId.current,
         );
-        if (result === 'limit-reached') {
-          setIsLimitReached(true);
-          setIsSaving(false);
-          return;
-        }
       }
       router.back();
     } catch {
@@ -279,18 +277,6 @@ function GivenGiftForm({ profile, gift }: FormProps) {
             placeholder="Nơi mua, bảo hành…"
             multiline
           />
-          {isLimitReached ? (
-            <View style={styles.limit}>
-              <Text style={styles.limitText}>
-                Bạn đã hết lượt dùng thử cho ý tưởng quà. Đăng nhập để lưu thêm không giới hạn.
-              </Text>
-              <Button
-                title="Đăng nhập"
-                variant="secondary"
-                onPress={() => router.push('/(auth)/login')}
-              />
-            </View>
-          ) : null}
           {submitError ? <Text style={styles.error}>{submitError}</Text> : null}
         </ScrollView>
         <View style={styles.footer}>
@@ -322,11 +308,4 @@ const styles = StyleSheet.create({
     borderTopColor: colors.borderSoft,
     backgroundColor: colors.background,
   },
-  limit: {
-    gap: spacing.sm + 4,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    backgroundColor: colors.warningSoft,
-  },
-  limitText: { fontFamily: fonts.medium, fontSize: fontSize.base, color: colors.warningText },
 });

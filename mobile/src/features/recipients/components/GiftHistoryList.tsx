@@ -13,7 +13,9 @@ interface Props {
 function describe(gift: GivenGift): string {
   const parts: string[] = [];
   if (gift.occasion) parts.push(gift.occasion);
-  if (gift.amount !== null) parts.push(formatMoney(gift.amount));
+  for (const [currency, amount] of Object.entries(gift.pricesByCurrency)) {
+    parts.push(formatMoney(amount, currency));
+  }
   if (gift.note?.trim()) parts.push(`“${gift.note.trim()}”`);
   return parts.join(' · ');
 }

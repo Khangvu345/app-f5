@@ -11,7 +11,7 @@ import { getNextStatuses, GIFT_STATUS_LABELS } from '../utils/giftStatus';
 interface Props {
   gift: Gift;
   onPress: () => void;
-  onChangeStatus: () => void;
+  onChangeStatus?: () => void;
 }
 
 export function GiftCard({ gift, onPress, onChangeStatus }: Props) {
@@ -54,7 +54,7 @@ export function GiftCard({ gift, onPress, onChangeStatus }: Props) {
             <Badge label={GIFT_STATUS_LABELS.RETURNED} tone="warning" />
           ) : null}
         </View>
-        {canChange ? (
+        {canChange && onChangeStatus ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Chuyển trạng thái ${gift.name}`}

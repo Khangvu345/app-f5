@@ -41,6 +41,7 @@ describe('recipientDates', () => {
   });
 
   it('formats money stored x100', () => {
-    expect(formatMoney(45000000)).toBe('450.000đ');
+    expect(formatMoney('45000000', 'VND')).toBe('450.000đ');
+    expect(formatMoney('900719925474099301', 'USD')).toBe('9.007.199.254.740.993,01 USD');
   });
 });

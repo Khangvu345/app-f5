@@ -15,7 +15,8 @@ BEGIN
     SELECT array_agg(table_name::text ORDER BY table_name) INTO found_tables
     FROM information_schema.tables
     WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-      AND table_name NOT IN ('flyway_schema_history', 'refresh_tokens');
+      AND table_name NOT IN ('flyway_schema_history', 'refresh_tokens',
+                             'account_deletion_receipts', 'oauth_identities');
     IF found_tables IS DISTINCT FROM ARRAY[
             'ai_requests', 'ai_suggestions', 'budgets', 'event_occurrences',
             'event_recipients', 'events', 'expenses', 'gifts',

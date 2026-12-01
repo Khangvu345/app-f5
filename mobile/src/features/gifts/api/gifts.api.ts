@@ -7,7 +7,7 @@ import {
   toLocalId,
 } from '@/services/storage/local-db';
 import type { ProfileDb } from '@/services/storage/local-db';
-import { guardedCreate } from '@/services/storage/local-storage';
+import { guardedCreate, requireAccount } from '@/services/storage/local-storage';
 import type { LocalProfile } from '@/services/storage/local-storage';
 import type { LocalStatement } from '@/types/local-storage';
 
@@ -40,7 +40,7 @@ const GIFT_SELECT = `
     g.product_url AS productUrl,
     g.estimated_amount_x100 AS estimatedAmountX100,
     (SELECT SUM(x.amount_x100) FROM expenses x
-       WHERE x.gift_id = g.local_id AND x.expense_type = 'GIFT' AND x.deleted_at IS NULL
+       WHERE x.gift_id = g.local_id AND x.expense_type = 'GIFT' AND x.currency = 'VND' AND x.deleted_at IS NULL
     ) AS actualAmountX100,
     g.purchased_on AS purchasedOn,
     g.given_on AS givenOn,
@@ -140,6 +140,7 @@ export async function createGivenGift(
   input: NewGivenGiftInput,
   operationId: string = newOperationId('idea'),
 ): Promise<CreateGiftResult> {
+  requireAccount(profile);
   const statements: LocalStatement[] = [
     {
       sql: `INSERT INTO profile.gifts (recipient_id, occurrence_id, name, source, status, status_changed_at, purchased_on, given_on, reaction, note)
@@ -202,7 +203,7 @@ async function upsertExpense(
 ): Promise<void> {
   const existing = await db.getFirstAsync<{ local_id: string }>(
     `SELECT CAST(local_id AS TEXT) AS local_id FROM expenses
-     WHERE gift_id = ? AND expense_type = ? AND deleted_at IS NULL
+     WHERE gift_id = ? AND expense_type = ? AND currency = 'VND' AND deleted_at IS NULL
        AND (? = 'GIFT' OR description IS ?)
      ORDER BY local_id LIMIT 1`,
     gift.id,
@@ -246,6 +247,7 @@ export async function transitionGift(
   id: string,
   input: GiftTransitionInput,
 ): Promise<void> {
+  requireAccount(profile);
   const localId = toLocalId(id);
   await runInTransaction(profile, async (db) => {
     const gift = await db.getFirstAsync<StepRow>(

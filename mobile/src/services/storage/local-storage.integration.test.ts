@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { createHash as mockCreateHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as mockJoin } from 'node:path';
 import { DatabaseSync as MockDatabaseSync } from 'node:sqlite';
@@ -13,13 +14,30 @@ import {
   updateEvent,
 } from '@/features/events/api/events.api';
 import type { EventDraft } from '@/features/events/types/events.types';
+import { createGivenGift, transitionGift } from '@/features/gifts/api/gifts.api';
 import {
   refreshEventReminders,
   saveReminderRules,
 } from '@/features/notifications/api/reminders.api';
+import { listGivenGifts } from '@/features/recipients/api/recipients.api';
 import type { ReminderScheduler } from '@/types/local-storage';
 
 import { event12Fixture } from './__fixtures__/event-12';
+import type { Idea, ExpenseInput, GiftStatus } from './gifts';
+import {
+  createIdea,
+  editIdea,
+  archiveGift,
+  loadGiftBook,
+  updateGiftStatus,
+  loadExpenses,
+  saveExpense,
+  archiveExpense,
+  findDuplicateGifts,
+  displayAmount,
+  NEXT_STATUS,
+  createGiftRecipient,
+} from './gifts';
 import {
   getTrialUsage,
   guardedCreate,
@@ -30,6 +48,11 @@ import {
   reconcileReminders,
 } from './local-storage';
 
+jest.mock('expo-crypto', () => ({
+  CryptoDigestAlgorithm: { SHA256: 'sha256' },
+  digestStringAsync: async (algorithm: string, value: string) =>
+    mockCreateHash(algorithm).update(value).digest('hex'),
+}));
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('expo', () => ({ isRunningInExpoGo: () => false }));
 jest.mock('expo-notifications', () => ({ AndroidImportance: { DEFAULT: 3 } }));
@@ -521,6 +544,204 @@ test('colliding 64-bit IDs remap relationships and survive interrupted merge', a
   db.close();
 });
 
+const draft: Idea = {
+  name: 'Hoa',
+  recipientId: '1',
+  occurrenceId: null,
+  category: 'Trang trí',
+  estimated: '9007199254740993,01',
+  url: 'https://example.com/gift',
+  note: '',
+};
+const cost: ExpenseInput = {
+  type: 'GIFT',
+  amount: '12,50',
+  currency: 'USD',
+  date: '2027-01-02',
+  description: '',
+  isCounted: true,
+};
+
+test('gift trial charges only new ideas and preserves them when the same device links to Free', async () => {
+  const guest = await openGuestProfile();
+  await createGiftRecipient(guest, 'friend', 'Linh');
+  for (let n = 0; n < 5; n++) {
+    expect(await createIdea(guest, 'idea' + n, { ...draft, name: 'Quà ' + n })).toBe('created');
+  }
+  expect(await createIdea(guest, 'idea0', draft)).toBe('already-created');
+  await editIdea(guest, '1', { ...draft, name: 'Đã sửa' });
+  await archiveGift(guest, '2');
+  expect(await createIdea(guest, 'sixth', draft)).toBe('limit-reached');
+  expect((await getTrialUsage()).idea).toBe(5);
+  expect(() => updateGiftStatus(guest, '1', 'GIVEN', cost.date)).toThrow('đăng nhập');
+  expect(() => saveExpense(guest, '1', 'cost', cost)).toThrow('đăng nhập');
+  expect(() => findDuplicateGifts(guest, '1', 'Hoa', '')).toThrow('đăng nhập');
+  await linkGuestProfile('101', guest);
+  const account = await openAccountProfile('101');
+  const { gifts } = await loadGiftBook(account);
+  expect(gifts).toHaveLength(4);
+  expect(gifts.find((g) => g.id === '1')).toMatchObject({
+    name: 'Đã sửa',
+    estimatedX100: '900719925474099301',
+  });
+  expect(await createIdea(account, 'sixth', draft)).toBe('created');
+  expect((await getTrialUsage()).idea).toBe(5);
+  expect((await loadGiftBook(await openGuestProfile())).gifts).toEqual([]);
+  await expect(loadGiftBook(guest)).rejects.toThrow();
+});
+
+test('collection recording requires an account and history uses actual gift prices per currency', async () => {
+  const guest = await openGuestProfile();
+  await createGiftRecipient(guest, 'recipient', 'Linh');
+  await createIdea(guest, 'idea', { ...draft, estimated: '100000' });
+  const given = {
+    recipientId: '1',
+    occurrenceId: null,
+    name: 'Hoa',
+    givenOn: cost.date,
+    amountVnd: 150000,
+    extraVnd: 20000,
+    reaction: null,
+    note: null,
+  };
+  await expect(createGivenGift(guest, given)).rejects.toThrow('đăng nhập');
+  const purchase = { to: 'PURCHASED' as const, date: cost.date, amountVnd: 150000 };
+  await expect(transitionGift(guest, '1', purchase)).rejects.toThrow('đăng nhập');
+  expect((await loadGiftBook(guest)).gifts).toMatchObject([{ status: 'IDEA' }]);
+  expect((await getTrialUsage()).idea).toBe(1);
+
+  const account = await linkGuestProfile('109', guest);
+  await saveExpense(account, '1', 'usd', cost);
+  await transitionGift(account, '1', purchase);
+  await transitionGift(account, '1', { to: 'GIVEN', date: cost.date });
+  await createGivenGift(account, { ...given, amountVnd: null }, 'no-price');
+  const history = await listGivenGifts(account, '1');
+  expect(history).toMatchObject([
+    { pricesByCurrency: {} },
+    { pricesByCurrency: { VND: '15000000', USD: '1250' } },
+  ]);
+});
+
+test('purchase, retries, duplicate matches and expense edits agree with SQLite spend views', async () => {
+  const account = await linkGuestProfile('102');
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, account.dbName));
+  try {
+    db.exec('PRAGMA foreign_keys=ON');
+    db.exec(
+      readFileSync(
+        mockJoin(
+          __dirname,
+          '../../../../backend/src/main/resources/db/test-data/14-chi-phi-local.sql',
+        ),
+        'utf8',
+      ),
+    );
+    const annual = () =>
+      db
+        .prepare(
+          'SELECT scope_year,currency,actual_spend_x100 FROM v_annual_spend ORDER BY scope_year,currency',
+        )
+        .all();
+    const occasion = () =>
+      db
+        .prepare(
+          'SELECT CAST(occurrence_id AS TEXT) id,currency,actual_spend_x100 FROM v_occurrence_spend ORDER BY currency',
+        )
+        .all();
+    const large = '9007199254740993';
+    expect(annual()).toEqual([
+      { scope_year: 2026, currency: 'USD', actual_spend_x100: 12500 },
+      { scope_year: 2026, currency: 'VND', actual_spend_x100: 25000000 },
+      { scope_year: 2027, currency: 'VND', actual_spend_x100: 3000000 },
+    ]);
+    await createIdea(account, 'no-occasion', { ...draft, recipientId: large, name: 'Quà rời' });
+    const looseGift = (await loadGiftBook(account)).gifts.find((g) => g.name === 'Quà rời');
+    if (!looseGift) throw new Error('Missing loose gift');
+    await saveExpense(account, looseGift.id, 'chosen-occasion', { ...cost, occurrenceId: large });
+    const chosen = (await loadExpenses(account, looseGift.id)).expenses[0];
+    expect(chosen.occurrenceId).toBe(large);
+    expect(occasion()[0].actual_spend_x100).toBe(13750);
+    await archiveGift(account, looseGift.id);
+    const before = occasion();
+    expect(before).toEqual([
+      { id: large, currency: 'USD', actual_spend_x100: 12500 },
+      { id: large, currency: 'VND', actual_spend_x100: 28000000 },
+    ]);
+    await expect(
+      createIdea(account, 'wrong', { ...draft, recipientId: '2', occurrenceId: large }),
+    ).rejects.toThrow();
+    await createIdea(account, 'new', { ...draft, recipientId: large, occurrenceId: large });
+    const gift = (await loadGiftBook(account)).gifts.find((g) => g.status === 'IDEA');
+    if (!gift) throw new Error('Missing gift');
+    expect(gift.recipientId).toBe(large);
+    expect(gift.occurrenceId).toBe(large);
+    expect(displayAmount(gift.estimatedX100 ?? '0')).toBe('9007199254740993,01');
+    await expect(updateGiftStatus(account, gift.id, 'GIVEN', cost.date)).rejects.toThrow();
+    expect((await loadGiftBook(account)).gifts.find((g) => g.id === gift.id)?.status).toBe('IDEA');
+    await updateGiftStatus(account, gift.id, 'SELECTED', '');
+    await expect(updateGiftStatus(account, gift.id, 'PURCHASED', '2027-02-30')).rejects.toThrow();
+    expect((await loadExpenses(account, gift.id)).expenses).toHaveLength(0);
+    const buy = () =>
+      updateGiftStatus(account, gift.id, 'PURCHASED', cost.date, { key: 'buy', expense: cost });
+    await Promise.all([buy(), buy()]);
+    const recorded = await loadExpenses(account, gift.id);
+    expect(recorded.expenses).toHaveLength(1);
+    expect(recorded.totals).toEqual([{ currency: 'USD', amountX100: '1250' }]);
+    expect(occasion()[0].actual_spend_x100).toBe(13750);
+    await saveExpense(account, gift.id, 'edit', { ...cost, amount: '20' }, recorded.expenses[0].id);
+    await saveExpense(account, gift.id, 'buy', cost);
+    expect(occasion()[0].actual_spend_x100).toBe(14500);
+    await saveExpense(
+      account,
+      gift.id,
+      'edit',
+      { ...cost, isCounted: false },
+      recorded.expenses[0].id,
+    );
+    expect(occasion()).toEqual(before);
+    await archiveExpense(account, gift.id, recorded.expenses[0].id);
+    expect((await loadExpenses(account, gift.id)).expenses).toHaveLength(0);
+    await saveExpense(account, gift.id, 'second', cost);
+    expect(await findDuplicateGifts(account, large, '  HOA  ', 'trang trí')).toEqual([
+      { name: 'Hoa', givenOn: '2027-01-01' },
+    ]);
+    expect(await findDuplicateGifts(account, '2', 'Hoa', '')).toEqual([]);
+    expect(await findDuplicateGifts(account, large, 'Hoa', 'Khác')).toEqual([]);
+    await updateGiftStatus(account, gift.id, 'GIVEN', cost.date);
+    expect(await findDuplicateGifts(account, large, 'Hoa', '')).toHaveLength(2);
+    await updateGiftStatus(account, gift.id, 'RETURNED', '');
+    expect(occasion()).toEqual(before);
+    expect(annual()).toHaveLength(3);
+    await archiveGift(account, '1');
+    expect(annual()).toEqual([]);
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  } finally {
+    db.close();
+  }
+});
+
+test('local transition choices agree with every edge enforced by the SQLite trigger', async () => {
+  const account = await linkGuestProfile('105');
+  await createGiftRecipient(account, 'recipient', 'Mai');
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, account.dbName));
+  try {
+    const statuses = Object.keys(NEXT_STATUS) as GiftStatus[];
+    for (const from of statuses) {
+      for (const to of statuses) {
+        db.exec('SAVEPOINT transition_test');
+        db.prepare(
+          "INSERT INTO gifts(local_id,recipient_id,name,status,purchased_on) VALUES(1,1,'Gift',?,'2027-01-01')",
+        ).run(from);
+        const transition = () => db.prepare('UPDATE gifts SET status=? WHERE local_id=1').run(to);
+        if (from === to || NEXT_STATUS[from].includes(to)) expect(transition).not.toThrow();
+        else expect(transition).toThrow();
+        db.exec('ROLLBACK TO transition_test; RELEASE transition_test');
+      }
+    }
+  } finally {
+    db.close();
+  }
+});
 function seedEventRecipients(db: MockDatabaseSync) {
   const f = event12Fixture;
   db.prepare("INSERT INTO recipients(local_id,name,relationship) VALUES(?,?,'FRIEND')").run(

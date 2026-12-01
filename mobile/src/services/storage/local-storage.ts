@@ -275,6 +275,10 @@ export async function linkGuestProfile(
   }
 }
 
+export function requireAccount(profile: LocalProfile) {
+  if (!profile.serverUserId) throw new Error('Vui lòng đăng nhập để sử dụng tính năng này.');
+}
+
 // Lock the registry and profile together so linking cannot invalidate a handle mid-operation.
 export async function withActiveProfile<T>(
   active: LocalProfile,
@@ -329,58 +333,25 @@ async function guardedInsert(input: GuardedWrite): Promise<{
     throw new Error('First insert must create the requested record');
   }
   return withActiveProfile(input.profile, async (db, id) => {
-    const previous = await db.getFirstAsync<{ kind: string; profile_id: number }>(
-      'SELECT kind, profile_id FROM operations WHERE operation_id=?',
-      input.operationId,
-    );
+    const previous = await db.getFirstAsync<{
+      kind: string;
+      profile_id: number;
+      payload: string | null;
+    }>('SELECT kind, profile_id, payload FROM operations WHERE operation_id=?', input.operationId);
     if (previous) {
       if (previous.kind !== input.kind || previous.profile_id !== id) {
         throw new Error('Operation ID already used');
-  const id = idFromProfile(input.profile);
-  const db = await registry();
-  try {
-    await initialize(id);
-    await attach(db, id, 'profile');
-    return await tx(db, async () => {
-      const profile = await profileRow(db, id);
-      if (
-        !profile ||
-        profile.owner !== input.profile.serverUserId ||
-        (!profile.owner && !profile.is_guest)
-      ) {
-        throw new Error('Profile is no longer active');
       }
-      const previous = await db.getFirstAsync<{
-        kind: string;
-        profile_id: number;
-        payload: string | null;
-      }>(
-        'SELECT kind, profile_id, payload FROM operations WHERE operation_id=?',
-        input.operationId,
-      );
-      if (previous) {
-        if (previous.kind !== input.kind || previous.profile_id !== id) {
-          throw new Error('Operation ID already used');
-        }
-        return { status: 'already-created', localId: previous.payload };
-      }
-      if (!profile.owner) {
-        const count = await db.getFirstAsync<{ count: number }>(
-          'SELECT count(*) AS count FROM operations WHERE kind=? AND charged=1',
-          input.kind,
-        );
-        if ((count?.count ?? 0) >= LIMITS[input.kind]) {
-          return { status: 'limit-reached', localId: null };
-        }
-      }
-      return 'already-created';
+      return { status: 'already-created', localId: previous.payload };
     }
     if (!input.profile.serverUserId) {
       const count = await db.getFirstAsync<{ count: number }>(
         'SELECT count(*) AS count FROM operations WHERE kind=? AND charged=1',
         input.kind,
       );
-      if ((count?.count ?? 0) >= LIMITS[input.kind]) return 'limit-reached';
+      if ((count?.count ?? 0) >= LIMITS[input.kind]) {
+        return { status: 'limit-reached', localId: null };
+      }
     }
     const before = await db.getFirstAsync<{ count: number }>(
       `SELECT count(*) AS count FROM profile.${table}`,
@@ -391,29 +362,18 @@ async function guardedInsert(input: GuardedWrite): Promise<{
             "SELECT count(*) AS count FROM profile.gifts WHERE source='MANUAL'",
           )
         : null;
-    for (const statement of input.statements) {
+    let localId: string | null = null;
+    for (const [index, statement] of input.statements.entries()) {
       if (!/^\s*INSERT\s+INTO\s+profile\./i.test(statement.sql)) {
         throw new Error('Only profile inserts are supported');
-      const manualBefore =
-        input.kind === 'idea'
-          ? await db.getFirstAsync<{ count: number }>(
-              "SELECT count(*) AS count FROM profile.gifts WHERE source='MANUAL'",
-            )
-          : null;
-      let localId: string | null = null;
-      for (const [index, statement] of input.statements.entries()) {
-        if (!/^\s*INSERT\s+INTO\s+profile\./i.test(statement.sql)) {
-          throw new Error('Only profile inserts are supported');
-        }
-        await db.runAsync(statement.sql, ...(statement.params ?? []));
-        if (index === 0 && input.kind === 'event') {
-          const inserted = await db.getFirstAsync<{ id: string }>(
-            'SELECT CAST(last_insert_rowid() AS TEXT) AS id',
-          );
-          localId = inserted?.id ?? null;
-        }
       }
       await db.runAsync(statement.sql, ...(statement.params ?? []));
+      if (index === 0 && input.kind === 'event') {
+        const inserted = await db.getFirstAsync<{ id: string }>(
+          'SELECT CAST(last_insert_rowid() AS TEXT) AS id',
+        );
+        localId = inserted?.id ?? null;
+      }
     }
     const after = await db.getFirstAsync<{ count: number }>(
       `SELECT count(*) AS count FROM profile.${table}`,
@@ -430,29 +390,16 @@ async function guardedInsert(input: GuardedWrite): Promise<{
       }
     }
     await db.runAsync(
-      'INSERT INTO operations(operation_id,kind,profile_id,state,charged) VALUES(?,?,?,?,?)',
+      'INSERT INTO operations(operation_id,kind,profile_id,state,charged,payload) VALUES(?,?,?,?,?,?)',
       input.operationId,
       input.kind,
       id,
       'confirmed',
       input.profile.serverUserId ? 0 : 1,
+      localId,
     );
-    return 'created';
+    return { status: 'created', localId };
   });
-      await db.runAsync(
-        'INSERT INTO operations(operation_id,kind,profile_id,state,charged,payload) VALUES(?,?,?,?,?,?)',
-        input.operationId,
-        input.kind,
-        id,
-        'confirmed',
-        profile.owner ? 0 : 1,
-        localId,
-      );
-      return { status: 'created', localId };
-    });
-  } finally {
-    await db.closeAsync();
-  }
 }
 
 export async function getTrialUsage(): Promise<Record<TrialKind, number>> {

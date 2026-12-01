@@ -194,7 +194,7 @@ interface GivenGiftRow {
   name: string;
   given_on: string | null;
   occasion: string | null;
-  amount_x100: number | null;
+  prices_json: string;
   note: string | null;
 }
 
@@ -208,7 +208,11 @@ export async function listGivenGifts(
     profile,
     `SELECT CAST(g.local_id AS TEXT) AS id, g.name AS name, g.given_on AS given_on,
             coalesce(nullif(trim(o.title), ''), e.title) AS occasion,
-            g.estimated_amount_x100 AS amount_x100, g.note AS note
+            (SELECT json_group_object(currency, total) FROM (
+               SELECT currency, CAST(SUM(amount_x100) AS TEXT) AS total
+               FROM expenses WHERE gift_id = g.local_id AND expense_type = 'GIFT' AND deleted_at IS NULL
+               GROUP BY currency ORDER BY currency
+             )) AS prices_json, g.note AS note
      FROM gifts g
      LEFT JOIN event_occurrences o ON o.local_id = g.occurrence_id
      LEFT JOIN events e ON e.local_id = o.event_id
@@ -221,7 +225,7 @@ export async function listGivenGifts(
     name: row.name,
     givenOn: row.given_on,
     occasion: row.occasion,
-    amount: row.amount_x100,
+    pricesByCurrency: JSON.parse(row.prices_json) as Record<string, string>,
     note: row.note,
   }));
 }

@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { LocalProfile } from '@/types/local-storage';
 
-import { guardedCreate, withActiveProfile } from './local-storage';
+import { guardedCreate, requireAccount, withActiveProfile } from './local-storage';
 
 export type GiftStatus =
   'IDEA' | 'CONSIDERING' | 'SELECTED' | 'PURCHASED' | 'GIVEN' | 'RETURNED' | 'CANCELLED';
@@ -85,9 +85,6 @@ export interface Duplicate {
   givenOn: string | null;
 }
 
-function requireAccount(profile: LocalProfile) {
-  if (!profile.serverUserId) throw new Error('Vui lòng đăng nhập để sử dụng tính năng này.');
-}
 function toMinorUnits(text: string): string {
   const match = /^(\d{1,16})(?:[.,](\d{1,2}))?$/.exec(text.trim());
   if (!match) throw new Error('Số tiền cần có tối đa 16 chữ số nguyên và 2 chữ số thập phân.');

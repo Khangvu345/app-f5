@@ -8,6 +8,23 @@ import { DatabaseSync as MockDatabaseSync } from 'node:sqlite';
 import { Worker as MockWorker } from 'node:worker_threads';
 
 import {
+  createEvent,
+  deleteEvent,
+  listOccurrencesBetween,
+  updateEvent,
+} from '@/features/events/api/events.api';
+import type { EventDraft } from '@/features/events/types/events.types';
+import { createGivenGift, transitionGift } from '@/features/gifts/api/gifts.api';
+import {
+  refreshEventReminders,
+  saveReminderRules,
+} from '@/features/notifications/api/reminders.api';
+import { listGivenGifts } from '@/features/recipients/api/recipients.api';
+import type { ReminderScheduler } from '@/types/local-storage';
+
+import { event12Fixture } from './__fixtures__/event-12';
+import type { Idea, ExpenseInput, GiftStatus } from './gifts';
+import {
   createIdea,
   editIdea,
   archiveGift,
@@ -21,20 +38,6 @@ import {
   NEXT_STATUS,
   createGiftRecipient,
 } from './gifts';
-import type { Idea, ExpenseInput, GiftStatus } from './gifts';
-  createEvent,
-  deleteEvent,
-  listOccurrencesBetween,
-  updateEvent,
-} from '@/features/events/api/events.api';
-import type { EventDraft } from '@/features/events/types/events.types';
-import {
-  refreshEventReminders,
-  saveReminderRules,
-} from '@/features/notifications/api/reminders.api';
-import type { ReminderScheduler } from '@/types/local-storage';
-
-import { event12Fixture } from './__fixtures__/event-12';
 import {
   getTrialUsage,
   guardedCreate,
@@ -49,6 +52,7 @@ jest.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: { SHA256: 'sha256' },
   digestStringAsync: async (algorithm: string, value: string) =>
     mockCreateHash(algorithm).update(value).digest('hex'),
+}));
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('expo', () => ({ isRunningInExpoGo: () => false }));
 jest.mock('expo-notifications', () => ({ AndroidImportance: { DEFAULT: 3 } }));
@@ -584,6 +588,38 @@ test('gift trial charges only new ideas and preserves them when the same device 
   expect((await getTrialUsage()).idea).toBe(5);
   expect((await loadGiftBook(await openGuestProfile())).gifts).toEqual([]);
   await expect(loadGiftBook(guest)).rejects.toThrow();
+});
+
+test('collection recording requires an account and history uses actual gift prices per currency', async () => {
+  const guest = await openGuestProfile();
+  await createGiftRecipient(guest, 'recipient', 'Linh');
+  await createIdea(guest, 'idea', { ...draft, estimated: '100000' });
+  const given = {
+    recipientId: '1',
+    occurrenceId: null,
+    name: 'Hoa',
+    givenOn: cost.date,
+    amountVnd: 150000,
+    extraVnd: 20000,
+    reaction: null,
+    note: null,
+  };
+  await expect(createGivenGift(guest, given)).rejects.toThrow('đăng nhập');
+  const purchase = { to: 'PURCHASED' as const, date: cost.date, amountVnd: 150000 };
+  await expect(transitionGift(guest, '1', purchase)).rejects.toThrow('đăng nhập');
+  expect((await loadGiftBook(guest)).gifts).toMatchObject([{ status: 'IDEA' }]);
+  expect((await getTrialUsage()).idea).toBe(1);
+
+  const account = await linkGuestProfile('109', guest);
+  await saveExpense(account, '1', 'usd', cost);
+  await transitionGift(account, '1', purchase);
+  await transitionGift(account, '1', { to: 'GIVEN', date: cost.date });
+  await createGivenGift(account, { ...given, amountVnd: null }, 'no-price');
+  const history = await listGivenGifts(account, '1');
+  expect(history).toMatchObject([
+    { pricesByCurrency: {} },
+    { pricesByCurrency: { VND: '15000000', USD: '1250' } },
+  ]);
 });
 
 test('purchase, retries, duplicate matches and expense edits agree with SQLite spend views', async () => {

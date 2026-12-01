@@ -6,6 +6,7 @@ import { styles } from '@/components/gifts/gift-controls';
 import { GiftDetail } from '@/components/gifts/GiftDetail';
 import { GiftIdeaForm } from '@/components/gifts/GiftIdeaForm';
 import { Button } from '@/components/ui/Button';
+import { Header } from '@/components/ui/Header';
 import { Screen } from '@/components/ui/Screen';
 import { loadGiftBook, STATUS_NAMES } from '@/services/storage/gifts';
 import { useAuthStore } from '@/store/auth.store';
@@ -83,7 +84,6 @@ function GiftBook({ profile }: { profile: LocalProfile }) {
       contentContainerStyle={styles.form}
       ListHeaderComponent={
         <View style={styles.form}>
-          <Text style={styles.heading}>Sổ quà</Text>
           <Button
             title="Thêm ý tưởng quà"
             onPress={() => {
@@ -113,7 +113,8 @@ function GiftBook({ profile }: { profile: LocalProfile }) {
 export default function GiftsScreen() {
   const profile = useAuthStore((s) => s.profile);
   return (
-    <Screen>
+    <Screen isFlush edges={['left', 'right', 'bottom']}>
+      <Header variant="bar" title="Sổ quà" />
       {profile ? (
         <GiftBook key={profile.dbName + '-' + profile.serverUserId} profile={profile} />
       ) : null}

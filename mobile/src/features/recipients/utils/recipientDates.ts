@@ -81,7 +81,10 @@ export function splitGivenDate(iso: string | null): { dayMonth: string; year: st
 }
 
 /** Số tiền đã lưu dạng ×100 → `1.000.000đ`. */
-export function formatMoney(amountX100: number): string {
-  const whole = Math.round(amountX100 / 100);
-  return `${String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`;
+export function formatMoney(amountX100: string, currency: string): string {
+  const digits = amountX100.padStart(3, '0');
+  const whole = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const fraction = digits.slice(-2);
+  const value = fraction === '00' ? whole : `${whole},${fraction}`;
+  return currency === 'VND' ? `${value}đ` : `${value} ${currency}`;
 }

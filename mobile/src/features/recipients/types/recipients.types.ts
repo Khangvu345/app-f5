@@ -73,7 +73,8 @@ export interface GivenGift {
   name: string;
   givenOn: string | null;
   occasion: string | null;
-  amount: number | null;
+  /** Giá mua thực tế ×100 theo đơn vị tiền tệ, giữ nguyên độ chính xác của SQLite. */
+  pricesByCurrency: Record<string, string>;
   note: string | null;
 }
 

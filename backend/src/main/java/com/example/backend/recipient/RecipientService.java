@@ -178,6 +178,9 @@ public class RecipientService {
     }
 
     private static void validateBirthDate(Integer day, Integer month, Integer year) {
+        if (year != null && (year < Short.MIN_VALUE || year > Short.MAX_VALUE)) {
+            throw badRequest("Năm sinh ngoài phạm vi lưu trữ.");
+        }
         if ((day == null) != (month == null)) {
             throw badRequest("Ngày và tháng sinh phải được cung cấp cùng nhau.");
         }

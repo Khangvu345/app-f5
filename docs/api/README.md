@@ -8,7 +8,7 @@ FE, BE và QA dùng chung [hợp đồng OpenAPI](../../backend/src/main/resourc
 
 1. Chuẩn bị `.env` theo [README gốc](../../README.md). Từ gốc repo chạy `docker compose up -d --build --wait backend`, rồi mở [Swagger UI](http://127.0.0.1:8080/swagger-ui/index.html).
 2. Chọn chức năng cần làm. Xem **Parameters / Request body** để biết dữ liệu cần gửi và **Responses → Schema** để biết kiểu dữ liệu nhận về.
-3. Với API đã triển khai, bấm **Try it out → Execute** để gọi backend thật. Thử `GET /users/me` để kiểm tra token và xem hồ sơ tài khoản.
+3. Với API đã triển khai, bấm **Try it out → Execute** để gọi backend thật. Thử `GET /users/me` để kiểm tra token và xem hồ sơ tài khoản. Nhóm `Quà và chi` gồm API cloud CRUD quà, chuyển trạng thái, kiểm tra trùng và ghi/sửa/xóa khoản chi; API này không thay thế dữ liệu SQLite của MVP.
 
 ## Thử API khi backend chưa viết xong
 
@@ -20,7 +20,9 @@ npx --yes @stoplight/prism-cli mock ./backend/src/main/resources/openapi/GiftMat
 
 Ví dụ gửi `POST http://127.0.0.1:4010/auth/login` với JSON `{"email":"khanh@example.com","password":"matkhau123"}`. Prism trả phản hồi mẫu theo schema, không xác thực mật khẩu và token mẫu không dùng được với backend thật. Backend thật trả `accessToken`, `refreshToken`, `tokenType`, `expiresIn` và `user`. ID trong `user` là chuỗi thập phân, kể cả khi lớn hơn giới hạn số nguyên an toàn của JavaScript.
 
-Các endpoint người nhận, sự kiện và quà trong hợp đồng là dự kiến cho cloud; Prism có thể giả lập chúng nhưng không lưu dữ liệu giữa các request. MVP lưu dữ liệu này trong SQLite theo hồ sơ trên thiết bị, không gọi các endpoint đó khi đăng nhập. Khách có lần lượt 2, 3, 3 và 5 lượt cộng dồn cho tạo người nhận, tạo sự kiện, đặt mốc nhắc và lưu ý tưởng thủ công. Sau xác thực, Free mở chức năng cơ bản. `POST /auth/sync` dành cho cloud về sau và không thuộc đường chạy đăng nhập MVP.
+Prism có thể giả lập mọi endpoint trong hợp đồng nhưng không lưu dữ liệu giữa các request. API cloud người nhận và quà/chi đã triển khai; các luồng dữ liệu cho MVP vẫn dùng SQLite theo hồ sơ trên thiết bị và không gọi các API này khi đăng nhập. Khách có lần lượt 2, 3, 3 và 5 lượt cộng dồn cho tạo người nhận, tạo sự kiện, đặt mốc nhắc và lưu ý tưởng thủ công. Chỉ lần tạo mới bị tính lượt; sửa/xóa không làm giảm lượt. Sau xác thực, Free mở chức năng cơ bản. `POST /auth/sync` dành cho cloud về sau và không thuộc đường chạy đăng nhập MVP.
+
+Với API quà, lần tạo bắt đầu ở `IDEA`; chuyển trạng thái đi theo các bước của SQLite, và chuyển thẳng sai trả `409`. Giá dự kiến không phải chi thực tế. Khi ghi khoản chi, gửi `Idempotency-Key` ổn định cho lần thao tác đó: gửi lại cùng khóa/nội dung trả khoản chi đã ghi, còn dùng khóa đó với nội dung khác trả `409`. Nếu khoản chi không gửi `occurrenceId`, API lấy dịp từ món quà; nếu gửi thì phải nhất quán với dịp của quà. API nhóm các khoản đủ điều kiện trong `v_actual_expenses` theo mã tiền. Ví dụ, `actualSpendByCurrency` trả `{"VND": 150000, "USD": 12.50}`. Trường `actualSpend` trả tổng nếu có đúng một loại tiền và trả `null` trong các trường hợp còn lại. Khi chưa có thực chi, `actualSpendByCurrency` trả `{}`.
 
 ## Khi thay đổi hợp đồng
 

@@ -37,6 +37,7 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    inputs.property("postgresIntegrationPort", providers.environmentVariable("GIFTMATE_TEST_POSTGRES_PORT").orElse(""))
 }
 
 // Both released histories used V3 and V4. Keep their original checksums and

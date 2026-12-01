@@ -99,7 +99,7 @@ public class AuthService {
             name = name.substring(0, 100);
         }
         try {
-            User user = userRepository.saveAndFlush(new User(email, null, name));
+            User user = userRepository.saveAndFlush(User.oauth(email, name, provider, jwt.getSubject()));
             identities.saveAndFlush(new OAuthIdentity(user, provider, jwt.getSubject()));
             return toResponse(user);
         } catch (DataIntegrityViolationException ex) {

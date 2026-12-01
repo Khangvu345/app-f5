@@ -40,6 +40,16 @@ class RecipientServiceTest {
     }
 
     @Test
+    void rejectsBirthYearOutsideDatabaseRangeEvenWithoutDayAndMonth() {
+        RecipientCreateRequest request = new RecipientCreateRequest(
+                "Lan", Relationship.FRIEND, null, null, null, null, 40000, null, false);
+        assertThatThrownBy(() -> service.create(7L, request))
+                .isInstanceOfSatisfying(ApiException.class, error ->
+                        assertThat(error.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verify(repository, never()).insertRecipient(anyLong(), any(), anyString());
+    }
+
+    @Test
     void createAllowsLeapDayWithoutKnownYearAndPreservesLargeServerIdAsString() {
         long id = 9_007_199_254_740_993L;
         RecipientCreateRequest request = new RecipientCreateRequest(

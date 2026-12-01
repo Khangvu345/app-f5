@@ -80,6 +80,8 @@ ERD cùng `refresh_tokens` nằm trong `appdb.public`. Xem [hướng dẫn Flywa
 
 Khi V3 trong `public.flyway_schema_history` là `V3__oauth_identities.sql`, backend tự chọn chuỗi tương thích. V4.1 chuyển tên và gói cũ sang `user_settings`, V4.2 áp dụng cùng schema ERD. Cả hai chuỗi sau đó dùng chung V5 trở đi.
 
+Có thể chạy thủ công `PostgresBackendTest` trên PostgreSQL 18 để kiểm tra DB mới và cả hai lịch sử V4. Với PostgreSQL thử nghiệm trên localhost, đặt `GIFTMATE_TEST_POSTGRES_PORT` và `GIFTMATE_TEST_POSTGRES_PASSWORD` cho tài khoản `postgres`, rồi chạy `./gradlew test --tests '*PostgresBackendTest' --rerun-tasks`. Mỗi ca tự tạo và dọn database riêng.
+
 ## API đã triển khai trong backend mẫu
 
 | Method | Đường dẫn               | Auth   | Mô tả                                                           |

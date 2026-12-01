@@ -38,7 +38,7 @@ public class RecipientRepository {
                        r.version, r.created_at, r.updated_at
                 FROM public.recipients r
                 WHERE r.user_id = :userId AND r.deleted_at IS NULL
-                """ + recipientFilterSql(search, relationship) + """
+                """ + recipientFilterSql(search, relationship) + "\n" + """
                 ORDER BY lower(r.name), r.id
                 LIMIT :limit OFFSET :offset
                 """, params, RECIPIENT_MAPPER);
@@ -117,7 +117,7 @@ public class RecipientRepository {
                 JOIN public.recipients r ON r.id = p.recipient_id
                 WHERE r.user_id = :userId AND r.id = :recipientId AND r.deleted_at IS NULL
                   AND p.deleted_at IS NULL
-                """ + preferenceFilterSql(polarity, includeInactive) + """
+                """ + preferenceFilterSql(polarity, includeInactive) + "\n" + """
                 ORDER BY p.created_at, p.id
                 LIMIT :limit OFFSET :offset
                 """, params, PREFERENCE_MAPPER);

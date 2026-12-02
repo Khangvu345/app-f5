@@ -13,6 +13,8 @@ Free và Premium dùng cùng chức năng ngân sách. Khách được mời đ�
 tính năng này. Dữ liệu ngân sách và thực chi lưu trong SQLite của đúng hồ sơ đang mở,
 không gọi API cloud.
 
+Khi đội mobile chạy lại #16, đối chiếu ba ca ở phần Tiếp việc của issue: tại ngưỡng cảnh báo, tổng năm khi chưa có sự kiện sắp tới và lời mời đăng nhập cho Khách. Các API ngân sách trong OpenAPI dành cho tham chiếu cloud. [Bàn giao #16](../../backend/ai-docs/issues/16.md#bàn-giao-nghiệm-thu-backend-gđ1)
+
 > **Đường dẫn import của hai hàm:** `saveBudget` từ
 > `@/services/storage/budget-write`, `getBudgetSummary` từ
 > `@/services/storage/budget-read`. Kiểu dữ liệu import từ `@/types/budget`.

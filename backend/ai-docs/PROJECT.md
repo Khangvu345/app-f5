@@ -63,6 +63,24 @@ Các quyết định để sau gồm nguồn dữ liệu sản phẩm, việc á
 - Ý tưởng quà có giá dự kiến. Việc ghi nhận mua hoặc tặng dùng giá thực tế cho lịch sử và tổng chi. Khi sửa luồng này, đối chiếu UC-09–13.
 - Mức giá Premium, giới hạn thuê bao và liên kết cửa hàng trong bản ý tưởng là phương án tham khảo. Khi issue phụ thuộc một giá trị cụ thể, dùng giá trị nhóm đã chốt trong issue hoặc contract.
 
+## Bàn giao nghiệm thu backend GĐ1
+
+Nhánh `test/gd1-backend` bắt đầu từ `2ecfae431077bfa35402753fe7f66ec940269af9` của `nghiem-thu-gd1`. Theo phân công của người dùng, phạm vi backend gồm hợp đồng HTTP, dữ liệu PostgreSQL và kiểm thử server. Đội mobile tiếp nhận các luồng giao diện, SQLite và thông báo hệ điều hành. Commit `c6bcbfc` của PR #38 là tài liệu tham khảo cho đội mobile. [Hợp đồng HTTP và ranh giới GĐ1](../../docs/api/README.md#phạm-vi-http-và-sqlite-trong-gđ1) · [PR #38](https://github.com/Khangvu345/app-f5/pull/38)
+
+- Backend với JDK 25 và PostgreSQL 18 đạt 37/37 test. Cả 4 ca `PostgresBackendTest` đều chạy, gồm ba lịch sử Flyway và một ca HTTP. Các tác vụ `openApiValidate`, `openApiGenerate` và `generateMobileApi` thành công.
+- `PostgresBackendTest.servesAccountLifecycleOverHttpWithExactIdsAndIsolatedDeletion` kiểm trên HTTP thật với hai tài khoản trong database thử riêng. Ca này xác nhận ID lớn là chuỗi, các trường xuất tài khoản, refresh xoay token, logout thu hồi phiên refresh, giữ phiên khi xóa sai mật khẩu, biên nhận xác nhận xóa và tài khoản B còn hoạt động. [Mã test](../src/test/java/com/example/backend/PostgresBackendTest.java)
+- Từ thư mục `backend`, đặt `GIFTMATE_TEST_POSTGRES_PORT` và `GIFTMATE_TEST_POSTGRES_PASSWORD`, rồi chạy `./gradlew test --tests '*PostgresBackendTest' --rerun-tasks` để chạy lại nhóm PostgreSQL. [Thiết lập kiểm thử](../README.md)
+
+| Issue | Phần chuyển đội mobile |
+| --- | --- |
+| [#10](issues/10.md#bàn-giao-nghiệm-thu-backend-gđ1) | Phiên ngoại tuyến, nhập hồ sơ Khách → Free, tách A/B và hạn mức bản cài |
+| [#11](issues/11.md#bàn-giao-nghiệm-thu-backend-gđ1) | Migration SQLite, ngày sinh và tuổi, sở thích và nghề nghiệp |
+| [#12](issues/12.md#bàn-giao-nghiệm-thu-backend-gđ1) | Lịch lặp khi xem năm xa, giữ ID khi sửa ngày |
+| [#13](issues/13.md#bàn-giao-nghiệm-thu-backend-gđ1) | Tích hợp SecureStore, refresh/logout, xuất JSON và dọn hồ sơ/lịch sau xóa |
+| [#14](issues/14.md#bàn-giao-nghiệm-thu-backend-gđ1) | Chặn chuyển trạng thái sai và cảnh báo trùng trên các lối ghi quà |
+| [#15](issues/15.md#bàn-giao-nghiệm-thu-backend-gđ1) | Phục hồi ca gián đoạn khi hoãn, quyền và thông báo thật trên thiết bị |
+| [#16](issues/16.md#bàn-giao-nghiệm-thu-backend-gđ1) | Cảnh báo ở ngưỡng, tổng năm khi lịch trống và cổng đăng nhập Khách |
+
 ## Khi nhận issue
 
 Dev cung cấp nguyên văn nhiệm vụ và các chi tiết nghiệp vụ cần cho issue. AI lưu chúng vào `issues/<id>.md` theo [mẫu issue](_templates/ISSUE.md). Dùng bảng trên để xác định use case liên quan. Nếu thiếu một điều kiện có thể làm thay đổi hành vi, hỏi dev về đúng điều kiện đó và ghi câu trả lời vào phần bổ sung của issue.

@@ -23,11 +23,23 @@ Sau khi backend xác thực, Free mở đầy đủ UC-04–13. Trên cùng đi�
 
 ## Lưu trữ dữ liệu trên thiết bị
 
-Trong giai đoạn CRUD cơ bản, ứng dụng di động lưu và đọc dữ liệu quà tặng ngay trong SQLite theo từng hồ sơ trên điện thoại, gồm hồ sơ người nhận, sự kiện, cấu hình nhắc, ý tưởng quà, ngân sách và lịch sử mua hoặc tặng thuộc phạm vi từng issue. Quy tắc này áp dụng cả khi dùng thử và sau khi đăng nhập. Để bảo vệ quyền riêng tư, PostgreSQL chỉ lưu thông tin cơ bản cần cho tài khoản, xác thực và quyền sử dụng, trong giới hạn đã chốt ở ERD. Đăng nhập không kích hoạt tải dữ liệu quà tặng lên máy chủ.
+Trong GĐ1, ứng dụng dùng SQLite theo từng hồ sơ để lưu người nhận, sở thích, quà, khoản chi, sự kiện và lần diễn ra, quy tắc và trạng thái lịch nhắc, cùng ngân sách năm và theo từng lần diễn ra. Hệ điều hành đặt và hủy thông báo, còn SQLite lưu mã lịch để đối soát. Trong luồng ứng dụng, cloud (API Spring Boot dùng PostgreSQL) phục vụ tài khoản, xác thực, phiên và quyền gói. Để bảo vệ quyền riêng tư, dữ liệu quà tặng vẫn ở trên máy khi đăng nhập.
 
 Thiết kế SQL giai đoạn 1 và quy ước bàn giao ID 64 bit giữa các module nằm trong [ánh xạ ERD sang SQLite](../src/main/resources/db/setup/README-local.md).
 
-Nhóm để việc lưu dữ liệu quà tặng trên cloud, sao lưu và đồng bộ giữa các thiết bị để xem xét sau. Khi nhận issue CRUD, agent đối chiếu thực thể với ERD và xác định phần lưu trữ thuộc mobile trước khi đề xuất API hoặc bảng phía server.
+Việc tích hợp CRUD cloud vào ứng dụng, sao lưu dữ liệu quà tặng và đồng bộ giữa các thiết bị được để lại cho giai đoạn sau. Khi nhận issue CRUD, agent đối chiếu thực thể với ERD và xác định phần lưu trữ thuộc mobile trước khi đề xuất API hoặc bảng phía server.
+
+### Các thao tác local trong mã nguồn tại `2ecfae4`
+
+| Dữ liệu | Luồng đã có |
+| --- | --- |
+| Người nhận | Thêm, xem, sửa, xóa mềm, tìm tên và lọc quan hệ. Bản SQLite v2 vẫn yêu cầu quan hệ và chấp nhận ngày sinh thiếu năm. [API người nhận](../../mobile/src/features/recipients/api/recipients.api.ts) |
+| Sở thích | Thêm và bỏ các thẻ sở thích hoặc điều cần tránh khi lưu form người nhận. Đổi một giá trị bằng cách bỏ thẻ cũ và thêm thẻ mới. [Form người nhận](../../mobile/src/features/recipients/components/RecipientFormScreen.tsx) |
+| Quà | Thêm, xem, sửa, xóa mềm ý tưởng, ghi mua/tặng và xem lịch sử. Sổ quà có dò trùng theo người nhận. [Sổ quà](../../mobile/src/services/storage/gifts.ts) |
+| Khoản chi | Trong Sổ quà, xem, thêm, sửa và xóa mềm khoản chi gắn với món quà. Khoản đủ điều kiện góp vào tổng thực chi. [Chi tiết quà](../../mobile/src/components/gifts/GiftDetail.tsx) |
+| Sự kiện | Thêm, xem và sửa sự kiện. Có thể xóa cả sự kiện hoặc một lần diễn ra. Lịch tháng và danh sách sắp tới đọc các lần diễn ra trên máy. [API sự kiện](../../mobile/src/features/events/api/events.api.ts) |
+| Nhắc nhở | Xem, đặt, đổi giờ, tắt mốc và hoãn lần nhắc kế tiếp. App gọi hệ điều hành để đặt và hủy lịch. [API nhắc nhở](../../mobile/src/features/notifications/api/reminders.api.ts) |
+| Ngân sách | `saveBudget` và `getBudgetSummary` lưu và đọc ngân sách theo năm hoặc lần diễn ra. Hôm nay và Chi tiết sự kiện có phần xem VND. Form sự kiện có trường ngân sách mặc định. Giao diện #16 còn thiếu thao tác đặt/sửa ngân sách năm và từng lần diễn ra. [Hợp đồng ngân sách](../../docs/api/ngan-sach.md) |
 
 ## Phạm vi để giao việc
 
@@ -59,7 +71,7 @@ Các quyết định để sau gồm nguồn dữ liệu sản phẩm, việc á
 ## Quy tắc liên quan nhiều phần
 
 - Khách có thể quản lý người nhận, sự kiện, nhắc nhở và ý tưởng thủ công trên thiết bị. Luồng đăng nhập cần tính đến dữ liệu khách đã có trước đó.
-- Hồ sơ người nhận yêu cầu tên và mối quan hệ. Sở thích có thể bổ sung sau.
+- Theo #11, hồ sơ người nhận mới cần tên và ngày sinh hợp lệ đủ ngày, tháng, năm. Quan hệ, giới tính, sở thích và nghề nghiệp là tùy chọn. Hồ sơ cũ được giữ phần ngày sinh đã biết và có thể bổ sung phần còn thiếu. Chỉ tính tuổi khi có đủ ngày sinh. [Yêu cầu #11](issues/11.md#công-việc)
 - Ý tưởng quà có giá dự kiến. Việc ghi nhận mua hoặc tặng dùng giá thực tế cho lịch sử và tổng chi. Khi sửa luồng này, đối chiếu UC-09–13.
 - Mức giá Premium, giới hạn thuê bao và liên kết cửa hàng trong bản ý tưởng là phương án tham khảo. Khi issue phụ thuộc một giá trị cụ thể, dùng giá trị nhóm đã chốt trong issue hoặc contract.
 

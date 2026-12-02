@@ -4,16 +4,20 @@ FE, BE và QA dùng chung [hợp đồng OpenAPI](../../backend/src/main/resourc
 
 ## Phạm vi HTTP và SQLite trong GĐ1
 
+Cloud trong bảng là API Spring Boot dùng PostgreSQL.
+
 | Issue | Backend trên PostgreSQL | Luồng điện thoại trong GĐ1 |
 | --- | --- | --- |
-| #10 và #13 | Xác thực, phiên, hồ sơ tài khoản, đổi mật khẩu, xuất phần tài khoản và xóa tài khoản email | SecureStore giữ phiên. SQLite giữ hồ sơ thiết bị, lượt Khách và dữ liệu quà. |
-| #11 | `/recipients` và `/recipients/{id}/preferences` phục vụ CRUD cloud | CRUD người nhận và migration thuộc SQLite. |
-| #12 | Các API sự kiện và lịch trong OpenAPI là hợp đồng tham chiếu | Lịch, ngày lặp và các lần diễn ra đọc từ SQLite. |
-| #14 | `/gifts`, `/gifts/duplicate-check`, trạng thái và khoản chi | Sổ quà, Bộ sưu tập và thực chi trong MVP dùng SQLite. |
-| #15 | Các API quy tắc nhắc, thông báo và thiết bị trong OpenAPI là hợp đồng tham chiếu | SQLite giữ cấu hình và mã lịch, hệ điều hành đặt hoặc hủy thông báo. |
-| #16 | Các API ngân sách trong OpenAPI là hợp đồng tham chiếu | Ngân sách và tổng thực chi lấy từ SQLite của hồ sơ đang mở. |
+| #10 và #13 | Đã thực nghiệm xác thực và vòng đời tài khoản email qua HTTP/PostgreSQL. Server lưu tài khoản, `planType` và refresh token dạng băm. | SecureStore giữ phiên. Bốn hạn mức Khách tính ngoại tuyến theo bản cài. SQLite giữ dữ liệu hồ sơ trên máy. |
+| #11 | Đã có CRUD cloud cho người nhận và sở thích, đã chạy ca HTTP riêng. | CRUD người nhận và migration thuộc SQLite. Cloud chưa được thực nghiệm trong luồng ứng dụng GĐ1. |
+| #12 | Sự kiện và lịch có schema và hợp đồng OpenAPI tham chiếu, chưa có HTTP controller. | Lịch, ngày lặp và các lần diễn ra đọc từ SQLite. |
+| #14 | Đã có CRUD cloud cho quà và khoản chi, gồm đổi trạng thái và dò trùng. Đã chạy ca HTTP riêng. | Sổ quà, Bộ sưu tập và thực chi dùng SQLite. Cloud chưa được thực nghiệm trong luồng ứng dụng GĐ1. |
+| #15 | Quy tắc nhắc, thông báo và thiết bị có schema và hợp đồng OpenAPI tham chiếu, chưa có HTTP controller. | SQLite giữ cấu hình và mã lịch, hệ điều hành đặt hoặc hủy thông báo. |
+| #16 | Ngân sách có schema và hợp đồng OpenAPI tham chiếu, chưa có HTTP controller. | Ngân sách và tổng thực chi lấy từ SQLite của hồ sơ đang mở. |
 
 `POST /auth/sync` là hợp đồng dự kiến. Khi đăng nhập GĐ1, mobile tự liên kết hồ sơ Khách trên máy. Xem [bàn giao nghiệm thu theo issue](../../backend/ai-docs/PROJECT.md#bàn-giao-nghiệm-thu-backend-gđ1).
+
+Migration V4 đã tạo `public.plan_limits`. Backend GĐ1 chưa seed dữ liệu quota, đếm hoặc trừ lượt AI. Phần quota AI thuộc GĐ2 [#17](https://github.com/Khangvu345/app-f5/issues/17).
 
 ## Tra API trên Swagger
 
@@ -33,7 +37,7 @@ npx --yes @stoplight/prism-cli mock ./backend/src/main/resources/openapi/GiftMat
 
 Ví dụ gửi `POST http://127.0.0.1:4010/auth/login` với JSON `{"email":"khanh@example.com","password":"matkhau123"}`. Prism trả phản hồi mẫu theo schema, không xác thực mật khẩu và token mẫu không dùng được với backend thật. Backend thật trả `accessToken`, `refreshToken`, `tokenType`, `expiresIn` và `user`. ID trong `user` là chuỗi thập phân, kể cả khi lớn hơn giới hạn số nguyên an toàn của JavaScript.
 
-Prism có thể giả lập mọi endpoint trong hợp đồng nhưng không lưu dữ liệu giữa các request. API cloud người nhận và quà/chi đã triển khai; các luồng dữ liệu cho MVP vẫn dùng SQLite theo hồ sơ trên thiết bị và không gọi các API này khi đăng nhập. Khách có lần lượt 2, 3, 3 và 5 lượt cộng dồn cho tạo người nhận, tạo sự kiện, đặt mốc nhắc và lưu ý tưởng thủ công. Chỉ lần tạo mới bị tính lượt; sửa/xóa không làm giảm lượt. Sau xác thực, Free mở chức năng cơ bản. `POST /auth/sync` dành cho cloud về sau và không thuộc đường chạy đăng nhập MVP.
+Prism giả lập endpoint theo hợp đồng và dùng dữ liệu mẫu cho từng request. Khách có lần lượt 2, 3, 3 và 5 lượt cộng dồn theo bản cài cho tạo người nhận, tạo sự kiện, đặt mốc nhắc và lưu ý tưởng thủ công. Lần tạo mới thành công tính một lượt. Sửa hoặc xóa giữ nguyên số lượt đã dùng. Sau xác thực, Free mở chức năng cơ bản.
 
 Với API quà, lần tạo bắt đầu ở `IDEA`; chuyển trạng thái đi theo các bước của SQLite, và chuyển thẳng sai trả `409`. Giá dự kiến không phải chi thực tế. Khi ghi khoản chi, gửi `Idempotency-Key` ổn định cho lần thao tác đó: gửi lại cùng khóa/nội dung trả khoản chi đã ghi, còn dùng khóa đó với nội dung khác trả `409`. Nếu khoản chi không gửi `occurrenceId`, API lấy dịp từ món quà; nếu gửi thì phải nhất quán với dịp của quà. API nhóm các khoản đủ điều kiện trong `v_actual_expenses` theo mã tiền. Ví dụ, `actualSpendByCurrency` trả `{"VND": 150000, "USD": 12.50}`. Trường `actualSpend` trả tổng nếu có đúng một loại tiền và trả `null` trong các trường hợp còn lại. Khi chưa có thực chi, `actualSpendByCurrency` trả `{}`.
 

@@ -6,52 +6,65 @@ import { listRecipientItems } from '../api/recipients.api';
 import type { Relationship, RecipientListItem } from '../types/recipients.types';
 
 type ListStatus = 'idle' | 'loading' | 'ready' | 'error';
+type RelationshipFilter = Relationship | 'UNSPECIFIED' | null;
 
 interface RecipientsState {
   items: RecipientListItem[];
   status: ListStatus;
+  profileDbName: string | null;
   query: string;
-  relationship: Relationship | null;
+  relationship: RelationshipFilter;
   load: (profile: LocalProfile) => Promise<void>;
   setQuery: (query: string) => void;
-  setRelationship: (relationship: Relationship | null) => void;
+  setRelationship: (relationship: RelationshipFilter) => void;
   reset: () => void;
 }
 
 const INITIAL = {
   items: [] as RecipientListItem[],
   status: 'idle' as ListStatus,
+  profileDbName: null as string | null,
   query: '',
-  relationship: null as Relationship | null,
+  relationship: null as RelationshipFilter,
 };
+
+let loadRequest = 0;
 
 export const useRecipientsStore = create<RecipientsState>((set, get) => ({
   ...INITIAL,
   async load(profile) {
-    // Giữ danh sách cũ khi tải lại để không nhấp nháy.
-    if (get().status !== 'ready') set({ status: 'loading' });
+    const request = ++loadRequest;
+    if (get().profileDbName !== profile.dbName) {
+      set({ ...INITIAL, profileDbName: profile.dbName, status: 'loading' });
+    } else if (get().status !== 'ready') {
+      set({ status: 'loading' });
+    }
     try {
       const items = await listRecipientItems(profile);
-      set({ items, status: 'ready' });
+      if (request === loadRequest) set({ items, status: 'ready' });
     } catch {
-      set({ status: 'error' });
+      if (request === loadRequest) set({ status: 'error' });
     }
   },
   setQuery: (query) => set({ query }),
   setRelationship: (relationship) => set({ relationship }),
-  reset: () => set(INITIAL),
+  reset: () => {
+    loadRequest++;
+    set(INITIAL);
+  },
 }));
 
 /** Lọc theo tên (không phân biệt hoa thường, bỏ dấu cách thừa) và theo quan hệ. */
 export function filterRecipients(
   items: readonly RecipientListItem[],
   query: string,
-  relationship: Relationship | null,
+  relationship: RelationshipFilter,
 ): RecipientListItem[] {
   const needle = query.trim().toLowerCase();
   return items.filter(
     (item) =>
-      (relationship === null || item.relationship === relationship) &&
+      (relationship === null ||
+        item.relationship === (relationship === 'UNSPECIFIED' ? null : relationship)) &&
       (needle === '' || item.name.toLowerCase().includes(needle)),
   );
 }

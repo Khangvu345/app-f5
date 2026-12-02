@@ -11,9 +11,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { setUnauthorizedHandler } from '@/services/api/client';
+import { reconcileAccountDeletions } from '@/services/storage/account-actions';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, spacing } from '@/theme';
+
+async function hydrateApp() {
+  await reconcileAccountDeletions(true).catch(() => undefined);
+  await useAuthStore.getState().hydrate();
+  void reconcileAccountDeletions().catch(() => undefined);
+}
 
 export default function RootLayout() {
   const status = useAuthStore((state) => state.status);
@@ -25,49 +31,39 @@ export default function RootLayout() {
   });
   const [hasStartupError, setStartupError] = useState(false);
   const [isStarting, setIsStarting] = useState(true);
-  const start = useCallback(async () => {
-    setStartupError(false);
-    setIsStarting(true);
-    try {
-      await useAuthStore.getState().hydrate();
-    } catch {
-      setStartupError(true);
-    } finally {
-      setIsStarting(false);
-    }
+  const hydrate = useCallback(() => {
+    void hydrateApp()
+      .catch(() => setStartupError(true))
+      .finally(() => setIsStarting(false));
   }, []);
 
+  const retryStartup = () => {
+    setStartupError(false);
+    setIsStarting(true);
+    hydrate();
+  };
+
   useEffect(() => {
-    setUnauthorizedHandler((token) => {
-      void useAuthStore
-        .getState()
-        .invalidate(token)
-        .catch(() => setStartupError(true));
-    });
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
+        void reconcileAccountDeletions().catch(() => undefined);
         void useAuthStore
           .getState()
           .checkExpiry()
           .catch(() => setStartupError(true));
       }
     });
-    void useAuthStore
-      .getState()
-      .hydrate()
-      .catch(() => setStartupError(true))
-      .finally(() => setIsStarting(false));
+    hydrate();
     return () => {
-      setUnauthorizedHandler(null);
       subscription.remove();
     };
-  }, [start]);
+  }, [hydrate]);
 
   if (hasStartupError || status === 'error') {
     return (
       <View style={styles.loading}>
         <Text style={styles.error}>Không thể mở dữ liệu trên thiết bị. Vui lòng thử lại.</Text>
-        <Button title="Thử lại" onPress={() => void start()} />
+        <Button title="Thử lại" onPress={retryStartup} />
       </View>
     );
   }

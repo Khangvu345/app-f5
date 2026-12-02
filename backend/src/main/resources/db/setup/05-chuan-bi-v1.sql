@@ -1,4 +1,4 @@
--- Bước 1/3 trên một kết nối riêng. Chạy tiếp 03-local.sql rồi 06-khoi-phuc-v2.sql.
+-- Bước 1/3 trên một kết nối riêng. Chạy tiếp 07-schema-v2.sql rồi 06-khoi-phuc-v2.sql.
 -- Dừng ngay khi lỗi và rollback. FK được kiểm tra cả trước và sau khi dựng lại các bảng.
 PRAGMA foreign_keys = OFF;
 BEGIN IMMEDIATE;

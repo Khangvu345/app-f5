@@ -19,13 +19,13 @@ Khách dùng thử được cả khi ngoại tuyến. Mỗi bản cài có bốn
 
 Xem, sửa, xóa và hẹn lại mốc đã tính đều giữ nguyên số lượt đã dùng. Khi hết lượt một loại, app mời đăng nhập ở lần tạo tiếp theo của loại đó. Khách vẫn xem được dữ liệu cũ và dùng các tính năng còn lượt.
 
-Sau khi backend xác thực, Free mở đầy đủ UC-04–13. Trên cùng điện thoại, dữ liệu khách và lịch nhắc được giữ trong hồ sơ của tài khoản vừa đăng nhập. Nếu tài khoản đã có hồ sơ trên máy, app gộp dữ liệu khách một lần. Hai file SQLite v2 có thể cùng cấp một ID cho hai người khác nhau. Khi gộp, app ánh xạ ID theo bảng để giữ đúng người nhận của từng dịp, món quà và lịch nhắc. Mỗi tài khoản chỉ mở hồ sơ của mình. Khi phiên còn hạn, các tính năng cơ bản vẫn dùng được ngoại tuyến. Premium chỉ khác Free ở quyền và hạn mức AI.
+Sau khi backend xác thực, Free mở đầy đủ UC-04–13. Trên cùng điện thoại, dữ liệu khách và lịch nhắc được giữ trong hồ sơ của tài khoản vừa đăng nhập. Nếu tài khoản đã có hồ sơ trên máy, app gộp dữ liệu khách một lần. Hai file SQLite có thể cùng cấp một ID cho hai người khác nhau. Khi gộp, app ánh xạ ID theo bảng để giữ đúng người nhận của từng dịp, món quà và lịch nhắc. Mỗi tài khoản chỉ mở hồ sơ của mình. Khi phiên còn hạn, các tính năng cơ bản vẫn dùng được ngoại tuyến. Premium chỉ khác Free ở quyền và hạn mức AI.
 
 ## Lưu trữ dữ liệu trên thiết bị
 
 Trong giai đoạn CRUD cơ bản, ứng dụng di động lưu và đọc dữ liệu quà tặng ngay trong SQLite theo từng hồ sơ trên điện thoại, gồm hồ sơ người nhận, sự kiện, cấu hình nhắc, ý tưởng quà, ngân sách và lịch sử mua hoặc tặng thuộc phạm vi từng issue. Quy tắc này áp dụng cả khi dùng thử và sau khi đăng nhập. Để bảo vệ quyền riêng tư, PostgreSQL chỉ lưu thông tin cơ bản cần cho tài khoản, xác thực và quyền sử dụng, trong giới hạn đã chốt ở ERD. Đăng nhập không kích hoạt tải dữ liệu quà tặng lên máy chủ.
 
-Thiết kế SQL giai đoạn 1 và quy ước bàn giao ID 64 bit giữa các module nằm trong [ánh xạ ERD sang SQLite](../src/main/resources/db/setup/README-local.md).
+Thiết kế SQL giai đoạn 1 và quy ước bàn giao ID 64 bit giữa các module nằm trong [ánh xạ ERD sang SQLite](../src/main/resources/db/setup/README-local.md) và [bàn giao lưu trữ cục bộ](../../docs/api/local-storage.md). Xem phương thức, dữ liệu gửi và dữ liệu trả về cho phiên và tài khoản trong [hướng dẫn HTTP](../../docs/api/README.md#http-cho-tài-khoản-và-phiên-gđ1).
 
 Nhóm để việc lưu dữ liệu quà tặng trên cloud, sao lưu và đồng bộ giữa các thiết bị để xem xét sau. Khi nhận issue CRUD, agent đối chiếu thực thể với ERD và xác định phần lưu trữ thuộc mobile trước khi đề xuất API hoặc bảng phía server.
 
@@ -59,9 +59,19 @@ Các quyết định để sau gồm nguồn dữ liệu sản phẩm, việc á
 ## Quy tắc liên quan nhiều phần
 
 - Khách có thể quản lý người nhận, sự kiện, nhắc nhở và ý tưởng thủ công trên thiết bị. Luồng đăng nhập cần tính đến dữ liệu khách đã có trước đó.
-- Hồ sơ người nhận yêu cầu tên và mối quan hệ. Sở thích có thể bổ sung sau.
+- Hồ sơ người nhận mới cần tên và ngày sinh đầy đủ, hợp lệ. Quan hệ, giới tính, sở thích và nghề nghiệp là tùy chọn. Hồ sơ cũ tiếp tục hiển thị phần ngày sinh đã biết và chỉ hiện tuổi khi có ngày sinh đầy đủ. Xem [#11](issues/11.md).
 - Ý tưởng quà có giá dự kiến. Việc ghi nhận mua hoặc tặng dùng giá thực tế cho lịch sử và tổng chi. Khi sửa luồng này, đối chiếu UC-09–13.
 - Mức giá Premium, giới hạn thuê bao và liên kết cửa hàng trong bản ý tưởng là phương án tham khảo. Khi issue phụ thuộc một giá trị cụ thể, dùng giá trị nhóm đã chốt trong issue hoặc contract.
+
+## Bàn giao nghiệm thu GĐ1 lần 2
+
+Nhánh `fix/nghiem-thu-gd1-lan-2` bắt đầu từ `2ecfae431077bfa35402753fe7f66ec940269af9`. Mốc này là bản đã dùng cho vòng 1. Các mục Tiếp việc ghi kết quả chạy lại và các bước trên thiết bị cho [#10](issues/10.md#nghiệm-thu-gđ1-lần-2), [#11](issues/11.md#nghiệm-thu-gđ1-lần-2), [#12](issues/12.md#nghiệm-thu-gđ1-lần-2), [#13](issues/13.md#nghiệm-thu-gđ1-lần-2), [#14](issues/14.md#nghiệm-thu-gđ1-lần-2), [#15](issues/15.md#nghiệm-thu-gđ1-lần-2) và [#16](issues/16.md#nghiệm-thu-gđ1-lần-2).
+
+- Backend chạy `./gradlew openApiValidate openApiGenerate generateMobileApi test bootJar` với JDK 25. Đạt 36/36 test, gồm 3 ca tích hợp PostgreSQL 18. OpenAPI hợp lệ, sinh được client và tạo được JAR.
+- Mobile chạy `CI=1 npm run check`. TypeScript, ESLint và Prettier đều đạt. Jest đạt 206/206 ca trong 36 bộ.
+- Bộ nghiệm thu bổ sung chạy qua Jest, SQLite thật và backend HTTP cục bộ. Đạt 15/15 ca, gồm cả 10 ca từng lỗi trong vòng 1. `account_http.py` chạy với hai tài khoản thử và xác nhận xoay token, logout, export, sai mật khẩu, xóa A và giữ B. Xem `before-after.csv`, `round-2-jest.log` và `round-2-account-http.log` trong thư mục `evidence` của gói nghiệm thu lần 2. [Lệnh chạy lại trên bản bàn giao](../../qa/gd1/README.md)
+- Expo xuất được bundle Hermes cho Android và iOS. Hai bundle dùng để kiểm bước đóng gói JavaScript.
+- Phiếu nghiệm thu vòng 2 bao gồm 23 tiêu chí và cột dành cho SHA/build, mẫu thiết bị và bằng chứng. Các ca cần thiết bị gồm quyền thông báo, nhận thông báo đúng giờ, chia sẻ tệp JSON, mất mạng thực và đăng nhập Google/Apple theo cấu hình ký ứng dụng. Ghi mã lịch và thời điểm trước/sau khi đối soát nhắc nhở. [Phiếu nghiệm thu GĐ1 lần 2](../../docs/qa/phieu-test-gd1-lan-2.csv)
 
 ## Khi nhận issue
 

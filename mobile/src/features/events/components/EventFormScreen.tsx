@@ -18,6 +18,7 @@ import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { SelectField, type SelectOption } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
+import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
 import { useEventForm } from '../hooks/useEventForm';
@@ -76,6 +77,7 @@ function SwitchRow({ label, hint, value, onChange }: SwitchRowProps) {
 }
 
 export function EventFormScreen({ eventId, initialRecipientId, occurrenceId }: Props) {
+  const isAuthenticated = useAuthStore((state) => state.status === 'authenticated');
   const form = useEventForm({
     eventId: eventId ?? null,
     initialRecipientId,
@@ -241,15 +243,17 @@ export function EventFormScreen({ eventId, initialRecipientId, occurrenceId }: P
             />
           ) : null}
 
-          <TextField
-            label="Ngân sách mặc định"
-            optionalText="(VND)"
-            keyboardType="number-pad"
-            placeholder="Ví dụ: 500.000"
-            value={formatMoneyInput(parseMoneyInput(fields.budget))}
-            error={errors.budget}
-            onChangeText={(value) => form.setField('budget', value)}
-          />
+          {isAuthenticated ? (
+            <TextField
+              label="Ngân sách mặc định"
+              optionalText="(VND)"
+              keyboardType="number-pad"
+              placeholder="Ví dụ: 500.000"
+              value={formatMoneyInput(parseMoneyInput(fields.budget))}
+              error={errors.budget}
+              onChangeText={(value) => form.setField('budget', value)}
+            />
+          ) : null}
           <TextField
             label="Ghi chú"
             optionalText="(không bắt buộc)"

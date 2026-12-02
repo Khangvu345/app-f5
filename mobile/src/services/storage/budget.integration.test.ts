@@ -297,6 +297,29 @@ test('cùng kỳ nhưng có VND và USD: không cộng lẫn tiền, xem đượ
   expect(summaryUsd.alert).toBeNull();
 });
 
+test('tự chọn tiền tệ từ thực chi khi chưa đặt ngân sách và từ ngân sách sau khi lưu', async () => {
+  const profile = await openSeededAccount('1010');
+  const scope = annual(2026);
+  const db = openProfileDb(profile);
+  addExpense(db, { localId: '1', amountX100: '10025', currency: 'USD', occurredAt: '2026-12-01' });
+  db.close();
+
+  expect(await getBudgetSummary({ profile, scope })).toMatchObject({
+    currency: 'USD',
+    actualSpendX100: '10025',
+    budgetAmountX100: null,
+    alert: null,
+  });
+
+  await saveBudget({ profile, scope, currency: 'VND', amountX100: '10000000' });
+  expect(await getBudgetSummary({ profile, scope })).toMatchObject({
+    currency: 'VND',
+    actualSpendX100: '0',
+    budgetAmountX100: '10000000',
+    alert: false,
+  });
+});
+
 test('chưa có chi, chưa đặt ngân sách, sửa hoặc bỏ khoản đã tính: phân biệt tổng 0 với chưa có ngân sách', async () => {
   const profile = await openSeededAccount('1005');
   // Chưa có chi, chưa đặt ngân sách: tổng 0 nhưng ngân sách null.

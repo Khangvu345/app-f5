@@ -1,4 +1,4 @@
--- GiftMate | SQLite trên điện thoại, phiên bản 2. Chạy từ thư mục db/setup:
+-- GiftMate | SQLite trên điện thoại, phiên bản 3. Chạy từ thư mục db/setup:
 --   sqlite3 -bail ":memory:" ".read 03-local.sql" ".read 04-kiem-tra-local.sql"
 -- Xem README-local.md để tạo file thử và tích hợp Expo. Flyway quản lý PostgreSQL ở ../migration.
 -- Chạy một lần trên file mới cho mỗi hồ sơ (khách hoặc tài khoản), ngoài giao dịch của bên gọi.
@@ -54,13 +54,14 @@ BEGIN
     WHERE key = NEW.key;
 END;
 
--- Hồ sơ người nhận. Tên và mối quan hệ bắt buộc.
+-- Hồ sơ người nhận. App yêu cầu đủ ngày sinh khi tạo. Dữ liệu cũ có thể thiếu ngày sinh.
 CREATE TABLE recipients (
     local_id INTEGER PRIMARY KEY AUTOINCREMENT CHECK (local_id > 0),
     server_id TEXT UNIQUE,
     server_version INTEGER CHECK (server_version >= 1),
     name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 150),
-    relationship TEXT NOT NULL CHECK (relationship IN ('FAMILY', 'FRIEND', 'PARTNER', 'COLLEAGUE', 'TEACHER', 'OTHER')),
+    relationship TEXT CHECK (relationship IN ('FAMILY', 'FRIEND', 'PARTNER', 'COLLEAGUE', 'TEACHER', 'OTHER')),
+    gender TEXT CHECK (gender IN ('FEMALE', 'MALE', 'OTHER')),
     relationship_detail TEXT CHECK (length(relationship_detail) <= 100),
     age_group TEXT CHECK (age_group IN ('CHILD', 'TEEN', 'ADULT', 'SENIOR', 'UNKNOWN')),
     birth_day INTEGER CHECK (birth_day BETWEEN 1 AND 31),
@@ -107,6 +108,14 @@ CREATE UNIQUE INDEX ux_preferences_value ON recipient_preferences
     (recipient_id, polarity, lower(trim(category)), lower(trim(value)));
 CREATE INDEX ix_recipients_name ON recipients(name COLLATE NOCASE) WHERE deleted_at IS NULL;
 CREATE INDEX ix_recipients_relationship ON recipients(relationship) WHERE deleted_at IS NULL;
+
+-- Một nghề nghiệp trên mỗi dòng, không có thứ tự ưu tiên.
+CREATE TABLE recipient_occupations (
+    local_id INTEGER PRIMARY KEY AUTOINCREMENT CHECK (local_id > 0),
+    recipient_id INTEGER NOT NULL REFERENCES recipients(local_id) ON DELETE CASCADE,
+    value TEXT NOT NULL CHECK (length(trim(value)) BETWEEN 1 AND 200)
+) STRICT;
+CREATE UNIQUE INDEX ux_occupations_value ON recipient_occupations(recipient_id, lower(trim(value)));
 
 -- Dịp và quy tắc lặp. FK trì hoãn bảo đảm dịp có ít nhất một thành viên khi COMMIT.
 CREATE TABLE events (
@@ -221,6 +230,8 @@ CREATE TABLE notification_schedules (
     local_notification_id TEXT UNIQUE,
     status TEXT NOT NULL DEFAULT 'PENDING'
         CHECK (status IN ('PENDING', 'SCHEDULED', 'SENT', 'CANCEL_PENDING', 'CANCELLED', 'FAILED')),
+    pending_snooze_id TEXT,
+    pending_snooze_at TEXT,
     PRIMARY KEY (occurrence_id, days_before),
     FOREIGN KEY (event_id, occurrence_id) REFERENCES event_occurrences(event_id, local_id) ON DELETE RESTRICT,
     FOREIGN KEY (event_id, days_before) REFERENCES reminder_rules(event_id, days_before) ON DELETE RESTRICT,
@@ -434,11 +445,18 @@ END;
 -- Phiên bản local thay đổi khi sửa nội dung. ACK và pull chỉ tác động metadata sau khi áp dụng dữ liệu.
 
 CREATE TRIGGER recipients_content_changed AFTER UPDATE OF
-    name, relationship, relationship_detail, age_group, birth_day, birth_month,
+    name, relationship, gender, relationship_detail, age_group, birth_day, birth_month,
     birth_year, notes, is_favourite, deleted_at ON recipients
 BEGIN
     UPDATE recipients SET local_rev = local_rev + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
     WHERE local_id = NEW.local_id;
+END;
+
+CREATE TRIGGER recipients_keep_complete_birth BEFORE UPDATE OF birth_day, birth_month, birth_year ON recipients
+WHEN OLD.birth_day IS NOT NULL AND OLD.birth_month IS NOT NULL AND OLD.birth_year IS NOT NULL
+  AND (NEW.birth_day IS NULL OR NEW.birth_month IS NULL OR NEW.birth_year IS NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'A complete birth date must remain complete');
 END;
 
 CREATE TRIGGER recipients_keep_ids BEFORE UPDATE ON recipients
@@ -824,5 +842,5 @@ BEGIN
     WHERE local_id = OLD.occurrence_id;
 END;
 
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 RELEASE create_local_schema;

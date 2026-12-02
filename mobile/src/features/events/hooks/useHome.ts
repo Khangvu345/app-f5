@@ -2,11 +2,10 @@ import { useCallback } from 'react';
 
 import type { LocalProfile } from '@/types/local-storage';
 
-import { getAnnualBudget, type AnnualBudget } from '../../budget/api/budget.api';
 import { listTasksDue } from '../api/event-detail.api';
-import { countActiveEvents, ensureOccurrences, listOccurrencesBetween } from '../api/events.api';
+import { ensureOccurrences, listOccurrencesBetween } from '../api/events.api';
 import type { EventTask, OccurrenceItem } from '../types/events.types';
-import { addDays, parseYmd, todayVn } from '../utils/dates';
+import { addDays, todayVn } from '../utils/dates';
 
 import { useProfileQuery } from './useProfileQuery';
 
@@ -18,8 +17,6 @@ export interface HomeData {
   next: OccurrenceItem | null;
   upcoming: OccurrenceItem[];
   tasks: EventTask[];
-  budget: AnnualBudget;
-  hasEvents: boolean;
 }
 
 const INACTIVE = ['COMPLETED', 'SKIPPED', 'CANCELLED'];
@@ -38,13 +35,11 @@ export function splitUpcoming(
 async function loadHome(profile: LocalProfile): Promise<HomeData> {
   const today = todayVn();
   await ensureOccurrences(profile, today);
-  const [items, tasks, budget, eventCount] = await Promise.all([
+  const [items, tasks] = await Promise.all([
     listOccurrencesBetween(profile, today, addDays(today, LOOKAHEAD_DAYS)),
     listTasksDue(profile, today),
-    getAnnualBudget(profile, parseYmd(today).year),
-    countActiveEvents(profile),
   ]);
-  return { today, ...splitUpcoming(items, today), tasks, budget, hasEvents: eventCount > 0 };
+  return { today, ...splitUpcoming(items, today), tasks };
 }
 
 export function useHome() {

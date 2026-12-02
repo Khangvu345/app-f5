@@ -12,8 +12,8 @@ import type { GiftStatus, GiftTransitionInput } from '../types/gifts.types';
 import { formatEstimateFromX100, formatVndFromX100 } from '../utils/formatVnd';
 import { formatOccasion, isoToDisplay } from '../utils/giftDate';
 import {
+  canTransition,
   getNextStatuses,
-  getTransitionPath,
   GIFT_REACTION_LABELS,
   GIFT_STATUS_LABELS,
 } from '../utils/giftStatus';
@@ -71,8 +71,8 @@ export function GiftDetailScreen() {
 
   const current = gift;
   const occasion = formatOccasion(current.occasionTitle, current.occasionDate);
-  const canChange = !!profile.serverUserId && getNextStatuses(current.status).length > 0;
-  const canRecordGiven = (getTransitionPath(current.status, 'GIVEN')?.length ?? 0) > 0;
+  const hasNextStatus = getNextStatuses(current.status).length > 0;
+  const canRecordGiven = canTransition(current.status, 'GIVEN');
 
   async function handleSubmit(input: GiftTransitionInput) {
     if (!profile) return;
@@ -132,10 +132,10 @@ export function GiftDetailScreen() {
           <InfoRow label="Nguồn" value={current.source === 'AI' ? 'Gợi ý AI' : 'Tự thêm'} />
         </Card>
         <View style={styles.actions}>
-          {canChange ? (
+          {hasNextStatus && profile.serverUserId ? (
             <Button title="Chuyển trạng thái" onPress={() => setIsSheetOpen(true)} />
           ) : null}
-          {canRecordGiven && !profile.serverUserId ? (
+          {hasNextStatus && !profile.serverUserId ? (
             <Button
               title="Đăng nhập để ghi nhận quà"
               onPress={() => router.push('/(auth)/login')}

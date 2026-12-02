@@ -5,6 +5,7 @@ export interface User {
   email: string | null;
   displayName: string;
   planType: 'FREE' | 'PREMIUM';
+  canDeleteWithPassword?: boolean;
 }
 
 export interface LoginPayload {
@@ -18,12 +19,15 @@ export interface RegisterPayload extends LoginPayload {
 
 export interface AuthResponse {
   accessToken: string;
+  refreshToken?: string;
+  tokenType?: 'Bearer';
   expiresIn: number;
   user: User;
 }
 
 export interface StoredSession {
   accessToken: string;
+  refreshToken?: string;
   expiresAt: number;
   user: User;
   pendingLink: boolean;

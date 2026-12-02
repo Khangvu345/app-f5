@@ -73,3 +73,11 @@ test('shows the earlier gift and date; cancelling keeps the draft and continuing
     expect.objectContaining({ recipientId: '9007199254740993', name: 'Hoa' }),
   );
 });
+
+test('adding a recipient from the gift book opens the standard recipient form with the draft intact', async () => {
+  const done = await showForm(null);
+  await fireEvent.press(screen.getByRole('button', { name: 'Thêm người nhận' }));
+  expect(router.push).toHaveBeenCalledWith('/recipients/new');
+  expect(screen.getByLabelText('Tên quà')).toHaveProp('value', 'Hoa');
+  expect(done).not.toHaveBeenCalled();
+});

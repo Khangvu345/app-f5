@@ -17,6 +17,10 @@ Module triển khai API người nhận và sở thích trên PostgreSQL. Đọc
 
 Issue #11 ban đầu mô tả CRUD SQLite cục bộ và ghi nhận `/recipients` trong Swagger là hợp đồng cloud dự kiến. Theo yêu cầu bổ sung, phần backend cloud này được triển khai theo đúng đường dẫn, phương thức, tham số và DTO của Swagger; không thay thế CRUD SQLite trên thiết bị.
 
+## Người nhận trên điện thoại
+
+SQLite v3 thêm quan hệ và giới tính tùy chọn cùng nhiều nghề nghiệp cho mỗi người nhận. Khi tạo qua mobile, tên và ngày sinh đầy đủ, hợp lệ là bắt buộc. Hồ sơ cũ giữ các phần ngày sinh đã biết và các liên kết. Form yêu cầu xác nhận khi sửa phần ngày sinh đã biết. `getRecipientDetail` bàn giao tuổi tính theo ngày trên máy, sở thích hoạt động và danh sách nghề nghiệp cho #18. [API và migration cục bộ](../../../../docs/api/local-storage.md#người-nhận-và-dữ-liệu-cho-18-11)
+
 ## Kiểm tra
 
 - `cd backend && ./gradlew test openApiValidate` — thành công.

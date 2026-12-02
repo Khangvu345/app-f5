@@ -6,6 +6,7 @@ Module quản lý sự kiện, người nhận của từng dịp, lịch tháng
 
 - `createEvent` gọi `guardedCreateEvent` để ghi sự kiện, ít nhất một người nhận gồm người nhận chính, và các lần diễn ra trong cùng giao dịch. Khách có 3 lượt tạo sự kiện thành công trên mỗi bản cài.
 - Lịch tháng và danh sách dịp sắp tới đọc `event_occurrences`. `local_date` là ngày dương lịch theo dạng `YYYY-MM-DD`. Quy tắc lịch hỗ trợ dịp một lần hoặc lặp hằng năm, ngày âm và ngày dương, cùng chính sách `FEB28`, `MAR01` hoặc `SKIP` cho ngày 29/2.
+- `listOccurrencesInMonth(profile, year, month)` tạo các lần lặp còn thiếu cho năm đang xem trước khi đọc tháng. Khi sửa dịp lặp, module cập nhật cả các năm tương lai đã sinh dữ liệu. Việc này dùng quy tắc sự kiện đã lưu và giữ nguyên số lượt Khách.
 - Khi dời ngày hoặc xóa dịp, module yêu cầu [module nhắc nhở](../notifications/README.md) đối soát các lịch trên thiết bị.
 
 ## Quyết định dùng cho các issue sau

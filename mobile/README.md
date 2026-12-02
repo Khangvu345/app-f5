@@ -38,8 +38,9 @@ src/
     (app)/             # tabs: index, profile (khách và tài khoản)
   components/ui/       # Button, TextField, Screen
   config/env.ts        # đọc biến EXPO_PUBLIC_*
-  services/api/        # axios client (+interceptor token/401), auth.api
-  services/storage/    # token-storage (SecureStore)
+  features/            # module nghiệp vụ, API cục bộ dùng SQLite
+  services/api/        # client HTTP và các request tài khoản
+  services/storage/    # hồ sơ SQLite v3, hạn mức, phiên trong SecureStore
   store/               # Zustand stores
   theme/               # design tokens (placeholder)
   types/ utils/
@@ -52,7 +53,7 @@ src/
 - Emulator Android gọi máy host qua `10.0.2.2`; thiết bị thật dùng IP LAN của máy chạy backend.
 - Build release dùng HTTPS; HTTP thuần chỉ nên dùng khi phát triển.
 - Chỉ biến có tiền tố `EXPO_PUBLIC_` được đưa vào bundle, tuyệt đối không để secret trong `.env` của app.
-- Hợp đồng API và trạng thái triển khai nằm trong [hướng dẫn API](../docs/api/README.md); bộ đếm khách và hồ sơ SQLite được mô tả trong [bàn giao lưu trữ](../docs/api/local-storage.md).
+- Hợp đồng HTTP tài khoản nằm trong [hướng dẫn API](../docs/api/README.md). Bộ đếm Khách, migration v3 và CRUD trên thiết bị nằm trong [bàn giao lưu trữ](../docs/api/local-storage.md).
 
 ## Thử đăng nhập Google và Apple
 

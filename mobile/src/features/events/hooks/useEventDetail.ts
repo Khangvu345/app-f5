@@ -4,15 +4,9 @@ import type { LocalProfile } from '@/types/local-storage';
 
 import { listReminderRules } from '../../notifications/api/reminders.api';
 import type { ReminderRule } from '../../notifications/types/notifications.types';
-import { getOccurrenceBudget, listOccurrenceGifts, listTasks } from '../api/event-detail.api';
+import { listOccurrenceGifts, listTasks } from '../api/event-detail.api';
 import { getEvent, getFocusOccurrence, getOccurrence } from '../api/events.api';
-import type {
-  EventRecord,
-  EventTask,
-  GiftIdeaItem,
-  OccurrenceBudget,
-  OccurrenceItem,
-} from '../types/events.types';
+import type { EventRecord, EventTask, GiftIdeaItem, OccurrenceItem } from '../types/events.types';
 
 import { useProfileQuery } from './useProfileQuery';
 
@@ -21,7 +15,6 @@ export interface EventDetailData {
   occurrence: OccurrenceItem | null;
   tasks: EventTask[];
   gifts: GiftIdeaItem[];
-  budget: OccurrenceBudget;
   reminders: ReminderRule[];
 }
 
@@ -42,16 +35,14 @@ async function loadDetail(
       occurrence,
       tasks: [],
       gifts: [],
-      budget: { planned: event.defaultBudget, spent: 0 },
       reminders,
     };
   }
-  const [tasks, gifts, budget] = await Promise.all([
+  const [tasks, gifts] = await Promise.all([
     listTasks(profile, occurrence.id),
     listOccurrenceGifts(profile, occurrence.id),
-    getOccurrenceBudget(profile, occurrence.id, event.defaultBudget),
   ]);
-  return { event, occurrence, tasks, gifts, budget, reminders };
+  return { event, occurrence, tasks, gifts, reminders };
 }
 
 export function useEventDetail(eventId: string, occurrenceId: string | null) {

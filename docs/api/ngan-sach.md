@@ -6,8 +6,10 @@ Tài liệu này đủ để FE nối màn hình ngân sách mà không cần đ
 tiếp việc đầy đủ nằm ở
 [`backend/ai-docs/issues/16.md`](../../backend/ai-docs/issues/16.md)
 ([Issue #16](https://github.com/Khangvu345/app-f5/issues/16), UC-09–10, GĐ1 · TV1).
-Màn hình ngân sách thuộc đội FE; nhánh này chỉ bàn giao hai hàm để FE gọi, bộ test trên
-SQLite thật và tài liệu này.
+Thẻ ngân sách năm nằm trên màn **Hôm nay** và vẫn hiện khi chưa có sự kiện sắp tới.
+Thẻ ngân sách của lần diễn ra nằm trên màn **Chi tiết sự kiện**. Cả hai dùng
+[`BudgetCard`](../../mobile/src/features/budget/components/BudgetCard.tsx) để xem thực chi,
+đặt và sửa số tiền, mã tiền tệ và ngưỡng cảnh báo.
 
 Free và Premium dùng cùng chức năng ngân sách. Khách được mời đăng nhập khi truy cập
 tính năng này. Dữ liệu ngân sách và thực chi lưu trong SQLite của đúng hồ sơ đang mở,
@@ -77,6 +79,8 @@ const ketQua: SaveBudgetResult = await saveBudget({
   currency, alertThresholdPercent }`, với `budgetId` là chuỗi thập phân.
 - Gọi hai lần cho cùng một năm hoặc cùng một dịp sẽ cập nhật đúng một bản ghi,
   kể cả khi đổi đồng tiền. Sửa số tiền mà không truyền ngưỡng thì giữ ngưỡng cũ.
+- Trên form, trường ngưỡng được điền giá trị đã lưu. Xóa giá trị trong ô rồi lưu
+  đặt lại ngưỡng `80`.
 - Ghi lỗi (số tiền, mã tiền tệ, ngưỡng không hợp lệ, dịp không tồn tại) thì ngân
   sách trước đó giữ nguyên, không bị ghi đè. Hàm ném `BudgetError` — xem bảng mã
   lỗi dưới đây.
@@ -105,12 +109,17 @@ const tomTat: BudgetSummary = await getBudgetSummary({
 });
 ```
 
+`currency` là tùy chọn khi đọc. Bỏ trường này để dùng đồng tiền của ngân sách đã lưu.
+Khi chưa đặt ngân sách, service ưu tiên VND nếu có thực chi VND, sau đó chọn mã tiền
+đầu tiên có thực chi theo thứ tự chữ cái và mặc định VND nếu chưa có khoản đủ điều kiện.
+Truyền `currency: 'USD'` để đọc tổng USD cho phạm vi. `saveBudget` luôn cần `currency`.
+
 Kết quả `BudgetSummary`:
 
 | Trường | Kiểu | Ý nghĩa |
 | --- | --- | --- |
 | `scope` | `BudgetScope` | Phạm vi vừa hỏi (năm hoặc lần diễn ra) |
-| `currency` | `string` | Đồng tiền vừa hỏi |
+| `currency` | `string` | Đồng tiền dùng để đọc tổng thực chi và đối chiếu ngân sách |
 | `budgetAmountX100` | `string \| null` | Ngân sách đã đặt (`_x100`, chuỗi thập phân), `null` khi chưa đặt ngân sách cho phạm vi và đồng tiền này |
 | `actualSpendX100` | `string` | Tổng thực chi (`_x100`, chuỗi thập phân), `'0'` khi chưa có khoản chi |
 | `alertThresholdPercent` | `number \| null` | Ngưỡng của ngân sách đã đặt, `null` khi chưa đặt ngân sách |
@@ -188,8 +197,7 @@ thay đổi ngân sách đã lưu trước đó.
 
 ## Cho #14 — view được đọc và cách đối chiếu
 
-- `getBudgetSummary` đọc hai view sẵn có trong SQLite của hồ sơ (không đọc trực
-  tiếp bảng `expenses`):
+- `getBudgetSummary` đọc tổng từ các view trong SQLite của hồ sơ:
   - Phạm vi năm: `v_annual_spend`, đối chiếu theo `scope_year` (năm lấy từ
     `occurred_at` của khoản chi) **và** `currency`.
   - Phạm vi dịp: `v_occurrence_spend`, đối chiếu theo `occurrence_id` **và**
@@ -199,6 +207,8 @@ thay đổi ngân sách đã lưu trước đó.
   `is_counted_in_actual_spend = 0`, và khoản gắn với quà đã `RETURNED` /
   `CANCELLED` hoặc đã xóa mềm. Giá dự kiến trong bảng `gifts` không phải thực chi
   và không được tính vào tổng.
+- Nếu tổng vượt giới hạn số nguyên SQLite, service đọc từng khoản đủ điều kiện
+  từ `v_actual_expenses` dưới dạng chuỗi và cộng bằng `BigInt` trong cùng giao dịch đọc.
 - **Ca kiểm tra tạo, sửa, bỏ khoản chi qua luồng thật rồi đọc lại tổng:** tạo
   khoản chi qua luồng của #14, gọi `getBudgetSummary` và ghi tổng; sửa số tiền
   khoản chi, gọi lại và ghi tổng mới; bỏ (xóa mềm) khoản chi, gọi lại và ghi
@@ -230,18 +240,12 @@ trong `mobile`: typecheck, lint, format:check và test đều đạt, 12 suite,
 | Đóng và mở lại file lúc offline | Vẫn cho đúng kết quả của đúng hồ sơ | Đạt |
 | `npm run check` trong `mobile` | Đạt | Đạt |
 
-### Còn chờ tích hợp trên điện thoại
+### Nghiệm thu trên điện thoại
 
-Các ca dưới đây không chạy được bằng fixture và chỉ nghiệm thu sau khi #12, #14
-và FE đã ghép trên điện thoại thật:
-
-- FE nối màn hình ngân sách với hai hàm `saveBudget` / `getBudgetSummary` (nhập
-  ngân sách, xem tổng và cảnh báo, xử lý cả ba trạng thái hiển thị ở trên).
-- #12 cung cấp `occurrenceId` thật của lần diễn ra người dùng chọn (thay fixture).
-- #14 tạo/sửa/bỏ khoản chi thật qua luồng thật, rồi đọc lại tổng trên màn hình
-  ngân sách (thay fixture).
-- QA xác nhận trên điện thoại: ngoại tuyến, khởi động lại app, đổi hồ sơ A/B,
-  đúng ngưỡng 400.000 VND, khách bị mời đăng nhập khi mở màn hình ngân sách.
+Các màn hình đã gọi `saveBudget` và `getBudgetSummary` theo hồ sơ đang mở.
+Kiểm tra trên điện thoại với lần diễn ra thực từ lịch và khoản chi thêm, sửa hoặc
+bỏ từ Sổ quà. Ghi kết quả ngoại tuyến, mở lại app, đổi hồ sơ A/B, ngưỡng 400.000 VND
+và lời mời đăng nhập cho Khách vào phiếu nghiệm thu. Xem [tiếp việc #16](../../backend/ai-docs/issues/16.md#nghiệm-thu-gđ1-lần-2).
 
 ## Checklist nghiệm thu sau khi #12 và #14 được ghép
 

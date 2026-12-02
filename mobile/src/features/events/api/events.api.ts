@@ -53,6 +53,7 @@ interface EventRow {
   frequency: 'NONE' | 'ANNUAL';
   leapDayPolicy: 'FEB28' | 'MAR01' | 'SKIP' | null;
   endDate: string | null;
+  startDate: string | null;
   budgetX100: number | null;
   notes: string | null;
   timezone: string;
@@ -61,7 +62,7 @@ interface EventRow {
 const EVENT_SELECT = `SELECT CAST(local_id AS TEXT) AS id, title, event_type AS eventType,
     calendar_type AS calendarType, original_day AS day, original_month AS month,
     original_year AS year, is_lunar_leap_month AS isLeapMonth,
-    recurrence_frequency AS frequency, leap_day_policy AS leapDayPolicy, end_date AS endDate,
+    recurrence_frequency AS frequency, leap_day_policy AS leapDayPolicy, end_date AS endDate, start_date AS startDate,
     default_budget_x100 AS budgetX100, notes, timezone FROM events`;
 
 function ruleFromRow(row: EventRow): RecurrenceRule {
@@ -121,11 +122,13 @@ async function insertMissingOccurrences(
 ): Promise<void> {
   for (const date of dates) {
     const result = await db.runAsync(
-      `INSERT OR IGNORE INTO event_occurrences (event_id, anchor_recipient_id, nominal_date, local_date)
-       SELECT local_id, anchor_recipient_id, ?, ? FROM events WHERE local_id = ? AND deleted_at IS NULL`,
+      `INSERT INTO event_occurrences (event_id, anchor_recipient_id, nominal_date, local_date)
+       SELECT local_id, anchor_recipient_id, ?, ? FROM events WHERE local_id = ? AND deleted_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM event_occurrences WHERE event_id = events.local_id AND local_date = ?)`,
       date,
       date,
       eventId,
+      date,
     );
     if (result.changes === 0) continue;
     await db.runAsync(
@@ -139,23 +142,22 @@ async function insertMissingOccurrences(
   }
 }
 
-/** Đảm bảo mọi sự kiện đang hoạt động có đủ lần diễn ra cho năm nay và năm sau. */
-export async function ensureOccurrences(
-  profile: LocalProfile,
-  today: string = todayVn(),
-): Promise<void> {
-  const years = yearsToCover(today);
-  const events = await queryAll<EventRow>(
-    profile,
-    `${EVENT_SELECT} WHERE deleted_at IS NULL AND recurrence_frequency = 'ANNUAL'`,
-  );
-  if (events.length === 0) return;
+async function ensureOccurrenceYears(profile: LocalProfile, years: number[]): Promise<void> {
   await runInTransaction(profile, async (db) => {
+    const events = await db.getAllAsync<EventRow>(
+      `${EVENT_SELECT} WHERE deleted_at IS NULL AND recurrence_frequency = 'ANNUAL'`,
+    );
     for (const event of events) {
-      const dates = occurrenceDates(ruleFromRow(event), years);
-      await insertMissingOccurrences(db, toLocalId(event.id), dates);
+      const dates = occurrenceDates(ruleFromRow(event), years).filter(
+        (date) => !event.startDate || date >= event.startDate,
+      );
+      await insertMissingOccurrences(db, event.id, dates);
     }
   });
+}
+
+export function ensureOccurrences(profile: LocalProfile, today: string = todayVn()): Promise<void> {
+  return ensureOccurrenceYears(profile, yearsToCover(today));
 }
 
 export async function createEvent(
@@ -197,7 +199,16 @@ export async function updateEvent(
     );
     if (!current) throw new Error('Không tìm thấy sự kiện');
     const rule = ruleFromDraft({ ...draft, endDate: draft.endDate ?? current.endDate });
-    const wanted = occurrenceDates(rule, yearsToCover(today)).filter(
+    const years = new Set(yearsToCover(today));
+    if (draft.isRecurring) {
+      const visibleYears = await db.getAllAsync<{ year: number }>(
+        'SELECT DISTINCT CAST(substr(local_date, 1, 4) AS INTEGER) AS year FROM event_occurrences WHERE event_id = ? AND local_date >= ?',
+        eventId,
+        today,
+      );
+      for (const row of visibleYears) years.add(row.year);
+    }
+    const wanted = occurrenceDates(rule, [...years]).filter(
       (date) => !current.startDate || date >= current.startDate,
     );
     if (!draft.isRecurring && wanted.length === 0) throw new Error('Ngày sự kiện không hợp lệ');
@@ -460,6 +471,7 @@ export async function listOccurrencesInMonth(
   year: number,
   month: number,
 ): Promise<OccurrenceItem[]> {
+  await ensureOccurrenceYears(profile, [year]);
   const mm = String(month).padStart(2, '0');
   return listOccurrencesBetween(profile, `${year}-${mm}-01`, `${year}-${mm}-31`);
 }

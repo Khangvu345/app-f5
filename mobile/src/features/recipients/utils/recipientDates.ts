@@ -11,6 +11,20 @@ export function todayIso(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** Tuổi theo ngày hiện tại trên thiết bị, chỉ khi lưu đủ ngày sinh. */
+export function ageFromBirth(
+  day: number | null,
+  month: number | null,
+  year: number | null,
+  today = todayIso(),
+): number | null {
+  if (day === null || month === null || year === null) return null;
+  const [currentYear, currentMonth, currentDay] = today.split('-').map(Number);
+  const hasBirthdayPassed = currentMonth > month || (currentMonth === month && currentDay >= day);
+  const age = currentYear - year - (hasBirthdayPassed ? 0 : 1);
+  return age >= 0 ? age : null;
+}
+
 function toUtcDay(iso: string): number {
   const [year, month, day] = iso.split('-').map(Number);
   return Date.UTC(year, month - 1, day);

@@ -1,12 +1,13 @@
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import type { GiftStatus } from '@/features/gifts/types/gifts.types';
+import { GIFT_STATUS_TRANSITIONS } from '@/features/gifts/utils/giftStatus';
 import type { LocalProfile } from '@/types/local-storage';
 
 import { guardedCreate, requireAccount, withActiveProfile } from './local-storage';
 
-export type GiftStatus =
-  'IDEA' | 'CONSIDERING' | 'SELECTED' | 'PURCHASED' | 'GIVEN' | 'RETURNED' | 'CANCELLED';
+export type { GiftStatus } from '@/features/gifts/types/gifts.types';
 export const STATUS_NAMES: Record<GiftStatus, string> = {
   IDEA: 'Ý tưởng',
   CONSIDERING: 'Đang cân nhắc',
@@ -16,15 +17,7 @@ export const STATUS_NAMES: Record<GiftStatus, string> = {
   RETURNED: 'Đã trả',
   CANCELLED: 'Đã hủy',
 };
-export const NEXT_STATUS: Record<GiftStatus, readonly GiftStatus[]> = {
-  IDEA: ['CONSIDERING', 'SELECTED', 'CANCELLED'],
-  CONSIDERING: ['IDEA', 'SELECTED', 'CANCELLED'],
-  SELECTED: ['CONSIDERING', 'PURCHASED', 'CANCELLED'],
-  PURCHASED: ['GIVEN', 'RETURNED', 'CANCELLED'],
-  GIVEN: ['RETURNED'],
-  RETURNED: [],
-  CANCELLED: [],
-};
+export const NEXT_STATUS = GIFT_STATUS_TRANSITIONS;
 export interface Choice {
   id: string;
   name: string;
@@ -124,22 +117,6 @@ export function loadGiftBook(profile: LocalProfile) {
       LEFT JOIN profile.event_occurrences o ON o.local_id=g.occurrence_id LEFT JOIN profile.events e ON e.local_id=o.event_id
       WHERE g.deleted_at IS NULL ORDER BY g.created_at DESC,g.local_id DESC`);
     return { recipients, occasions, gifts };
-  });
-}
-export function createGiftRecipient(profile: LocalProfile, operationId: string, name: string) {
-  if (!name.trim() || name.trim().length > 150) {
-    throw new Error('Tên người nhận cần có từ 1 đến 150 ký tự.');
-  }
-  return guardedCreate({
-    profile,
-    operationId,
-    kind: 'recipient',
-    statements: [
-      {
-        sql: "INSERT INTO profile.recipients(name,relationship) VALUES(?,'OTHER')",
-        params: [name.trim()],
-      },
-    ],
   });
 }
 function ideaValues(idea: Idea) {

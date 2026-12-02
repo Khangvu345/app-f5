@@ -2,21 +2,34 @@ import type { AuthResponse, LoginPayload, RegisterPayload, User } from '@/types/
 
 import { apiClient } from './client';
 
-// Endpoint paths are a proposal; keep them in sync with the backend controllers.
 export const authApi = {
   login: async (payload: LoginPayload) =>
-    (await apiClient.post<AuthResponse>('/auth/login', payload)).data,
+    (await apiClient.post<AuthResponse>('/auth/login', payload, { skipSession: true })).data,
 
   register: async (payload: RegisterPayload) =>
-    (await apiClient.post<AuthResponse>('/auth/register', payload)).data,
+    (await apiClient.post<AuthResponse>('/auth/register', payload, { skipSession: true })).data,
 
   provider: async (provider: 'google' | 'apple', idToken: string, nonce?: string) =>
     (
-      await apiClient.post<AuthResponse>(`/auth/oauth/${provider}`, {
-        idToken,
-        ...(nonce ? { nonce } : {}),
-      })
+      await apiClient.post<AuthResponse>(
+        `/auth/oauth/${provider}`,
+        { idToken, ...(nonce ? { nonce } : {}) },
+        { skipSession: true },
+      )
     ).data,
 
-  me: async () => (await apiClient.get<User>('/users/me')).data,
+  me: async (expectedUserId?: string) =>
+    (await apiClient.get<User>('/users/me', { expectedUserId })).data,
+
+  refresh: async (refreshToken: string) =>
+    (await apiClient.post<AuthResponse>('/auth/refresh', { refreshToken }, { skipSession: true }))
+      .data,
+
+  logout: async (accessToken: string, refreshToken: string) => {
+    await apiClient.post(
+      '/auth/logout',
+      { refreshToken },
+      { skipSession: true, headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+  },
 };

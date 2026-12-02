@@ -1,12 +1,33 @@
 import axios from 'axios';
 
 import { env } from '@/config/env';
-import { tokenStorage } from '@/services/storage/token-storage';
-import { toApiError } from '@/utils/api-error';
+import { ApiError, toApiError } from '@/utils/api-error';
 
-let unauthorizedHandler: ((token: string) => void) | null = null;
-export function setUnauthorizedHandler(handler: ((token: string) => void) | null) {
-  unauthorizedHandler = handler;
+export interface SessionCredentials {
+  generation: number;
+  revision: number;
+  userId: string;
+  accessToken: string;
+}
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    expectedUserId?: string;
+    skipSession?: boolean;
+    sessionCredentials?: SessionCredentials;
+    sessionRetried?: boolean;
+  }
+}
+
+interface SessionHandlers {
+  credentials: () => Promise<SessionCredentials | null>;
+  refresh: (credentials: SessionCredentials) => Promise<SessionCredentials | null>;
+  invalidate: (credentials: SessionCredentials) => Promise<void>;
+}
+
+let sessionHandlers: SessionHandlers | undefined;
+export function setSessionHandlers(handlers: SessionHandlers) {
+  sessionHandlers = handlers;
 }
 
 export const apiClient = axios.create({
@@ -16,23 +37,51 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use(async (config) => {
-  // Authentication failures must never invalidate a previously active session.
-  if (!config.url?.startsWith('/auth/')) {
-    const token = await tokenStorage.getAccessToken();
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (config.skipSession) return config;
+  const credentials = await sessionHandlers?.credentials();
+  if (
+    (config.expectedUserId && credentials?.userId !== config.expectedUserId) ||
+    (config.sessionCredentials && credentials?.generation !== config.sessionCredentials.generation)
+  ) {
+    throw new ApiError(
+      'Phiên đăng nhập đã thay đổi. Vui lòng thử lại.',
+      undefined,
+      'SESSION_CHANGED',
+    );
+  }
+  if (credentials) {
+    config.headers.set('Authorization', `Bearer ${credentials.accessToken}`);
+    config.sessionCredentials = credentials;
   }
   return config;
 });
 
 apiClient.interceptors.response.use(
   (response) => response,
-  (error: unknown) => {
-    if (axios.isAxiosError(error) && error.response?.status === 401) {
-      const header = error.config?.headers?.Authorization;
-      if (typeof header === 'string' && header.startsWith('Bearer ')) {
-        unauthorizedHandler?.(header.slice(7));
+  async (error: unknown) => {
+    const failure = toApiError(error);
+    const config = axios.isAxiosError(error) ? error.config : undefined;
+    const credentials = config?.sessionCredentials;
+    if (config && credentials && failure.status === 401) {
+      if (failure.code === 'ACCOUNT_INACTIVE') {
+        await sessionHandlers?.invalidate(credentials);
+      } else if (!failure.code) {
+        // Spring's bearer-token rejection is a bare 401. Operation errors carry codes.
+        // A retry uses the captured generation, so it cannot cross accounts.
+        if (config.sessionRetried) {
+          await sessionHandlers?.invalidate(credentials);
+        } else {
+          const updated = await sessionHandlers?.refresh(credentials);
+          if (updated) {
+            return apiClient.request({
+              ...config,
+              sessionCredentials: updated,
+              sessionRetried: true,
+            });
+          }
+        }
       }
     }
-    return Promise.reject(toApiError(error));
+    throw failure;
   },
 );

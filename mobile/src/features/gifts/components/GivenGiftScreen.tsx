@@ -2,6 +2,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { confirmDuplicates } from '@/components/gifts/gift-controls';
 import {
   Button,
   Card,
@@ -12,6 +13,7 @@ import {
   SelectField,
   TextField,
 } from '@/components/ui';
+import { findDuplicateGifts } from '@/services/storage/gifts';
 import { newOperationId } from '@/services/storage/local-db';
 import type { LocalProfile } from '@/services/storage/local-storage';
 import { useAuthStore } from '@/store/auth.store';
@@ -24,12 +26,9 @@ import { useGiftsStore } from '../store/gifts.store';
 import type { Gift, GiftReaction } from '../types/gifts.types';
 import { formatEstimateFromX100, formatVndInput, parseVndInput } from '../utils/formatVnd';
 import { displayToIso, formatOccasion, isoToDisplay, todayIso } from '../utils/giftDate';
-import { getTransitionPath } from '../utils/giftStatus';
+import { canTransition } from '../utils/giftStatus';
 
 import { ReactionChips } from './ReactionChips';
-import { SegmentedControl } from './SegmentedControl';
-
-type Mode = 'PURCHASED' | 'GIVEN';
 
 /**
  * Ghi nhận quà (SCR-13): đánh dấu một món đã có là đã mua/đã tặng,
@@ -47,20 +46,26 @@ export function GivenGiftScreen() {
   if (!profile.serverUserId) return <Redirect href="/(auth)/login" />;
   if (giftId) {
     if (isLoading) return <Loading />;
-    const canRecord = gift ? getTransitionPath(gift.status, 'GIVEN') : null;
-    if (errorMessage || !gift || !canRecord || canRecord.length === 0) {
+    const canRecord =
+      gift && (canTransition(gift.status, 'PURCHASED') || canTransition(gift.status, 'GIVEN'));
+    if (errorMessage || !canRecord) {
       return (
         <Screen isFlush edges={['left', 'right', 'bottom']}>
           <Header variant="bar" title="Ghi nhận quà" leftLabel="Huỷ" />
           <ErrorState
-            message={errorMessage ?? 'Món quà này không thể ghi nhận là đã tặng.'}
+            message={
+              errorMessage ??
+              (gift
+                ? 'Không thể ghi nhận mua hoặc tặng từ trạng thái hiện tại.'
+                : 'Không tìm thấy món quà này.')
+            }
             onRetry={errorMessage ? () => reload() : undefined}
           />
         </Screen>
       );
     }
   }
-  return <GivenGiftForm profile={profile} gift={gift} />;
+  return <GivenGiftForm profile={profile} gift={giftId ? gift : null} />;
 }
 
 interface FormProps {
@@ -72,10 +77,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
   const params = useLocalSearchParams<{ recipientId?: string; occurrenceId?: string }>();
   const transition = useGiftsStore((s) => s.transition);
 
-  const canMarkPurchased = gift
-    ? gift.status !== 'PURCHASED' && (getTransitionPath(gift.status, 'PURCHASED')?.length ?? 0) > 0
-    : false;
-  const [mode, setMode] = useState<Mode>('GIVEN');
+  const mode = gift && canTransition(gift.status, 'PURCHASED') ? 'PURCHASED' : 'GIVEN';
   const [recipientId, setRecipientId] = useState(params.recipientId ?? '');
   const [occurrenceId, setOccurrenceId] = useState(params.occurrenceId ?? '');
   const [name, setName] = useState('');
@@ -88,6 +90,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const operationId = useRef(newOperationId('idea'));
+  const saveInProgress = useRef(false);
 
   const { recipients, occurrences } = useGiftFormOptions(
     gift ? null : profile,
@@ -107,6 +110,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
   const saveTitle = isGiven ? 'Lưu – đánh dấu đã tặng' : 'Lưu – đánh dấu đã mua';
 
   async function handleSave() {
+    if (saveInProgress.current) return;
     const errors: Record<string, string> = {};
     const date = displayToIso(dateText);
     if (!date) errors.date = 'Ngày chưa hợp lệ. Hãy nhập theo dạng 03/11/2026.';
@@ -124,9 +128,20 @@ function GivenGiftForm({ profile, gift }: FormProps) {
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0 || !date) return;
 
+    saveInProgress.current = true;
     setIsSaving(true);
     setSubmitError(null);
     try {
+      if (isGiven) {
+        const matches = await findDuplicateGifts(
+          profile,
+          gift?.recipientId ?? recipientId,
+          gift?.name ?? trimmedName,
+          gift?.category ?? '',
+          gift?.id,
+        );
+        if (!(await confirmDuplicates(matches))) return;
+      }
       if (gift) {
         await transition(profile, gift.id, {
           to: mode,
@@ -155,6 +170,8 @@ function GivenGiftForm({ profile, gift }: FormProps) {
       router.back();
     } catch {
       setSubmitError('Không thể lưu. Vui lòng thử lại.');
+    } finally {
+      saveInProgress.current = false;
       setIsSaving(false);
     }
   }
@@ -215,16 +232,6 @@ function GivenGiftForm({ profile, gift }: FormProps) {
               />
             </>
           )}
-          {canMarkPurchased ? (
-            <SegmentedControl
-              options={[
-                { value: 'PURCHASED', label: 'Đã mua' },
-                { value: 'GIVEN', label: 'Đã tặng' },
-              ]}
-              value={mode}
-              onChange={setMode}
-            />
-          ) : null}
           <TextField
             label={dateLabel}
             value={dateText}

@@ -18,8 +18,12 @@ CREATE TEMP TABLE kiem_tra (
     dat INTEGER NOT NULL CHECK (dat = 1)
 ) STRICT;
 
-INSERT INTO recipients (local_id, name, relationship)
-    SELECT nguoi, 'Linh', 'FRIEND' FROM mau;
+INSERT INTO recipients (local_id, name, birth_day, birth_month, birth_year)
+    SELECT nguoi, 'Linh', 20, 12, 2000 FROM mau;
+INSERT INTO recipient_preferences (recipient_id, category, value, polarity)
+    SELECT nguoi, 'general', 'Đọc sách', 'LIKE' FROM mau;
+INSERT INTO recipient_occupations (recipient_id, value)
+    SELECT nguoi, 'Kiến trúc sư' FROM mau;
 INSERT INTO events (local_id, anchor_recipient_id, title, event_type, original_day, original_month)
     SELECT dip, nguoi, 'Sinh nhật Linh', 'BIRTHDAY', 20, 12 FROM mau;
 INSERT INTO event_recipients (event_id, recipient_id)
@@ -48,7 +52,11 @@ INSERT INTO expenses (local_id, gift_id, occurrence_id, expense_type, amount_x10
 
 INSERT INTO kiem_tra VALUES ('CRUD khi chưa có tài khoản',
     (SELECT server_user_id IS NULL AND sync_enabled = 0 FROM local_profile WHERE slot = 1)
-    AND (SELECT local_rev = 2 AND name = 'Ngọc Linh' FROM recipients WHERE local_id = (SELECT nguoi FROM mau)));
+    AND (SELECT local_rev = 2 AND name = 'Ngọc Linh' AND relationship IS NULL AND birth_year = 2000
+         FROM recipients WHERE local_id = (SELECT nguoi FROM mau)));
+INSERT INTO kiem_tra VALUES ('Nghề nghiệp và sở thích giữ liên kết đến người nhận',
+    EXISTS (SELECT 1 FROM recipient_occupations o JOIN recipient_preferences p ON o.recipient_id = p.recipient_id
+        WHERE o.recipient_id = (SELECT nguoi FROM mau) AND o.value = 'Kiến trúc sư' AND p.value = 'Đọc sách'));
 INSERT INTO kiem_tra VALUES ('Chi thực tế 320.000 VND trên ngân sách 600.000 VND',
     (SELECT s.actual_spend_x100 = 32000000 AND b.amount_x100 = 60000000
      FROM budgets b JOIN v_occurrence_spend s USING (occurrence_id, currency)

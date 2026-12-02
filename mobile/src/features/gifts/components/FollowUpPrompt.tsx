@@ -8,7 +8,7 @@ import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 import { useFollowUpPrompt } from '../hooks/useFollowUpPrompt';
 import { formatVndFromX100 } from '../utils/formatVnd';
 import { isoToShort } from '../utils/giftDate';
-import { GIFT_STATUS_LABELS } from '../utils/giftStatus';
+import { canTransition, GIFT_STATUS_LABELS } from '../utils/giftStatus';
 
 /**
  * Hộp thoại "Bạn đã tặng món quà nào?" sau một dịp đã qua (SCR-13b).
@@ -28,7 +28,9 @@ export function FollowUpPrompt() {
     amountX100 !== null ? ` · ${formatVndFromX100(amountX100)}` : ''
   }`;
 
-  function handleGivenThis() {
+  const canRecordGiven = canTransition(gift.status, 'GIVEN');
+
+  function handleRecordGift() {
     const target = gift;
     void snooze();
     if (target) router.push({ pathname: '/gifts/given', params: { giftId: target.id } });
@@ -68,7 +70,10 @@ export function FollowUpPrompt() {
         </View>
       </View>
       <View style={styles.actions}>
-        <Button title="Đã tặng món này" onPress={handleGivenThis} />
+        <Button
+          title={canRecordGiven ? 'Đã tặng món này' : 'Ghi nhận đã mua'}
+          onPress={handleRecordGift}
+        />
         <Pressable accessibilityRole="button" onPress={handleGivenOther} style={styles.outline}>
           <Text style={styles.outlineLabel}>Tôi đã tặng món khác</Text>
         </Pressable>

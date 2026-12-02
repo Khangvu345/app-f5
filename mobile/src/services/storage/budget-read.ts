@@ -48,7 +48,7 @@ export async function getBudgetSummary(input: GetBudgetSummaryInput): Promise<Bu
 }
 
 async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetSummary> {
-  const { profile, scope, currency } = input;
+  const { profile, scope } = input;
 
   const db = await SQLite.openDatabaseAsync(profile.dbName, { useNewConnection: true });
   try {
@@ -66,7 +66,7 @@ async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetS
       // Với ngân sách dịp, lần diễn ra phải tồn tại trong đúng hồ sơ này.
       if (scope.type === 'EVENT') {
         const found = await db.getFirstAsync<{ found: number }>(
-          'SELECT 1 AS found FROM event_occurrences WHERE local_id = ?',
+          'SELECT 1 AS found FROM event_occurrences WHERE local_id = ? AND deleted_at IS NULL',
           scope.occurrenceId,
         );
         if (found === null) {
@@ -79,17 +79,18 @@ async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetS
       const budget = await db.getFirstAsync<{
         amount_x100: string;
         alert_threshold_percent: number;
+        currency: string;
       }>(
         scope.type === 'ANNUAL'
-          ? `SELECT CAST(amount_x100 AS TEXT) AS amount_x100, alert_threshold_percent
+          ? `SELECT CAST(amount_x100 AS TEXT) AS amount_x100, alert_threshold_percent, currency
              FROM budgets
-             WHERE scope_type = 'ANNUAL' AND scope_year = ? AND currency = ? AND deleted_at IS NULL`
-          : `SELECT CAST(amount_x100 AS TEXT) AS amount_x100, alert_threshold_percent
+             WHERE scope_type = 'ANNUAL' AND scope_year = ? AND deleted_at IS NULL`
+          : `SELECT CAST(amount_x100 AS TEXT) AS amount_x100, alert_threshold_percent, currency
              FROM budgets
-             WHERE scope_type = 'EVENT' AND occurrence_id = ? AND currency = ? AND deleted_at IS NULL`,
+             WHERE scope_type = 'EVENT' AND occurrence_id = ? AND deleted_at IS NULL`,
         scope.type === 'ANNUAL' ? scope.scopeYear : scope.occurrenceId,
-        currency,
       );
+      const currency = input.currency ?? budget?.currency ?? (await readDefaultCurrency(db, scope));
 
       // Tổng thực chi từ view của #14: khoản ngoài dịp vẫn tính vào tổng năm
       // theo occurred_at, khoản không hợp lệ đã bị view loại từ trước.
@@ -98,7 +99,7 @@ async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetS
 
       // Chưa đặt ngân sách cho phạm vi và đồng tiền đang xem: vẫn trả tổng,
       // các trường ngân sách, phần trăm và cảnh báo là null.
-      if (budget === null) {
+      if (budget === null || budget.currency !== currency) {
         return {
           scope,
           currency,
@@ -133,4 +134,16 @@ async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetS
   } finally {
     await db.closeAsync();
   }
+}
+
+async function readDefaultCurrency(db: SQLite.SQLiteDatabase, scope: BudgetScope): Promise<string> {
+  const row = await db.getFirstAsync<{ currency: string }>(
+    scope.type === 'ANNUAL'
+      ? `SELECT currency FROM v_actual_expenses WHERE CAST(substr(occurred_at, 1, 4) AS INTEGER) = ?
+         ORDER BY currency <> 'VND', currency LIMIT 1`
+      : `SELECT currency FROM v_actual_expenses WHERE occurrence_id = ?
+         ORDER BY currency <> 'VND', currency LIMIT 1`,
+    scope.type === 'ANNUAL' ? scope.scopeYear : scope.occurrenceId,
+  );
+  return row?.currency ?? 'VND';
 }

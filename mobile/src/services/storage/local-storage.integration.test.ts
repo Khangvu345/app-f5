@@ -11,15 +11,18 @@ import {
   createEvent,
   deleteEvent,
   listOccurrencesBetween,
+  listOccurrencesInMonth,
   updateEvent,
 } from '@/features/events/api/events.api';
 import type { EventDraft } from '@/features/events/types/events.types';
-import { createGivenGift, transitionGift } from '@/features/gifts/api/gifts.api';
+import { createGivenGift, getGift, transitionGift } from '@/features/gifts/api/gifts.api';
 import {
   refreshEventReminders,
   saveReminderRules,
+  snoozeNextReminder,
 } from '@/features/notifications/api/reminders.api';
-import { listGivenGifts } from '@/features/recipients/api/recipients.api';
+import { createRecipient, listGivenGifts } from '@/features/recipients/api/recipients.api';
+import type { RecipientFormValues } from '@/features/recipients/types/recipients.types';
 import type { ReminderScheduler } from '@/types/local-storage';
 
 import { event12Fixture } from './__fixtures__/event-12';
@@ -36,7 +39,6 @@ import {
   findDuplicateGifts,
   displayAmount,
   NEXT_STATUS,
-  createGiftRecipient,
 } from './gifts';
 import {
   getTrialUsage,
@@ -544,6 +546,21 @@ test('colliding 64-bit IDs remap relationships and survive interrupted merge', a
   db.close();
 });
 
+function validGiftRecipient(name: string): RecipientFormValues {
+  return {
+    name,
+    relationship: 'FRIEND',
+    ageGroup: null,
+    birthDay: '2',
+    birthMonth: '1',
+    birthYear: '1990',
+    likes: [],
+    avoids: [],
+    occupations: [],
+    notes: '',
+  };
+}
+
 const draft: Idea = {
   name: 'Hoa',
   recipientId: '1',
@@ -564,7 +581,7 @@ const cost: ExpenseInput = {
 
 test('gift trial charges only new ideas and preserves them when the same device links to Free', async () => {
   const guest = await openGuestProfile();
-  await createGiftRecipient(guest, 'friend', 'Linh');
+  await createRecipient(guest, validGiftRecipient('Linh'), 'friend');
   for (let n = 0; n < 5; n++) {
     expect(await createIdea(guest, 'idea' + n, { ...draft, name: 'Quà ' + n })).toBe('created');
   }
@@ -592,7 +609,7 @@ test('gift trial charges only new ideas and preserves them when the same device 
 
 test('collection recording requires an account and history uses actual gift prices per currency', async () => {
   const guest = await openGuestProfile();
-  await createGiftRecipient(guest, 'recipient', 'Linh');
+  await createRecipient(guest, validGiftRecipient('Linh'), 'recipient');
   await createIdea(guest, 'idea', { ...draft, estimated: '100000' });
   const given = {
     recipientId: '1',
@@ -611,14 +628,39 @@ test('collection recording requires an account and history uses actual gift pric
   expect((await getTrialUsage()).idea).toBe(1);
 
   const account = await linkGuestProfile('109', guest);
+  const giving = { to: 'GIVEN' as const, date: '2027-01-03' };
+  await expect(transitionGift(account, '1', { ...giving, amountVnd: 400000 })).rejects.toThrow(
+    'Không thể chuyển sang trạng thái này',
+  );
+  await expect(transitionGift(account, '1', purchase)).rejects.toThrow(
+    'Không thể chuyển sang trạng thái này',
+  );
+  expect(await getGift(account, '1')).toMatchObject({
+    status: 'IDEA',
+    purchasedOn: null,
+    givenOn: null,
+    actualAmountX100: null,
+  });
+  expect(await loadExpenses(account, '1')).toEqual({ expenses: [], totals: [] });
+  await transitionGift(account, '1', { to: 'SELECTED', date: cost.date });
+  await expect(transitionGift(account, '1', giving)).rejects.toThrow(
+    'Không thể chuyển sang trạng thái này',
+  );
   await saveExpense(account, '1', 'usd', cost);
   await transitionGift(account, '1', purchase);
-  await transitionGift(account, '1', { to: 'GIVEN', date: cost.date });
+  await transitionGift(account, '1', purchase);
+  expect((await loadExpenses(account, '1')).expenses).toHaveLength(2);
+  await transitionGift(account, '1', giving);
+  expect(await getGift(account, '1')).toMatchObject({
+    status: 'GIVEN',
+    purchasedOn: cost.date,
+    givenOn: giving.date,
+  });
   await createGivenGift(account, { ...given, amountVnd: null }, 'no-price');
   const history = await listGivenGifts(account, '1');
   expect(history).toMatchObject([
-    { pricesByCurrency: {} },
     { pricesByCurrency: { VND: '15000000', USD: '1250' } },
+    { pricesByCurrency: {} },
   ]);
 });
 
@@ -722,7 +764,7 @@ test('purchase, retries, duplicate matches and expense edits agree with SQLite s
 
 test('local transition choices agree with every edge enforced by the SQLite trigger', async () => {
   const account = await linkGuestProfile('105');
-  await createGiftRecipient(account, 'recipient', 'Mai');
+  await createRecipient(account, validGiftRecipient('Mai'), 'recipient');
   const db = new MockDatabaseSync(mockJoin(mockDirectory, account.dbName));
   try {
     const statuses = Object.keys(NEXT_STATUS) as GiftStatus[];
@@ -875,3 +917,81 @@ test('reminders charge on first OS acceptance, recover a pending result and canc
   expect(os.size).toBe(0);
   expect((await getTrialUsage()).reminder).toBe(1);
 }, 60000);
+
+test('materializes the requested calendar year and preserves distant occurrence IDs on edit', async () => {
+  const profile = await openGuestProfile();
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  seedEventRecipients(db);
+  db.close();
+  const draft: EventDraft = {
+    ...eventDraft,
+    isRecurring: true,
+    day: 29,
+    month: 2,
+    year: 2024,
+    leapDayPolicy: 'FEB28',
+  };
+  const event = await createEvent(profile, draft, 'calendar-far');
+  if (event.status !== 'created' || !event.eventId) throw Error('Cannot create event');
+  const [leap] = await listOccurrencesInMonth(profile, 2028, 2);
+  expect(leap.date).toBe('2028-02-29');
+  expect(await listOccurrencesInMonth(profile, 2028, 2)).toHaveLength(1);
+  await updateEvent(profile, event.eventId, { ...draft, day: 2, month: 3 }, '2026-12-01');
+  expect(await listOccurrencesInMonth(profile, 2028, 2)).toEqual([]);
+  expect(await listOccurrencesInMonth(profile, 2028, 3)).toMatchObject([
+    { id: leap.id, date: '2028-03-02' },
+  ]);
+  expect((await getTrialUsage()).event).toBe(1);
+});
+
+test('an interrupted snooze reopens with one OS alarm, preserves quota and can later be disabled', async () => {
+  const p = await openGuestProfile();
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, p.dbName));
+  seedEventRecipients(db);
+  db.close();
+  const e = await createEvent(p, eventDraft, 'snooze-test');
+  if (e.status !== 'created' || !e.eventId) throw Error('Cannot create event');
+  const os = new Map<string, string>();
+  let shouldInterrupt = false;
+  const scheduler: ReminderScheduler = {
+    ensureScheduled: async (id, request) => {
+      os.set(id, (request as { fireAt: string }).fireAt);
+      if (shouldInterrupt) {
+        shouldInterrupt = false;
+        throw Error('OS accepted alarm');
+      }
+      return true;
+    },
+    cancelScheduled: async (id) => {
+      os.delete(id);
+      return true;
+    },
+  };
+  const now = new Date('2026-12-20T01:55:00Z');
+  const rule = { daysBefore: 0 as const, reminderTime: '09:00', isEnabled: true };
+  await saveReminderRules(p, e.eventId, [rule], { now, scheduler });
+  shouldInterrupt = true;
+  await expect(snoozeNextReminder(p, e.eventId, 'hour', { now, scheduler })).rejects.toThrow(
+    'OS accepted',
+  );
+  expect(os.size).toBe(1);
+  const reopened = await openGuestProfile();
+  // The normal alarm (02:00 UTC) is now past; the snooze should still ring at 02:55.
+  const afterRestart = { now: new Date('2026-12-20T02:05:00Z'), scheduler };
+  await refreshEventReminders(reopened, e.eventId, afterRestart);
+  await refreshEventReminders(reopened, e.eventId, afterRestart);
+  expect([...os.values()]).toEqual(['2026-12-20T02:55:00.000Z']);
+  const check = new MockDatabaseSync(mockJoin(mockDirectory, reopened.dbName));
+  expect(
+    check
+      .prepare('SELECT local_notification_id, pending_snooze_id FROM notification_schedules')
+      .get(),
+  ).toEqual({
+    local_notification_id: [...os.keys()][0],
+    pending_snooze_id: null,
+  });
+  check.close();
+  await saveReminderRules(reopened, e.eventId, [{ ...rule, isEnabled: false }], afterRestart);
+  expect(os.size).toBe(0);
+  expect((await getTrialUsage()).reminder).toBe(1);
+});

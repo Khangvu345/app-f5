@@ -21,6 +21,7 @@ export function RecipientListScreen() {
   const profile = useAuthStore((state) => state.profile);
   const items = useRecipientsStore((state) => state.items);
   const status = useRecipientsStore((state) => state.status);
+  const profileDbName = useRecipientsStore((state) => state.profileDbName);
   const query = useRecipientsStore((state) => state.query);
   const relationship = useRecipientsStore((state) => state.relationship);
   const load = useRecipientsStore((state) => state.load);
@@ -38,7 +39,9 @@ export function RecipientListScreen() {
   );
 
   function renderBody() {
-    if (!profile || status === 'idle' || status === 'loading') return <Loading />;
+    if (!profile || profileDbName !== profile.dbName || status === 'idle' || status === 'loading') {
+      return <Loading />;
+    }
     if (status === 'error') {
       return <ErrorState message="Không tải được danh sách người nhận." onRetry={reload} />;
     }
@@ -116,6 +119,11 @@ export function RecipientListScreen() {
               onPress={() => setRelationship(value)}
             />
           ))}
+          <Chip
+            label="Chưa chọn quan hệ"
+            isSelected={relationship === 'UNSPECIFIED'}
+            onPress={() => setRelationship('UNSPECIFIED')}
+          />
         </ScrollView>
       </View>
       {renderBody()}

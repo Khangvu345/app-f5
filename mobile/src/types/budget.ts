@@ -9,6 +9,8 @@ import type { LocalProfile } from './local-storage';
 export type BudgetScope =
   { type: 'ANNUAL'; scopeYear: number } | { type: 'EVENT'; occurrenceId: string };
 
+export const DEFAULT_BUDGET_ALERT_THRESHOLD = 80;
+
 // Đầu vào của saveBudget (Agent 1 sở hữu).
 export interface SaveBudgetInput {
   profile: LocalProfile;
@@ -31,7 +33,8 @@ export interface SaveBudgetResult {
 export interface GetBudgetSummaryInput {
   profile: LocalProfile;
   scope: BudgetScope;
-  currency: string;
+  /** Defaults to the saved budget currency, then a currency with actual spend, then VND. */
+  currency?: string;
 }
 
 // Kết quả của getBudgetSummary. Khi chưa đặt ngân sách cho phạm vi và đồng

@@ -12,9 +12,11 @@ import { colors, fonts, fontSize, spacing } from '@/theme';
 import { useRecipientForm } from '../hooks/useRecipientForm';
 import {
   AGE_GROUP_LABELS,
+  GENDER_LABELS,
   RELATIONSHIP_LABELS,
   RELATIONSHIPS,
   type AgeGroup,
+  type Gender,
   type Relationship,
 } from '../types/recipients.types';
 import { NAME_MAX, NOTES_MAX } from '../utils/recipientForm';
@@ -24,16 +26,26 @@ import { TagEditor } from './TagEditor';
 import { TrialLimitSheet } from './TrialLimitSheet';
 
 type AgeChoice = AgeGroup | 'NONE';
+type RelationshipChoice = Relationship | 'NONE';
+type GenderChoice = Gender | 'NONE';
 
 interface Props {
   /** Có `recipientId` là sửa, không có là tạo mới. */
   recipientId?: string;
 }
 
-const RELATIONSHIP_OPTIONS: readonly SelectOption<Relationship>[] = RELATIONSHIPS.map((value) => ({
-  value,
-  label: RELATIONSHIP_LABELS[value],
-}));
+const RELATIONSHIP_OPTIONS: readonly SelectOption<RelationshipChoice>[] = [
+  { value: 'NONE', label: 'Không chọn' },
+  ...RELATIONSHIPS.map((value) => ({ value, label: RELATIONSHIP_LABELS[value] })),
+];
+
+const GENDER_OPTIONS: readonly SelectOption<GenderChoice>[] = [
+  { value: 'NONE', label: 'Không chọn' },
+  ...(Object.keys(GENDER_LABELS) as Gender[]).map((value) => ({
+    value,
+    label: GENDER_LABELS[value],
+  })),
+];
 
 const AGE_OPTIONS: readonly SelectOption<AgeChoice>[] = [
   { value: 'NONE', label: 'Không chọn' },
@@ -97,25 +109,33 @@ export function RecipientFormScreen({ recipientId }: Props) {
             <View style={styles.half}>
               <SelectField
                 label="Quan hệ"
-                value={values.relationship}
+                optionalText="(tùy chọn)"
+                value={values.relationship ?? 'NONE'}
                 options={RELATIONSHIP_OPTIONS}
-                onChange={(value) => setValue('relationship', value)}
+                onChange={(value) => setValue('relationship', value === 'NONE' ? null : value)}
               />
             </View>
             <View style={styles.half}>
               <SelectField
-                label="Nhóm tuổi"
+                label="Giới tính"
                 optionalText="(tùy chọn)"
-                value={values.ageGroup ?? 'NONE'}
-                options={AGE_OPTIONS}
-                onChange={(value) => setValue('ageGroup', value === 'NONE' ? null : value)}
+                value={values.gender ?? 'NONE'}
+                options={GENDER_OPTIONS}
+                onChange={(value) => setValue('gender', value === 'NONE' ? null : value)}
               />
             </View>
           </View>
+          <SelectField
+            label="Nhóm tuổi"
+            optionalText="(tùy chọn)"
+            value={values.ageGroup ?? 'NONE'}
+            options={AGE_OPTIONS}
+            onChange={(value) => setValue('ageGroup', value === 'NONE' ? null : value)}
+          />
 
           <View style={styles.birth}>
             <Text style={styles.birthTitle}>
-              Ngày sinh<Text style={styles.optional}> (tùy chọn)</Text>
+              Ngày sinh{form.isBirthRequired ? <Text style={styles.required}> *</Text> : null}
             </Text>
             <View style={styles.birthRow}>
               <View style={styles.dayMonth}>
@@ -155,6 +175,13 @@ export function RecipientFormScreen({ recipientId }: Props) {
             tone="primary"
             placeholder="Thêm sở thích, VD: đọc sách"
             onChange={(tags) => setValue('likes', tags)}
+          />
+          <TagEditor
+            title="Nghề nghiệp"
+            tags={values.occupations ?? []}
+            tone="primary"
+            placeholder="Thêm nghề nghiệp"
+            onChange={(tags) => setValue('occupations', tags)}
           />
           <TagEditor
             title="Điều cần tránh"
@@ -212,7 +239,7 @@ const styles = StyleSheet.create({
   half: { flex: 1 },
   birth: { gap: spacing.sm },
   birthTitle: { fontFamily: fonts.semiBold, fontSize: fontSize.sm, color: colors.text },
-  optional: { fontFamily: fonts.regular, color: colors.textMuted },
+  required: { color: colors.danger },
   birthRow: { flexDirection: 'row', gap: spacing.sm + 2 },
   dayMonth: { flex: 1 },
   year: { flex: 1.4 },

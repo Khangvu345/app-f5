@@ -7,6 +7,7 @@ Module đặt, đổi và hủy thông báo cục bộ bằng `expo-notification
 - `reminder_rules` lưu quy tắc theo cặp `(event_id, days_before)` và hỗ trợ các mốc 14, 7, 3, 1 và 0 ngày. `notification_schedules` lưu trạng thái và mã lịch hệ điều hành theo cặp `(occurrence_id, days_before)`. Thời điểm nhắc dựa trên ngày dương lịch và múi giờ từ [module sự kiện](../events/README.md).
 - Khách có 3 lượt cho mỗi bản cài. Một quy tắc chỉ ghi lượt ở lần đầu hệ điều hành nhận lịch hợp lệ, kể cả khi quy tắc chạy qua nhiều lần diễn ra. Việc lưu cấu hình, đổi giờ hoặc bật lại quy tắc đã tính giữ nguyên lượt.
 - Khi sửa ngày, tắt hoặc xóa mốc và xóa sự kiện, module dùng mã lịch đã lưu để hủy lịch cũ. Khi mở app hoặc quay lại từ nền, module thử phục hồi các thao tác đang chờ và đối soát lịch của hồ sơ hiện tại.
+- Khi hoãn, SQLite lưu mã và giờ thay thế trước khi gọi hệ điều hành. Khi bị ngắt, đối soát tiếp tục với cùng mã để kết thúc thao tác và tránh tạo lịch dư. Lịch cũ được hủy trước khi đặt lịch thay thế. Nếu thiết bị từ chối rõ ràng, app thử phục hồi lịch cũ còn ở tương lai. [Hợp đồng nhắc nhở](../../../../docs/api/local-storage.md#nhắc-nhở-trên-thiết-bị-15)
 
 ## Quyết định dùng cho các issue sau
 

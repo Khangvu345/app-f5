@@ -18,7 +18,10 @@ interface Props {
 export function RecipientRow({ item, isFirst, isLast }: Props) {
   const occasion = item.nextOccasion;
   const badge = occasion ? badgeLabel(occasion.daysUntil) : null;
-  const subtitle = `${RELATIONSHIP_LABELS[item.relationship]} · ${occasion?.label ?? 'Chưa có ngày'}`;
+  const occasionLabel = occasion?.label ?? 'Chưa có ngày';
+  const subtitle = item.relationship
+    ? `${RELATIONSHIP_LABELS[item.relationship]} · ${occasionLabel}`
+    : occasionLabel;
 
   return (
     <Pressable

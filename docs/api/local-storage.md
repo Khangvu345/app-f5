@@ -1,6 +1,6 @@
 # Bàn giao lưu trữ cục bộ cho các module
 
-Các module #11, #12, #14 và #15 dùng `@/services/storage/local-storage`; kiểu nằm ở `@/types/local-storage`. SQLite v2 cấp ID số nguyên 64 bit riêng theo bảng và file. Tại biên TypeScript, đọc `CAST(local_id AS TEXT)` và bind ID bằng chuỗi thập phân. ID tài khoản từ API cũng đi qua dạng chuỗi.
+Các module dữ liệu trên máy dùng `@/services/storage/local-storage`. Kiểu hồ sơ và các thao tác dùng chung nằm ở `@/types/local-storage`. SQLite cấp ID số nguyên 64 bit riêng theo bảng và file. Tại biên TypeScript, đọc `CAST(local_id AS TEXT)` và bind ID bằng chuỗi thập phân. ID tài khoản từ HTTP cũng đi qua dạng chuỗi.
 
 - `openGuestProfile()` mở hồ sơ khách. `openAccountProfile(serverUserId)` mở hồ sơ của đúng tài khoản. `linkGuestProfile(serverUserId, sourceProfile?)` liên kết hoặc nhập hồ sơ khách sau khi xác thực. Lưu hồ sơ khách gốc và luôn truyền `sourceProfile` đó khi thử lại, kể cả sau khởi động lại, để không liên kết nhầm hồ sơ khách mới. Lịch sử liên kết bền vững giúp thử lại cùng nguồn và tài khoản an toàn, đồng thời từ chối liên kết nguồn đó với tài khoản khác; nếu lỗi, giữ dữ liệu để thử lại. Việc này là cục bộ, không gọi `/auth/sync`.
 - `guardedCreate({ profile, kind, operationId, statements })` dành cho `recipient`, `event`, `idea`. Câu đầu phải thêm bản ghi vào bảng chính tương ứng (`recipients`, `events`, `gifts`); mọi câu lệnh phải là `INSERT INTO profile.<bảng>`; các câu cùng một thao tác chạy trong giao dịch với việc ghi lượt. Dùng cùng `operationId` ổn định khi thử lại. Kết quả là `created`, `already-created` hoặc `limit-reached`; lỗi SQL được ném ra và giao dịch rollback. Không dùng giao diện tạo này cho sửa hoặc xóa.
@@ -14,6 +14,37 @@ Các module #11, #12, #14 và #15 dùng `@/services/storage/local-storage`; ki�
 Mỗi module chịu trách nhiệm bảo đảm dữ liệu hợp lệ trước khi gọi, bao gồm sự kiện có người nhận. Không dùng `guardedCreate` cho mốc nhắc. Khi kết quả là `limit-reached`, màn hình tạo của loại đó mời đăng nhập; các thao tác xem/sửa và các loại còn lượt tiếp tục dùng được.
 
 Khi hai file cùng có `recipients.local_id = 1`, mỗi hàng vẫn là một người riêng. Bộ nhập lưu ánh xạ theo hồ sơ nguồn, hồ sơ đích, bảng và khóa nguồn trong SQLite. Nó dùng ánh xạ để nối lại người nhận, dịp, lần diễn ra, quà và lịch nhắc. Mã lịch do hệ điều hành cấp được giữ nguyên. Khi việc nhập hoàn tất, thử lại với đúng `sourceProfile` trả về hồ sơ đích đã ghi nhận. Nếu không đối chiếu được dữ liệu hoặc khóa ngoại, giao dịch rollback và giữ nguồn để xử lý.
+
+## Schema SQLite v3 (#11 và #15)
+
+File mới chạy [`03-local.sql`](../../backend/src/main/resources/db/setup/03-local.sql). File v1 đi qua `05-chuan-bi-v1.sql`, `07-schema-v2.sql` và `06-khoi-phuc-v2.sql` để lên v2, sau đó đi cùng đường với file v2 qua [`08-nang-cap-v3.sql`](../../backend/src/main/resources/db/setup/08-nang-cap-v3.sql). Các file hồ sơ có `PRAGMA user_version = 3` khi mở xong. `openGuestProfile()` và `openAccountProfile()` chỉ trả hồ sơ sau khi nâng cấp thành công. Khi lỗi, giao dịch đang chạy được hoàn tác và lần mở kế tiếp đọc lại phiên bản đã commit. FK được bật lại trên kết nối. [Bộ mở hồ sơ](../../mobile/src/services/storage/local-storage.ts)
+
+v3 cho phép `relationship = NULL`, thêm trường `gender` tùy chọn, bảng `recipient_occupations` và hai cột giữ yêu cầu hoãn trong `notification_schedules`. Bước v2 → v3 giữ ID, thành phần ngày sinh cũ, liên kết và mã lịch hệ điều hành. Flyway dùng cho PostgreSQL. Xem hướng dẫn SQL và dữ liệu kiểm tra trong [README SQLite](../../backend/src/main/resources/db/setup/README-local.md).
+
+## Người nhận và dữ liệu cho #18 (#11)
+
+- `listRecipientSummaries(profile)` trả `{ id, name, relationship }[]`, với `relationship` có thể là `null`. `listRecipientItems(profile)` trả thêm `nextOccasion` để hiển thị danh sách. [API người nhận](../../mobile/src/features/recipients/api/recipients.api.ts)
+- `createRecipient(profile, values, operationId?)` trả `created` hoặc `limit-reached`. Dùng một `operationId` cho cùng lần tạo. Tên và ngày sinh dương lịch đầy đủ, hợp lệ được kiểm tra trước khi ghi lượt. Ví dụ `values` gồm `{ name: 'An', relationship: null, ageGroup: null, birthDay: '20', birthMonth: '12', birthYear: '1995', likes: ['Sách'], avoids: [], occupations: ['Giáo viên'], notes: '' }`. `gender` có thể để trống hoặc là `FEMALE`, `MALE`, `OTHER`.
+- `getRecipientDetail(profile, id)` trả `RecipientDetail` hoặc `null`. #18 đọc `age` theo ngày hiện tại trên máy, `preferences` gồm `{ category, value, polarity }` của các mục hoạt động và `occupations` dạng `string[]`. Tuổi là `null` nếu ngày sinh cũ chưa đầy đủ. Thứ tự mục lưu không biểu thị độ ưu tiên. [Kiểu người nhận](../../mobile/src/features/recipients/types/recipients.types.ts)
+- `updateRecipient(profile, id, values, confirmedBirth?)` lưu cùng ID. Để đổi phần ngày sinh đã biết, truyền `{ day, month, year }` cũ đã được người dùng xác nhận. Nếu thiếu xác nhận hoặc hồ sơ vừa đổi, service ném `RecipientBirthConfirmationError`. Có thể bổ sung năm sinh cũ mà vẫn giữ ngày, tháng và liên kết. `deleteRecipient(profile, id)` xóa mềm, hoặc ném `RecipientInUseError` có `impact` khi còn dịp hay quà liên quan.
+
+## Lịch và lần diễn ra (#12)
+
+- `createEvent(profile, draft, operationId?)` tạo sự kiện, thành viên và lần diễn ra. Trả `{ status: 'created', eventId }` hoặc `{ status: 'limit-reached' }`. `updateEvent(profile, eventId, draft, today?)` sửa quy tắc và thành viên. Bản nháp cần ít nhất một người nhận và phải chỉ rõ người nhận chính trong danh sách. [Kiểu sự kiện](../../mobile/src/features/events/types/events.types.ts)
+- `listOccurrencesInMonth(profile, year, month)` sinh các lần diễn ra còn thiếu cho năm đang xem rồi đọc tháng. `listOccurrencesBetween(profile, from, to)` đọc các lần diễn ra trong khoảng `YYYY-MM-DD` gồm hai đầu. `getOccurrence(profile, occurrenceId)` trả một lần diễn ra hoặc `null`. Dùng `OccurrenceItem.id` cho quà, khoản chi, lịch nhắc và ngân sách theo lần diễn ra. [API sự kiện](../../mobile/src/features/events/api/events.api.ts)
+- Ví dụ, mở tháng `2` năm `2028` với dịp dương lịch lặp ngày 29/2 sẽ có lần diễn ra ngày `2028-02-29`. Năm không nhuận áp dụng `FEB28`, `MAR01` hoặc `SKIP` theo quy tắc đã lưu. Dịp âm lịch trả ngày đã quy đổi sang lịch dương.
+
+## Nhắc nhở trên thiết bị (#15)
+
+- `saveReminderRules(profile, eventId, rules, options?)` nhận các mốc `{ daysBefore, reminderTime, isEnabled }`, với `daysBefore` là `14 | 7 | 3 | 1 | 0` và giờ dạng `HH:mm`. Kết quả là `{ outcome }`, với `saved`, `limit-reached`, `schedule-pending` hoặc `permission-denied`. `schedule-pending` là yêu cầu cần đối soát, có thể thử lại khi app hoạt động trở lại. [Kiểu nhắc nhở](../../mobile/src/features/notifications/types/notifications.types.ts)
+- `snoozeNextReminder(profile, eventId, option, options?)` nhận `hour`, `tonight` hoặc `tomorrow`. Hàm trả `snoozed`, `nothing-to-snooze`, `permission-denied` hoặc `unavailable`. Hoãn chỉ áp dụng cho lần nhắc kế tiếp và giữ nguyên lượt Khách. [API nhắc nhở](../../mobile/src/features/notifications/api/reminders.api.ts)
+- Trước khi thao tác với hệ điều hành, SQLite lưu mã và thời điểm đề xuất vào `notification_schedules.pending_snooze_id` và `pending_snooze_at`. Bộ đối soát dùng chính mã đã lưu khi thử lại. Sau khi hủy mã cũ và đặt mã mới, service cập nhật hàng lịch và xóa yêu cầu hoãn. Nếu hệ điều hành từ chối rõ ràng, service thử khôi phục giờ cũ còn ở tương lai. [API nhắc nhở](../../mobile/src/features/notifications/api/reminders.api.ts)
+
+## Quà, trạng thái và khoản chi (#14)
+
+- Bộ sưu tập gọi `transitionGift(profile, id, input)` với `GiftTransitionInput` gồm `to`, `date` dạng `YYYY-MM-DD` và các trường tùy chọn `amountVnd`, `extraVnd`, `reaction`, `note`. Sổ quà gọi `updateGiftStatus(profile, id, next, date, purchase?)`. Cả hai dùng quy tắc vòng đời SQLite. Ví dụ, chuyển `IDEA → GIVEN` bị chặn trước khi ghi, còn `SELECTED → PURCHASED → GIVEN` cần lưu từng bước. Gửi lại trạng thái hiện tại giữ nguyên dữ liệu. [API Bộ sưu tập](../../mobile/src/features/gifts/api/gifts.api.ts) · [API Sổ quà](../../mobile/src/services/storage/gifts.ts)
+- `findDuplicateGifts(profile, recipientId, name, category, excludeId?)` trả danh sách `{ name, givenOn }` từ quà `GIVEN` của đúng người nhận. Tên so theo `lower(trim(...))`, danh mục có giá trị được dùng để lọc thêm. UI giữ bản nháp khi người dùng hủy cảnh báo và tiếp tục lưu khi xác nhận. [API Sổ quà](../../mobile/src/services/storage/gifts.ts)
+- `saveExpense(profile, giftId, operationId, input, expenseId?)` thêm hoặc sửa khoản chi. Khi tạo, thử lại cùng mã và nội dung giữ đúng một khoản chi. `archiveExpense(profile, giftId, expenseId)` đánh dấu xóa. `loadExpenses(profile, giftId)` trả `{ expenses, totals }` với giá trị trả về `amountX100` dưới dạng chuỗi. Giá dự kiến thuộc ý tưởng, tổng thực chi lấy từ `v_actual_expenses` theo đồng tiền. [API Sổ quà](../../mobile/src/services/storage/gifts.ts) · [Hợp đồng ngân sách](./ngan-sach.md)
 
 ## Dữ liệu sự kiện mẫu cho #12, #14, #15 và #16
 

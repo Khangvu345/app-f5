@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 
 import { newOperationId } from '@/services/storage/local-db';
 import { useAuthStore } from '@/store/auth.store';
@@ -9,23 +10,34 @@ import {
   deleteRecipient,
   getDeleteImpact,
   getRecipientDetail,
+  RecipientBirthConfirmationError,
   RecipientInUseError,
   updateRecipient,
 } from '../api/recipients.api';
 import type { DeleteImpact, RecipientFormValues } from '../types/recipients.types';
-import { hasErrors, validateForm, type FormErrors } from '../utils/recipientForm';
+import {
+  hasChangedKnownBirth,
+  hasCompleteBirth,
+  hasErrors,
+  parseBirth,
+  validateForm,
+  type BirthParts,
+  type FormErrors,
+} from '../utils/recipientForm';
 
 type FormStatus = 'loading' | 'ready' | 'notFound' | 'error';
 
 export const EMPTY_FORM: RecipientFormValues = {
   name: '',
-  relationship: 'FAMILY',
+  relationship: null,
+  gender: null,
   ageGroup: null,
   birthDay: '',
   birthMonth: '',
   birthYear: '',
   likes: [],
   avoids: [],
+  occupations: [],
   notes: '',
 };
 
@@ -42,6 +54,7 @@ interface RecipientFormState {
   deleteImpact: DeleteImpact | null;
   isDeleting: boolean;
   isEditing: boolean;
+  isBirthRequired: boolean;
   setValue: <K extends keyof RecipientFormValues>(key: K, value: RecipientFormValues[K]) => void;
   submit: () => void;
   requestDelete: () => void;
@@ -55,6 +68,7 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
   const isEditing = recipientId !== undefined;
   const [status, setStatus] = useState<FormStatus>(isEditing ? 'loading' : 'ready');
   const [values, setValues] = useState<RecipientFormValues>(EMPTY_FORM);
+  const [originalBirth, setOriginalBirth] = useState<BirthParts>();
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -78,13 +92,20 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
         setValues({
           name: detail.name,
           relationship: detail.relationship,
+          gender: detail.gender,
           ageGroup: detail.ageGroup,
           birthDay: detail.birthDay === null ? '' : String(detail.birthDay),
           birthMonth: detail.birthMonth === null ? '' : String(detail.birthMonth),
           birthYear: detail.birthYear === null ? '' : String(detail.birthYear),
           likes: detail.likes,
           avoids: detail.avoids,
+          occupations: detail.occupations,
           notes: detail.notes ?? '',
+        });
+        setOriginalBirth({
+          day: detail.birthDay,
+          month: detail.birthMonth,
+          year: detail.birthYear,
         });
         setStatus('ready');
       } catch {
@@ -105,11 +126,8 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
     [],
   );
 
-  const submit = useCallback(() => {
+  const save = (confirmedBirth?: BirthParts) => {
     if (!profile || isSaving) return;
-    const found = validateForm(values);
-    setErrors(found);
-    if (hasErrors(found)) return;
     setIsSaving(true);
     setSaveError(null);
     void (async () => {
@@ -121,16 +139,42 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
             return;
           }
         } else {
-          await updateRecipient(profile, recipientId, values);
+          await updateRecipient(profile, recipientId, values, confirmedBirth);
         }
         router.back();
-      } catch {
-        setSaveError('Không lưu được hồ sơ. Vui lòng thử lại.');
+      } catch (error) {
+        setSaveError(
+          error instanceof RecipientBirthConfirmationError
+            ? error.message
+            : 'Không lưu được hồ sơ. Vui lòng thử lại.',
+        );
       } finally {
         setIsSaving(false);
       }
     })();
-  }, [profile, isSaving, values, recipientId]);
+  };
+
+  const submit = () => {
+    if (!profile || isSaving) return;
+    const found = validateForm(values, originalBirth);
+    setErrors(found);
+    if (hasErrors(found)) return;
+    const { parts } = parseBirth(values.birthDay, values.birthMonth, values.birthYear);
+    if (originalBirth && hasChangedKnownBirth(originalBirth, parts)) {
+      const label = ({ day, month, year }: BirthParts) =>
+        `${day ?? '–'}/${month ?? '–'}/${year ?? '–'}`;
+      Alert.alert(
+        'Thay đổi ngày sinh?',
+        `Ngày sinh sẽ đổi từ ${label(originalBirth)} sang ${label(parts)}.`,
+        [
+          { text: 'Hủy', style: 'cancel' },
+          { text: 'Xác nhận và lưu', onPress: () => save(originalBirth) },
+        ],
+      );
+      return;
+    }
+    save();
+  };
 
   const requestDelete = useCallback(() => {
     if (!profile || recipientId === undefined) return;
@@ -174,6 +218,7 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
     deleteImpact,
     isDeleting,
     isEditing,
+    isBirthRequired: !isEditing || (originalBirth !== undefined && hasCompleteBirth(originalBirth)),
     setValue,
     submit,
     requestDelete,

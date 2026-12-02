@@ -1,4 +1,5 @@
 import {
+  ageFromBirth,
   badgeLabel,
   daysBetween,
   formatMoney,
@@ -8,6 +9,14 @@ import {
 } from './recipientDates';
 
 describe('recipientDates', () => {
+  it('increments age on the birthday and returns null for incomplete dates', () => {
+    expect(ageFromBirth(20, 12, 2000, '2026-12-19')).toBe(25);
+    expect(ageFromBirth(20, 12, 2000, '2026-12-20')).toBe(26);
+    expect(ageFromBirth(20, 12, null, '2026-12-20')).toBeNull();
+    expect(ageFromBirth(29, 2, 2000, '2027-02-28')).toBe(26);
+    expect(ageFromBirth(29, 2, 2000, '2027-03-01')).toBe(27);
+  });
+
   it('formats the local date without UTC shifting', () => {
     expect(todayIso(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
   });

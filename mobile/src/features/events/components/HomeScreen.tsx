@@ -10,6 +10,7 @@ import { Header } from '@/components/ui/Header';
 import { Icon } from '@/components/ui/Icon';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
+import { BudgetCard } from '@/features/budget/components/BudgetCard';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
@@ -17,7 +18,7 @@ import { setTaskDone } from '../api/event-detail.api';
 import { useHome, type HomeData } from '../hooks/useHome';
 import { EVENT_TYPE_ICONS } from '../types/events.types';
 import { daysUntil, formatDate, formatDayLabel, formatDaysUntil, parseYmd } from '../utils/dates';
-import { formatMoney, progressPercent } from '../utils/format';
+import { progressPercent } from '../utils/format';
 
 import { OccurrenceRow, openOccurrence } from './OccurrenceRow';
 import { ProgressBar } from './ProgressBar';
@@ -102,38 +103,6 @@ function TodayTasks({ data, onToggle }: { data: HomeData; onToggle: (id: string)
   );
 }
 
-function BudgetCard({ data }: { data: HomeData }) {
-  const { amount, spent } = data.budget;
-  const year = parseYmd(data.today).year;
-  const percent = amount ? progressPercent(spent, amount) : 0;
-  return (
-    <Card style={styles.sectionCard}>
-      <View style={styles.progressLabels}>
-        <Text style={styles.cardTitle}>{`Ngân sách năm ${year}`}</Text>
-        {amount ? <Text style={styles.progressValue}>{`${percent}%`}</Text> : null}
-      </View>
-      {amount ? (
-        <>
-          <ProgressBar
-            percent={percent}
-            label={`Đã chi ${percent}% ngân sách năm`}
-            tone={spent > amount ? 'danger' : 'primary'}
-          />
-          <Text
-            style={styles.muted}
-          >{`Đã chi ${formatMoney(spent)} / ${formatMoney(amount)}`}</Text>
-        </>
-      ) : (
-        <Text style={styles.muted}>
-          {spent > 0
-            ? `Đã chi ${formatMoney(spent)}. Bạn chưa đặt ngân sách cho năm nay.`
-            : 'Bạn chưa đặt ngân sách cho năm nay.'}
-        </Text>
-      )}
-    </Card>
-  );
-}
-
 export function HomeScreen() {
   const profile = useAuthStore((s) => s.profile);
   const { state, reload } = useHome();
@@ -149,40 +118,49 @@ export function HomeScreen() {
     if (!profile || state.status === 'loading') return <Loading />;
     if (state.status === 'error') return <ErrorState message={state.message} onRetry={reload} />;
     const data = state.data;
-    if (!data.hasEvents || !data.next) {
-      return (
-        <EmptyState
-          icon="calendar-outline"
-          title="Chưa có sự kiện sắp tới"
-          description="Thêm sinh nhật, kỷ niệm hay ngày lễ để GiftMate nhắc bạn chuẩn bị quà đúng lúc."
-          actionTitle="Thêm sự kiện"
-          onAction={() => router.push('/events/new')}
-        />
-      );
-    }
     return (
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.sectionTitle}>Sự kiện gần nhất</Text>
-        <NextEventCard data={data} />
-        <Text style={styles.sectionTitle}>Việc hôm nay</Text>
-        <TodayTasks data={data} onToggle={(id) => void handleToggleTask(id)} />
-        <BudgetCard data={data} />
-        <Text style={styles.sectionTitle}>Trong 30 ngày tới</Text>
-        {data.upcoming.length === 0 ? (
-          <Card style={styles.sectionCard}>
-            <Text style={styles.muted}>Không có sự kiện nào khác trong 30 ngày tới.</Text>
-          </Card>
+        {data.next ? (
+          <>
+            <Text style={styles.sectionTitle}>Sự kiện gần nhất</Text>
+            <NextEventCard data={data} />
+          </>
         ) : (
-          <View style={styles.list}>
-            {data.upcoming.map((item) => (
-              <OccurrenceRow key={item.id} item={item} today={data.today} />
-            ))}
-          </View>
+          <EmptyState
+            icon="calendar-outline"
+            title="Chưa có sự kiện sắp tới"
+            description="Thêm sinh nhật, kỷ niệm hay ngày lễ để GiftMate nhắc bạn chuẩn bị quà đúng lúc."
+            actionTitle="Thêm sự kiện"
+            onAction={() => router.push('/events/new')}
+          />
         )}
+        {data.next || data.tasks.length > 0 ? (
+          <>
+            <Text style={styles.sectionTitle}>Việc hôm nay</Text>
+            <TodayTasks data={data} onToggle={(id) => void handleToggleTask(id)} />
+          </>
+        ) : null}
+        <BudgetCard scope={{ type: 'ANNUAL', scopeYear: parseYmd(data.today).year }} />
+        {data.next ? (
+          <>
+            <Text style={styles.sectionTitle}>Trong 30 ngày tới</Text>
+            {data.upcoming.length === 0 ? (
+              <Card style={styles.sectionCard}>
+                <Text style={styles.muted}>Không có sự kiện nào khác trong 30 ngày tới.</Text>
+              </Card>
+            ) : (
+              <View style={styles.list}>
+                {data.upcoming.map((item) => (
+                  <OccurrenceRow key={item.id} item={item} today={data.today} />
+                ))}
+              </View>
+            )}
+          </>
+        ) : null}
       </ScrollView>
     );
   }
@@ -228,7 +206,6 @@ const styles = StyleSheet.create({
     fontSize: fontSize.lg,
     color: colors.text,
   },
-  cardTitle: { fontFamily: fonts.semiBold, fontSize: fontSize.md, color: colors.text },
   muted: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
   nextCard: { padding: spacing.md, gap: spacing.md },
   nextTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },

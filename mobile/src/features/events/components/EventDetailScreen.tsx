@@ -11,6 +11,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
+import { BudgetCard } from '@/features/budget/components/BudgetCard';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
@@ -58,7 +59,7 @@ function DetailBody({ data, onChanged }: { data: EventDetailData; onChanged: () 
   const profile = useAuthStore((s) => s.profile);
   const [taskTitle, setTaskTitle] = useState('');
   const [isAdding, setIsAdding] = useState(false);
-  const { event, occurrence, tasks, gifts, budget, reminders } = data;
+  const { event, occurrence, tasks, gifts, reminders } = data;
   const today = todayVn();
   const doneCount = tasks.filter((task) => task.isDone).length;
   const percent = progressPercent(doneCount, tasks.length);
@@ -81,8 +82,6 @@ function DetailBody({ data, onChanged }: { data: EventDetailData; onChanged: () 
       setIsAdding(false);
     }
   }
-
-  const spentPercent = budget.planned ? progressPercent(budget.spent, budget.planned) : 0;
 
   return (
     <ScrollView
@@ -172,28 +171,7 @@ function DetailBody({ data, onChanged }: { data: EventDetailData; onChanged: () 
         ) : null}
       </Card>
 
-      <SectionHeader title="Ngân sách sự kiện" />
-      <Card style={styles.card}>
-        {budget.planned ? (
-          <>
-            <View style={styles.rowBetween}>
-              <Text style={styles.muted}>{`Đã chi ${formatMoney(budget.spent)}`}</Text>
-              <Text style={styles.strong}>{formatMoney(budget.planned)}</Text>
-            </View>
-            <ProgressBar
-              percent={spentPercent}
-              label={`Đã chi ${spentPercent}% ngân sách sự kiện`}
-              tone={budget.spent > budget.planned ? 'danger' : 'primary'}
-            />
-          </>
-        ) : (
-          <Text style={styles.muted}>
-            {budget.spent > 0
-              ? `Đã chi ${formatMoney(budget.spent)}. Chưa đặt ngân sách cho sự kiện này.`
-              : 'Chưa đặt ngân sách cho sự kiện này.'}
-          </Text>
-        )}
-      </Card>
+      <BudgetCard scope={occurrence ? { type: 'EVENT', occurrenceId: occurrence.id } : null} />
 
       <SectionHeader title="Ý tưởng quà" />
       <Card style={styles.card}>

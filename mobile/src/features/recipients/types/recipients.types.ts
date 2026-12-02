@@ -18,19 +18,28 @@ export const RELATIONSHIPS: readonly Relationship[] = [
   'OTHER',
 ];
 
-export type AgeGroup = 'CHILD' | 'TEEN' | 'ADULT' | 'SENIOR';
+export type Gender = 'FEMALE' | 'MALE' | 'OTHER';
+
+export const GENDER_LABELS: Record<Gender, string> = {
+  FEMALE: 'Nữ',
+  MALE: 'Nam',
+  OTHER: 'Khác',
+};
+
+export type AgeGroup = 'CHILD' | 'TEEN' | 'ADULT' | 'SENIOR' | 'UNKNOWN';
 
 export const AGE_GROUP_LABELS: Record<AgeGroup, string> = {
   CHILD: 'Trẻ em',
   TEEN: 'Thiếu niên',
   ADULT: 'Người lớn',
   SENIOR: 'Cao tuổi',
+  UNKNOWN: 'Chưa rõ',
 };
 
 export interface RecipientSummary {
   id: string;
   name: string;
-  relationship: Relationship;
+  relationship: Relationship | null;
 }
 
 /** Dịp gần nhất của một người nhận (từ sự kiện hoặc ngày sinh). */
@@ -47,24 +56,30 @@ export interface RecipientListItem extends RecipientSummary {
 
 export interface RecipientFormValues {
   name: string;
-  relationship: Relationship;
+  relationship: Relationship | null;
+  gender?: Gender | null;
   ageGroup: AgeGroup | null;
   birthDay: string;
   birthMonth: string;
   birthYear: string;
   likes: string[];
   avoids: string[];
+  occupations?: string[];
   notes: string;
 }
 
 export interface RecipientDetail extends RecipientSummary {
+  gender: Gender | null;
   ageGroup: AgeGroup | null;
+  age: number | null;
   birthDay: number | null;
   birthMonth: number | null;
   birthYear: number | null;
   notes: string | null;
   likes: string[];
   avoids: string[];
+  preferences: { category: string; value: string; polarity: string }[];
+  occupations: string[];
   nextOccasion: NextOccasion | null;
 }
 

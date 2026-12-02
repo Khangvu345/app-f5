@@ -5,7 +5,7 @@ Module triển khai API cloud cho quà và các khoản chi tại `/api/v1/gifts
 ## Hiện trạng
 
 - CRUD quà, lọc theo người nhận/dịp/trạng thái/nguồn, xóa mềm và trả ID 64 bit dạng chuỗi.
-- Chuyển trạng thái được kiểm tra trong service theo đúng các bước ở SQLite v2; database trigger vẫn là lớp bảo vệ cuối. Chuyển sai trả `409 INVALID_GIFT_STATUS_TRANSITION`; chuyển sang `PURCHASED` yêu cầu `purchasedOn`.
+- Service kiểm tra bước chuyển trạng thái theo vòng đời SQLite. Database trigger kiểm tra lại khi ghi. Chuyển sai trả `409 INVALID_GIFT_STATUS_TRANSITION`, chuyển sang `PURCHASED` yêu cầu `purchasedOn`.
 - Cảnh báo trùng chỉ tìm quà `GIVEN` của đúng tài khoản và người nhận theo `name_normalized`; khi gửi danh mục, chỉ khớp danh mục tương ứng. Endpoint trả dữ liệu để client quyết định tiếp tục hay hủy.
 - Khoản chi ghi nhận riêng trong `expenses`, không tự suy ra từ `estimated_amount`. `actualSpend` và tổng chi dùng `v_actual_expenses`, để tuân theo cờ loại trừ, trạng thái `RETURNED`/`CANCELLED` và xóa mềm.
 - `POST /gifts/{id}/expenses` yêu cầu `Idempotency-Key`; cùng khóa/nội dung trả khoản đã lưu, khác nội dung trả `409 IDEMPOTENCY_KEY_REUSED`. Khóa được lưu trong migration `V5__add_expense_idempotency_key.sql`.
@@ -22,9 +22,11 @@ Các API cloud không thay thế module SQLite trên thiết bị và không đ�
 
 Tab **Sổ quà** mở dữ liệu của hồ sơ đang dùng. Có thể chọn người nhận có sẵn hoặc thêm nhanh người nhận. Các dịp hiện theo người nhận. Khi xác nhận mua, nhập ngày mua và có thể nhập số tiền thực trả. Ghi trạng thái mua, khoản chi và mã chống ghi lặp trong cùng một giao dịch. Khi cảnh báo quà trùng xuất hiện, chọn **Hủy** để giữ bản nháp hoặc **Tiếp tục** để lưu. [Mã xử lý SQLite](../../../../mobile/src/services/storage/gifts.ts)
 
+Bộ sưu tập áp dụng từng bước chuyển trạng thái của schema như Sổ quà. Cả hai từ chối `IDEA → GIVEN` và giữ nguyên chi phí, ngày mua và ngày tặng khi bước chuyển sai. Màn Ghi nhận quà cho phép mua món `SELECTED`, tặng món `PURCHASED` hoặc ghi lịch sử cho món chưa lưu. Màn này và các form ý tưởng dùng chung truy vấn trùng theo người nhận trên SQLite. [Bàn giao API cục bộ](../../../../docs/api/local-storage.md#quà-trạng-thái-và-khoản-chi-14)
+
 ## Dữ liệu đối soát cho #16
 
-Trên database SQLite thử trống, chạy [schema v2](../../../src/main/resources/db/setup/03-local.sql), rồi chạy [dữ liệu mẫu](../../../src/main/resources/db/test-data/14-chi-phi-local.sql). Giá trị dưới đây là số nguyên nhân 100 trong view.
+Trên database SQLite thử trống, chạy [schema v3](../../../src/main/resources/db/setup/03-local.sql), rồi chạy [dữ liệu mẫu](../../../src/main/resources/db/test-data/14-chi-phi-local.sql). Giá trị dưới đây là số nguyên nhân 100 trong view.
 
 | Phạm vi | USD | VND |
 | --- | ---: | ---: |

@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { confirmDuplicates } from '@/components/gifts/gift-controls';
 import {
   Button,
   ErrorState,
@@ -11,6 +12,7 @@ import {
   SelectField,
   TextField,
 } from '@/components/ui';
+import { findDuplicateGifts } from '@/services/storage/gifts';
 import { newOperationId } from '@/services/storage/local-db';
 import type { LocalProfile } from '@/services/storage/local-storage';
 import { useAuthStore } from '@/store/auth.store';
@@ -72,6 +74,7 @@ function GiftForm({ profile, gift }: FormProps) {
   const [isLimitReached, setIsLimitReached] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const operationId = useRef(newOperationId('idea'));
+  const saveInProgress = useRef(false);
 
   const { recipients, occurrences } = useGiftFormOptions(profile, recipientId || null);
 
@@ -110,11 +113,23 @@ function GiftForm({ profile, gift }: FormProps) {
   }
 
   async function handleSave() {
+    if (saveInProgress.current) return;
     const input = validate();
     if (!input) return;
+    saveInProgress.current = true;
     setIsSaving(true);
     setSubmitError(null);
     try {
+      if (profile.serverUserId) {
+        const matches = await findDuplicateGifts(
+          profile,
+          input.recipientId,
+          input.name,
+          input.category ?? '',
+          gift?.id,
+        );
+        if (!(await confirmDuplicates(matches))) return;
+      }
       if (gift) {
         await updateGift(profile, gift.id, input);
         router.back();
@@ -123,12 +138,13 @@ function GiftForm({ profile, gift }: FormProps) {
       const result = await createIdea(profile, input, operationId.current);
       if (result === 'limit-reached') {
         setIsLimitReached(true);
-        setIsSaving(false);
         return;
       }
       router.back();
     } catch {
       setSubmitError('Không thể lưu ý tưởng quà. Vui lòng thử lại.');
+    } finally {
+      saveInProgress.current = false;
       setIsSaving(false);
     }
   }

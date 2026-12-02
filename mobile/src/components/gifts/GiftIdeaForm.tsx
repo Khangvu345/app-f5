@@ -1,17 +1,11 @@
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, Text } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
-import {
-  createGiftRecipient,
-  createIdea,
-  displayAmount,
-  editIdea,
-  findDuplicateGifts,
-} from '@/services/storage/gifts';
+import { createIdea, displayAmount, editIdea, findDuplicateGifts } from '@/services/storage/gifts';
 import type { Choice, Gift, Idea, Occasion } from '@/services/storage/gifts';
 import type { LocalProfile } from '@/types/local-storage';
 
@@ -35,11 +29,8 @@ export function GiftIdeaForm({ profile, gift, recipients, occasions, refresh, do
     url: gift?.url ?? '',
     note: gift?.note ?? '',
   });
-  const [person, setPerson] = useState('');
-  const [isAddingPerson, setShowPerson] = useState(false);
   const [limit, setLimit] = useState('');
   const [key] = useState(randomUUID);
-  const personKey = useRef('');
   const { perform, isBusy, error } = useGiftAction();
   function field(k: keyof Idea, v: string | null) {
     setDraft((prev) => ({ ...prev, [k]: v }));
@@ -67,18 +58,6 @@ export function GiftIdeaForm({ profile, gift, recipients, occasions, refresh, do
     await refresh();
     done();
   }
-  async function addPerson() {
-    if (!personKey.current) personKey.current = randomUUID();
-    if ((await createGiftRecipient(profile, personKey.current, person)) === 'limit-reached') {
-      setLimit('Bạn đã dùng hết 2 lượt tạo người nhận.');
-      return;
-    }
-    await refresh();
-    setDraft((prev) => ({ ...prev, recipientId: '', occurrenceId: null }));
-    setShowPerson(false);
-    setPerson('');
-    personKey.current = '';
-  }
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
       <Text style={styles.heading}>{gift ? 'Sửa ý tưởng' : 'Ý tưởng mới'}</Text>
@@ -101,17 +80,12 @@ export function GiftIdeaForm({ profile, gift, recipients, occasions, refresh, do
           onPress={() => setDraft((prev) => ({ ...prev, recipientId: p.id, occurrenceId: null }))}
         />
       ))}
-      <Button title="Thêm người nhận" variant="secondary" onPress={() => setShowPerson(true)} />
-      {isAddingPerson || recipients.length === 0 ? (
-        <View style={styles.form}>
-          <TextField label="Tên người nhận mới" value={person} onChangeText={setPerson} />
-          <Button
-            title="Lưu người nhận"
-            disabled={isBusy || !person.trim()}
-            onPress={() => perform(addPerson)}
-          />
-        </View>
-      ) : null}
+      <Button
+        title="Thêm người nhận"
+        variant="secondary"
+        disabled={isBusy}
+        onPress={() => router.push('/recipients/new')}
+      />
       <Text style={styles.label}>Dịp tặng</Text>
       <Button
         title="Không gắn dịp"

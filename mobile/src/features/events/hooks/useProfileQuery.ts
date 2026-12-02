@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import { useAuthStore } from '@/store/auth.store';
 import type { LocalProfile } from '@/types/local-storage';
@@ -18,30 +18,44 @@ interface QueryResult<T> {
  */
 export function useProfileQuery<T>(load: (profile: LocalProfile) => Promise<T>): QueryResult<T> {
   const profile = useAuthStore((s) => s.profile);
-  const [state, setState] = useState<LoadState<T>>({ status: 'loading' });
-  const requestRef = useRef(0);
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState<{
+    profile: LocalProfile;
+    load: typeof load;
+    revision: number;
+    state: LoadState<T>;
+  } | null>(null);
 
-  const run = useCallback(() => {
-    if (!profile) return;
-    requestRef.current += 1;
-    const request = requestRef.current;
-    load(profile)
-      .then((data) => {
-        if (request === requestRef.current) setState({ status: 'ready', data });
-      })
-      .catch(() => {
-        if (request === requestRef.current) {
-          setState({ status: 'error', message: 'Không tải được dữ liệu. Vui lòng thử lại.' });
+  useFocusEffect(
+    useCallback(() => {
+      if (!profile) return;
+      let isCancelled = false;
+
+      async function query(currentProfile: LocalProfile) {
+        let state: LoadState<T>;
+        try {
+          const data = await load(currentProfile);
+          state = { status: 'ready', data };
+        } catch {
+          state = { status: 'error', message: 'Không tải được dữ liệu. Vui lòng thử lại.' };
         }
-      });
-  }, [profile, load]);
+        if (!isCancelled) setResult({ profile: currentProfile, load, revision, state });
+      }
 
-  useFocusEffect(run);
+      void query(profile);
+      return () => {
+        isCancelled = true;
+      };
+    }, [load, profile, revision]),
+  );
 
   const reload = useCallback(() => {
-    setState({ status: 'loading' });
-    run();
-  }, [run]);
+    setRevision((current) => current + 1);
+  }, []);
 
+  const state =
+    result?.profile === profile && result.load === load && result.revision === revision
+      ? result.state
+      : { status: 'loading' as const };
   return { state, reload };
 }

@@ -26,7 +26,8 @@ src/
   app/            Route (Expo Router). Chỉ chứa màn hình và layout, mỏng.
   components/ui/  Component giao diện dùng lại, không biết nghiệp vụ.
   config/         Đọc cấu hình/env.
-  services/       Giao tiếp bên ngoài: api/ (axios), storage/ (SecureStore).
+  features/       Module nghiệp vụ, gồm API cục bộ khi dùng SQLite.
+  services/       api/ gọi HTTP, storage/ dùng SQLite và SecureStore.
   store/          State dùng chung (Zustand).
   theme/          Design token: màu, khoảng cách, cỡ chữ.
   types/          Kiểu dữ liệu dùng chung.
@@ -44,7 +45,7 @@ components → theme
 
 - Màn hình **không** gọi axios trực tiếp: gọi qua `services/api/*` hoặc store.
 - Logic nghiệp vụ nằm ở `store`/`services`, không nằm trong JSX.
-- Mỗi tính năng mới: thêm file API trong `services/api/`, kiểu trong `types/`, store nếu cần chia sẻ state, rồi mới làm màn hình.
+- Đặt request HTTP trong `services/api/`. Các hàm CRUD SQLite đặt trong API của feature hoặc `services/storage/` và nhận hồ sơ đang mở. Thêm store khi cần chia sẻ state.
 - **Không đặt test hay file phụ trợ trong `src/app/`** — mọi file ở đó đều trở thành route.
 
 ## 3. Đặt tên
@@ -93,8 +94,8 @@ Prop boolean của component được phép trùng tên API React Native (`disab
 
 ## 7. Gọi API và xử lý lỗi
 
-- Mọi request đi qua `apiClient` (đã gắn token và chuẩn hóa lỗi). Mỗi nhóm endpoint một file `*.api.ts`, hàm trả về dữ liệu đã `.data`.
-- Kiểu request/response khai báo trong `types/` và khớp với backend.
+- Mọi request HTTP đi qua `apiClient` (đã gắn token và chuẩn hóa lỗi). Mỗi nhóm endpoint một file `*.api.ts`, hàm trả về dữ liệu đã `.data`.
+- Kiểu request/response HTTP khớp với backend. Các kiểu SQLite giữ ID 64 bit dưới dạng chuỗi thập phân. Xem [bàn giao lưu trữ](../docs/api/local-storage.md).
 - Lỗi luôn được chuẩn hóa thành `ApiError` (`toApiError`). Màn hình hiển thị `error.message`; logic rẽ nhánh dựa vào `error.code`/`error.status`, không dựa vào nội dung message.
 - Token chỉ lưu bằng `expo-secure-store`. Không lưu token hay dữ liệu nhạy cảm ở `AsyncStorage`, log hay state công khai.
 - Không `console.log` (cảnh báo bị coi là lỗi); `console.warn`/`console.error` chỉ dùng khi thực sự cần.
@@ -111,7 +112,7 @@ Prop boolean của component được phép trùng tên API React Native (`disab
 - Bắt buộc có test cho: hàm trong `utils/`, store, và logic trong `services/`; component dùng lại có hành vi (bấm, nhập, hiển thị lỗi).
 - Không cần test cho màn hình route thuần bố cục; nếu màn hình có luồng quan trọng (đăng nhập), nên có test tích hợp.
 - Mỗi test: **Arrange – Act – Assert**, tên mô tả hành vi ("keeps the token when the failure is only a network error"), một ý chính cho mỗi test.
-- Mock ở **ranh giới** (`services/api`, `token-storage`), không mock chính đối tượng đang test. Mỗi test độc lập; reset mock/store trong `beforeEach`.
+- Mock ở **ranh giới** (`services/api`, `session-storage`), không mock chính đối tượng đang test. Mỗi test độc lập; reset mock/store trong `beforeEach`.
 - Truy vấn theo cách người dùng thấy: `getByRole`, `getByText`, `getByDisplayValue`; hạn chế `testID`.
 - Sửa bug: viết test tái hiện lỗi trước.
 

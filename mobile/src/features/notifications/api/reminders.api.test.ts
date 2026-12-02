@@ -21,6 +21,8 @@ jest.mock('@/services/storage/local-storage', () => ({
   PendingReminderConflictError: class extends Error {},
   reconcileReminders: jest.fn(),
   scheduleReminder: jest.fn(),
+  withActiveProfile: async (_profile: LocalProfile, work: (db: unknown) => Promise<unknown>) =>
+    work({ runAsync: async () => undefined, getFirstAsync: async () => ({}) }),
 }));
 jest.mock('../store/notification-prefs.store', () => ({
   useNotificationPrefsStore: { getState: () => ({ isPrivate: true }) },

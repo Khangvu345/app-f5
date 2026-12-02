@@ -4,6 +4,8 @@ import {
   queryFirst,
   runInTransaction,
   toLocalId,
+  withProfileDb,
+  type ProfileDb,
 } from '@/services/storage/local-db';
 import { guardedCreate } from '@/services/storage/local-storage';
 import type { LocalProfile } from '@/types/local-storage';
@@ -12,6 +14,7 @@ import type {
   AgeGroup,
   CreateOutcome,
   DeleteImpact,
+  Gender,
   GiftIdea,
   GivenGift,
   RecipientDetail,
@@ -20,14 +23,28 @@ import type {
   RecipientSummary,
   Relationship,
 } from '../types/recipients.types';
-import { planPreferenceSync, type ExistingPreference } from '../utils/preferenceSync';
-import { pickNextOccasion, todayIso, type UpcomingOccurrence } from '../utils/recipientDates';
-import { buildCreateStatements, parseBirth } from '../utils/recipientForm';
+import { planPreferenceSync } from '../utils/preferenceSync';
+import {
+  ageFromBirth,
+  pickNextOccasion,
+  todayIso,
+  type UpcomingOccurrence,
+} from '../utils/recipientDates';
+import {
+  buildCreateStatements,
+  hasChangedKnownBirth,
+  normalizeTags,
+  parseBirth,
+  PREFERENCE_CATEGORY,
+  sameBirth,
+  validateForm,
+  type BirthParts,
+} from '../utils/recipientForm';
 
 interface RecipientRow {
   id: string;
   name: string;
-  relationship: Relationship;
+  relationship: Relationship | null;
   birth_day: number | null;
   birth_month: number | null;
 }
@@ -128,6 +145,7 @@ export async function getRecipientSummary(
 }
 
 interface DetailRow extends RecipientRow {
+  gender: Gender | null;
   age_group: AgeGroup | null;
   birth_year: number | null;
   notes: string | null;
@@ -135,26 +153,22 @@ interface DetailRow extends RecipientRow {
 
 interface PreferenceRow {
   id: string;
+  category: string;
   value: string;
   polarity: string;
   is_live: number;
 }
 
-async function listPreferences(profile: LocalProfile, id: string): Promise<ExistingPreference[]> {
-  const rows = await queryAll<PreferenceRow>(
-    profile,
-    `SELECT CAST(local_id AS TEXT) AS id, value, polarity,
-            CASE WHEN deleted_at IS NULL AND is_active = 1 THEN 1 ELSE 0 END AS is_live
-     FROM recipient_preferences WHERE recipient_id = ? ORDER BY local_id`,
-    [toLocalId(id)],
-  );
-  return rows.map((row) => ({
-    id: row.id,
-    value: row.value,
-    polarity: row.polarity,
-    isLive: row.is_live === 1,
-  }));
+interface OccupationRow {
+  id: string;
+  value: string;
 }
+
+const PREFERENCES_SQL = `SELECT CAST(local_id AS TEXT) AS id, category, value, polarity,
+            CASE WHEN deleted_at IS NULL AND is_active = 1 THEN 1 ELSE 0 END AS is_live
+     FROM recipient_preferences WHERE recipient_id = ? ORDER BY local_id`;
+const OCCUPATIONS_SQL = `SELECT CAST(local_id AS TEXT) AS id, value
+     FROM recipient_occupations WHERE recipient_id = ? ORDER BY local_id`;
 
 export async function getRecipientDetail(
   profile: LocalProfile,
@@ -162,29 +176,36 @@ export async function getRecipientDetail(
 ): Promise<RecipientDetail | null> {
   const row = await queryFirst<DetailRow>(
     profile,
-    `SELECT ${RECIPIENT_COLUMNS}, age_group, birth_year, notes FROM recipients
+    `SELECT ${RECIPIENT_COLUMNS}, gender, age_group, birth_year, notes FROM recipients
      WHERE local_id = ? AND deleted_at IS NULL`,
     [toLocalId(id)],
   );
   if (!row) return null;
   const today = todayIso();
-  const [preferences, occurrences] = await Promise.all([
-    listPreferences(profile, id),
+  const [preferences, occupations, occurrences] = await Promise.all([
+    queryAll<PreferenceRow>(profile, PREFERENCES_SQL, [row.id]),
+    queryAll<OccupationRow>(profile, OCCUPATIONS_SQL, [row.id]),
     queryAll<OccurrenceRow>(profile, UPCOMING_OCCURRENCES_SQL, [today]),
   ]);
   const own = firstOccurrenceByRecipient(occurrences).get(row.id) ?? null;
-  const live = preferences.filter((item) => item.isLive);
+  const live = preferences.filter((item) => item.is_live === 1);
   return {
     id: row.id,
     name: row.name,
     relationship: row.relationship,
+    gender: row.gender,
     ageGroup: row.age_group,
+    age: ageFromBirth(row.birth_day, row.birth_month, row.birth_year, today),
     birthDay: row.birth_day,
     birthMonth: row.birth_month,
     birthYear: row.birth_year,
     notes: row.notes,
-    likes: live.filter((item) => item.polarity === 'LIKE').map((item) => item.value),
-    avoids: live.filter((item) => item.polarity === 'AVOID').map((item) => item.value),
+    likes: normalizeTags(live.filter((item) => item.polarity === 'LIKE').map((item) => item.value)),
+    avoids: normalizeTags(
+      live.filter((item) => item.polarity === 'AVOID').map((item) => item.value),
+    ),
+    preferences: live.map(({ category, value, polarity }) => ({ category, value, polarity })),
+    occupations: occupations.map(({ value }) => value),
     nextOccasion: pickNextOccasion(today, own, row.birth_day, row.birth_month),
   };
 }
@@ -245,6 +266,7 @@ export async function createRecipient(
   values: RecipientFormValues,
   operationId: string = newOperationId('recipient'),
 ): Promise<CreateOutcome> {
+  assertValidForm(values);
   const result = await guardedCreate({
     profile,
     kind: 'recipient',
@@ -254,21 +276,75 @@ export async function createRecipient(
   return result === 'limit-reached' ? 'limit-reached' : 'created';
 }
 
+function assertValidForm(values: RecipientFormValues, originalBirth?: BirthParts): void {
+  const errors = validateForm(values, originalBirth);
+  const message = errors.name ?? errors.birth ?? errors.notes;
+  if (message) throw new Error(message);
+}
+
+export class RecipientBirthConfirmationError extends Error {
+  constructor() {
+    super('Ngày sinh đã thay đổi. Hãy mở lại hồ sơ và xác nhận ngày sinh trước khi lưu.');
+    this.name = 'RecipientBirthConfirmationError';
+  }
+}
+
+async function syncOccupations(db: ProfileDb, recipientId: string, occupations: string[]) {
+  const desired = new Map(normalizeTags(occupations).map((value) => [value.toLowerCase(), value]));
+  const existing = await db.getAllAsync<OccupationRow>(OCCUPATIONS_SQL, recipientId);
+  for (const row of existing) {
+    const key = row.value.trim().toLowerCase();
+    const value = desired.get(key);
+    if (value === undefined) {
+      await db.runAsync('DELETE FROM recipient_occupations WHERE local_id = ?', toLocalId(row.id));
+    } else if (value !== row.value) {
+      await db.runAsync(
+        'UPDATE recipient_occupations SET value = ? WHERE local_id = ?',
+        value,
+        toLocalId(row.id),
+      );
+    }
+    desired.delete(key);
+  }
+  for (const value of desired.values()) {
+    await db.runAsync(
+      'INSERT INTO recipient_occupations (recipient_id, value) VALUES (?, ?)',
+      recipientId,
+      value,
+    );
+  }
+}
+
 export async function updateRecipient(
   profile: LocalProfile,
   id: string,
   values: RecipientFormValues,
+  confirmedBirth?: BirthParts,
 ): Promise<void> {
   const localId = toLocalId(id);
   const { parts } = parseBirth(values.birthDay, values.birthMonth, values.birthYear);
   const notes = values.notes.trim();
   await runInTransaction(profile, async (db) => {
+    const current = await db.getFirstAsync<BirthParts & { gender: Gender | null }>(
+      `SELECT birth_day AS day, birth_month AS month, birth_year AS year, gender
+       FROM recipients WHERE local_id = ? AND deleted_at IS NULL`,
+      localId,
+    );
+    if (!current) throw new Error('Không tìm thấy hồ sơ người nhận này.');
+    assertValidForm(values, current);
+    if (
+      hasChangedKnownBirth(current, parts) &&
+      (!confirmedBirth || !sameBirth(current, confirmedBirth))
+    ) {
+      throw new RecipientBirthConfirmationError();
+    }
     // `local_rev` và `updated_at` do trigger `recipients_content_changed` cập nhật.
     await db.runAsync(
-      `UPDATE recipients SET name = ?, relationship = ?, age_group = ?, birth_day = ?,
+      `UPDATE recipients SET name = ?, relationship = ?, gender = ?, age_group = ?, birth_day = ?,
          birth_month = ?, birth_year = ?, notes = ? WHERE local_id = ? AND deleted_at IS NULL`,
       values.name.trim(),
       values.relationship,
+      values.gender === undefined ? current.gender : values.gender,
       values.ageGroup,
       parts.day,
       parts.month,
@@ -276,12 +352,7 @@ export async function updateRecipient(
       notes ? notes : null,
       localId,
     );
-    const rows = await db.getAllAsync<PreferenceRow>(
-      `SELECT CAST(local_id AS TEXT) AS id, value, polarity,
-              CASE WHEN deleted_at IS NULL AND is_active = 1 THEN 1 ELSE 0 END AS is_live
-       FROM recipient_preferences WHERE recipient_id = ?`,
-      localId,
-    );
+    const rows = await db.getAllAsync<PreferenceRow>(PREFERENCES_SQL, localId);
     const plan = planPreferenceSync(
       rows.map((row) => ({
         id: row.id,
@@ -304,43 +375,59 @@ export async function updateRecipient(
         toLocalId(prefId),
       );
     }
+    for (const item of plan.rename) {
+      await db.runAsync(
+        'UPDATE recipient_preferences SET value = ? WHERE local_id = ?',
+        item.value,
+        toLocalId(item.id),
+      );
+    }
     for (const item of plan.insert) {
       await db.runAsync(
-        "INSERT INTO recipient_preferences (recipient_id, category, value, polarity) VALUES (?, 'general', ?, ?)",
+        'INSERT INTO recipient_preferences (recipient_id, category, value, polarity) VALUES (?, ?, ?, ?)',
         localId,
+        PREFERENCE_CATEGORY,
         item.value,
         item.polarity,
       );
     }
+    if (values.occupations !== undefined) await syncOccupations(db, localId, values.occupations);
   });
 }
 
-/** Số sự kiện và quà còn hiệu lực gắn với người nhận (chỉ đọc). */
-export async function getDeleteImpact(profile: LocalProfile, id: string): Promise<DeleteImpact> {
-  const localId = toLocalId(id);
-  const events = await queryFirst<{ count: number }>(
-    profile,
-    `SELECT count(DISTINCT er.event_id) AS count FROM event_recipients er
-     JOIN events e ON e.local_id = er.event_id AND e.deleted_at IS NULL
-     WHERE er.recipient_id = ?`,
-    [localId],
+async function readDeleteImpact(db: ProfileDb, localId: string): Promise<DeleteImpact> {
+  const events = await db.getFirstAsync<{ count: number }>(
+    `SELECT count(*) AS count FROM (
+       SELECT er.event_id FROM event_recipients er
+       JOIN events e ON e.local_id = er.event_id AND e.deleted_at IS NULL
+       WHERE er.recipient_id = ?1
+       UNION
+       SELECT o.event_id FROM event_occurrences o
+       WHERE o.anchor_recipient_id = ?1 AND o.deleted_at IS NULL
+     )`,
+    localId,
   );
-  const gifts = await queryFirst<{ count: number }>(
-    profile,
+  const gifts = await db.getFirstAsync<{ count: number }>(
     'SELECT count(*) AS count FROM gifts WHERE recipient_id = ? AND deleted_at IS NULL',
-    [localId],
+    localId,
   );
   return { eventCount: events?.count ?? 0, giftCount: gifts?.count ?? 0 };
 }
 
+/** Số sự kiện và quà còn hiệu lực gắn với người nhận (chỉ đọc). */
+export async function getDeleteImpact(profile: LocalProfile, id: string): Promise<DeleteImpact> {
+  return withProfileDb(profile, (db) => readDeleteImpact(db, toLocalId(id)));
+}
+
 /** Xóa mềm. Ném `RecipientInUseError` nếu còn sự kiện/quà để không vi phạm ràng buộc. */
 export async function deleteRecipient(profile: LocalProfile, id: string): Promise<void> {
-  const impact = await getDeleteImpact(profile, id);
-  if (impact.eventCount > 0 || impact.giftCount > 0) throw new RecipientInUseError(impact);
+  const localId = toLocalId(id);
   await runInTransaction(profile, async (db) => {
+    const impact = await readDeleteImpact(db, localId);
+    if (impact.eventCount > 0 || impact.giftCount > 0) throw new RecipientInUseError(impact);
     await db.runAsync(
       "UPDATE recipients SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE local_id = ? AND deleted_at IS NULL",
-      toLocalId(id),
+      localId,
     );
   });
 }

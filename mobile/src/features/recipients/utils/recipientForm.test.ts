@@ -19,6 +19,15 @@ describe('recipientForm', () => {
     expect(validateForm({ ...BASE, name: '  ' }).name).toBeDefined();
   });
 
+  it('requires a complete birth date for new recipients and keeps known legacy parts', () => {
+    const partial = { ...BASE, birthDay: '29', birthMonth: '2' };
+    const originalBirth = { day: 29, month: 2, year: null };
+    expect(validateForm(partial).birth).toBeDefined();
+    expect(validateForm(partial, originalBirth).birth).toBeUndefined();
+    expect(validateForm(BASE, originalBirth).birth).toBeDefined();
+    expect(validateForm({ ...partial, birthYear: '2000' }, originalBirth).birth).toBeUndefined();
+  });
+
   it('accepts an empty birth date', () => {
     expect(parseBirth('', '', '').error).toBeNull();
   });

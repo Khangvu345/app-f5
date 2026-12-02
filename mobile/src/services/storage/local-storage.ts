@@ -11,7 +11,10 @@ import type {
 import {
   LOCAL_MIGRATION_PREPARE_V1,
   LOCAL_MIGRATION_RESTORE_V2,
+  LOCAL_MIGRATION_V3,
   LOCAL_SCHEMA,
+  LOCAL_SCHEMA_V2,
+  LOCAL_SCHEMA_VERSION,
 } from './local-schema';
 import { mergeProfiles } from './profile-merge';
 
@@ -26,7 +29,9 @@ async function registry(): Promise<SQLite.SQLiteDatabase> {
     CREATE UNIQUE INDEX IF NOT EXISTS one_guest ON profiles(is_guest) WHERE is_guest=1;
     CREATE TABLE IF NOT EXISTS link_intents (source_id INTEGER PRIMARY KEY, owner TEXT NOT NULL, FOREIGN KEY(source_id) REFERENCES profiles(id));
     CREATE TABLE IF NOT EXISTS link_history (source_id INTEGER PRIMARY KEY, owner TEXT NOT NULL, target_id INTEGER NOT NULL, FOREIGN KEY(source_id) REFERENCES profiles(id), FOREIGN KEY(target_id) REFERENCES profiles(id));
-    CREATE TABLE IF NOT EXISTS operations (operation_id TEXT PRIMARY KEY, kind TEXT NOT NULL, profile_id INTEGER NOT NULL, state TEXT NOT NULL, charged INTEGER NOT NULL DEFAULT 1, payload TEXT, FOREIGN KEY(profile_id) REFERENCES profiles(id));`);
+    CREATE TABLE IF NOT EXISTS operations (operation_id TEXT PRIMARY KEY, kind TEXT NOT NULL, profile_id INTEGER NOT NULL, state TEXT NOT NULL, charged INTEGER NOT NULL DEFAULT 1, payload TEXT, FOREIGN KEY(profile_id) REFERENCES profiles(id));
+    CREATE TABLE IF NOT EXISTS account_deletion_attempts (secret TEXT PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id), owner TEXT NOT NULL, confirmed INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS deleted_profile_trial_usage (kind TEXT PRIMARY KEY, count INTEGER NOT NULL);`);
   return db;
 }
 function name(id: number): string {
@@ -58,36 +63,48 @@ async function initialize(
     await db.execAsync(
       'PRAGMA busy_timeout=10000; PRAGMA journal_mode=DELETE; PRAGMA foreign_keys=ON',
     );
-    const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (!allowExisting && version?.user_version !== 0) {
+    const readVersion = async () =>
+      (await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version;
+    let version = await readVersion();
+    if (!allowExisting && version !== 0) {
       throw new OccupiedProfileFileError('Profile file already exists without a registry entry');
     }
-    if (
-      expectedOwner !== undefined &&
-      (version?.user_version === 1 || version?.user_version === 2)
-    ) {
+    if (version === undefined || version < 0 || version > LOCAL_SCHEMA_VERSION) {
+      throw new Error('Unsupported profile schema');
+    }
+    if (expectedOwner !== undefined && version > 0) {
       const profile = await db.getFirstAsync<{ server_user_id: string | null }>(
         'SELECT server_user_id FROM local_profile WHERE slot=1',
       );
       if (!profile || profile.server_user_id !== expectedOwner) {
         throw new Error('Profile owner does not match registry');
       }
-    } else if (expectedOwner && version?.user_version === 0) {
+    } else if (expectedOwner && version === 0) {
       throw new Error('Account profile file is missing');
     }
-    if (version?.user_version === 0 || version?.user_version === 1) {
+    const apply = async (scripts: string[], targetVersion: number) => {
       try {
-        if (version.user_version === 1) await db.execAsync(LOCAL_MIGRATION_PREPARE_V1);
-        await db.execAsync(LOCAL_SCHEMA);
-        if (version.user_version === 1) await db.execAsync(LOCAL_MIGRATION_RESTORE_V2);
+        for (const script of scripts) await db.execAsync(script);
       } catch (error) {
         await db.execAsync('ROLLBACK').catch(() => undefined);
-        await db.execAsync('PRAGMA foreign_keys=ON');
-        const current = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+        await db.execAsync('PRAGMA legacy_alter_table=OFF; PRAGMA foreign_keys=ON');
         // Another opener may have completed the same upgrade while this connection waited.
-        if (current?.user_version !== 2) throw error;
+        const current = await readVersion();
+        if (current === undefined || current < targetVersion || current > LOCAL_SCHEMA_VERSION) {
+          throw error;
+        }
       }
-    } else if (version?.user_version !== 2) throw new Error('Unsupported profile schema');
+      return readVersion();
+    };
+    if (version === 0) version = await apply([LOCAL_SCHEMA], LOCAL_SCHEMA_VERSION);
+    if (version === 1) {
+      version = await apply(
+        [LOCAL_MIGRATION_PREPARE_V1, LOCAL_SCHEMA_V2, LOCAL_MIGRATION_RESTORE_V2],
+        2,
+      );
+    }
+    if (version === 2) version = await apply([LOCAL_MIGRATION_V3], LOCAL_SCHEMA_VERSION);
+    if (version !== LOCAL_SCHEMA_VERSION) throw new Error('Unsupported profile schema');
   } finally {
     await db.closeAsync();
   }
@@ -152,6 +169,7 @@ export async function openAccountProfile(serverUserId: string): Promise<LocalPro
       serverUserId,
     );
     if (!row) throw new Error('Account profile not found');
+    await assertProfileNotDeleting(db, row.id);
     await initialize(row.id, serverUserId);
     return { dbName: name(row.id), serverUserId };
   } finally {
@@ -197,8 +215,10 @@ export async function linkGuestProfile(
       'SELECT id FROM profiles WHERE owner=?',
       serverUserId,
     );
+    await initialize(sourceId, null);
     await attach(db, sourceId, 'source');
     if (existing && existing.id !== sourceId) {
+      await assertProfileNotDeleting(db, existing.id);
       await initialize(existing.id, serverUserId);
       await attach(db, existing.id, 'target');
     }
@@ -223,6 +243,7 @@ export async function linkGuestProfile(
         throw new Error('Guest profile owner does not match registry');
       }
       if (account) {
+        await assertProfileNotDeleting(db, account.id);
         const targetOwner = await db.getFirstAsync<{ server_user_id: string | null }>(
           'SELECT server_user_id FROM target.local_profile WHERE slot=1',
         );
@@ -287,17 +308,11 @@ export async function withActiveProfile<T>(
   const id = idFromProfile(active);
   const db = await registry();
   try {
+    await assertActiveProfile(db, active, id);
     await initialize(id);
     await attach(db, id, 'profile');
     return await tx(db, async () => {
-      const profile = await profileRow(db, id);
-      if (
-        !profile ||
-        profile.owner !== active.serverUserId ||
-        (!profile.owner && !profile.is_guest)
-      ) {
-        throw new Error('Profile is no longer active');
-      }
+      await assertActiveProfile(db, active, id);
       return work(db, id);
     });
   } finally {
@@ -346,7 +361,8 @@ async function guardedInsert(input: GuardedWrite): Promise<{
     }
     if (!input.profile.serverUserId) {
       const count = await db.getFirstAsync<{ count: number }>(
-        'SELECT count(*) AS count FROM operations WHERE kind=? AND charged=1',
+        `SELECT (SELECT count(*) FROM operations WHERE kind=?1 AND charged=1)
+          + COALESCE((SELECT count FROM deleted_profile_trial_usage WHERE kind=?1), 0) AS count`,
         input.kind,
       );
       if ((count?.count ?? 0) >= LIMITS[input.kind]) {
@@ -406,7 +422,10 @@ export async function getTrialUsage(): Promise<Record<TrialKind, number>> {
   const db = await registry();
   try {
     const rows = await db.getAllAsync<{ kind: TrialKind; count: number }>(
-      `SELECT kind, count(*) AS count FROM operations WHERE charged=1 AND state='confirmed' GROUP BY kind`,
+      `SELECT kind, sum(count) AS count FROM (
+        SELECT kind, count(*) AS count FROM operations WHERE charged=1 AND state='confirmed' GROUP BY kind
+        UNION ALL SELECT kind, count FROM deleted_profile_trial_usage
+      ) GROUP BY kind`,
     );
     const usage: Record<TrialKind, number> = { recipient: 0, event: 0, reminder: 0, idea: 0 };
     for (const row of rows) usage[row.kind] = row.count;
@@ -464,6 +483,7 @@ async function writeReminder(
   const id = idFromProfile(input.profile);
   const db = await registry();
   try {
+    await assertActiveProfile(db, input.profile, id);
     await initialize(id);
     await attach(db, id, 'profile');
     const state = await tx(db, async () => {
@@ -475,6 +495,7 @@ async function writeReminder(
       ) {
         throw new Error('Profile is no longer active');
       }
+      await assertProfileNotDeleting(db, id);
       const previous = await db.getFirstAsync<{
         kind: string;
         profile_id: number;
@@ -499,7 +520,8 @@ async function writeReminder(
       if (onlyPending) return 'rejected';
       if (!profile.owner) {
         const count = await db.getFirstAsync<{ count: number }>(
-          "SELECT count(*) AS count FROM operations WHERE kind='reminder' AND charged=1",
+          `SELECT (SELECT count(*) FROM operations WHERE kind='reminder' AND charged=1)
+            + COALESCE((SELECT count FROM deleted_profile_trial_usage WHERE kind='reminder'), 0) AS count`,
         );
         if ((count?.count ?? 0) >= LIMITS.reminder) return 'limit-reached';
       }
@@ -520,6 +542,7 @@ async function writeReminder(
     let isAccepted = false;
     try {
       return await tx(db, async () => {
+        await assertActiveProfile(db, input.profile, id);
         const current = await db.getFirstAsync<{ state: string }>(
           'SELECT state FROM operations WHERE operation_id=? AND payload=?',
           input.operationId,
@@ -612,6 +635,176 @@ export async function reconcileReminders(scheduler: ReminderScheduler): Promise<
       }
     }
     if (unresolved.length) throw new AggregateError(unresolved, 'Unresolved reminder schedules');
+  } finally {
+    await db.closeAsync();
+  }
+}
+
+async function assertActiveProfile(db: SQLite.SQLiteDatabase, active: LocalProfile, id: number) {
+  const profile = await profileRow(db, id);
+  if (!profile || profile.owner !== active.serverUserId || (!profile.owner && !profile.is_guest)) {
+    throw new Error('Profile is no longer active');
+  }
+  await assertProfileNotDeleting(db, id);
+}
+
+async function assertProfileNotDeleting(db: SQLite.SQLiteDatabase, id: number) {
+  const deleting = await db.getFirstAsync(
+    'SELECT 1 FROM account_deletion_attempts WHERE profile_id=? AND confirmed=1',
+    id,
+  );
+  if (deleting) throw new Error('Tài khoản đã được xác nhận xóa.');
+}
+
+export interface AccountDeletionAttempt {
+  secret: string;
+  owner: string;
+  confirmed: number;
+}
+
+export async function saveAccountDeletionAttempt(profile: LocalProfile, secret: string) {
+  requireAccount(profile);
+  const db = await registry();
+  try {
+    const id = idFromProfile(profile);
+    await tx(db, async () => {
+      await assertActiveProfile(db, profile, id);
+      await db.runAsync(
+        'INSERT INTO account_deletion_attempts(secret, profile_id, owner) VALUES (?, ?, ?)',
+        secret,
+        id,
+        profile.serverUserId,
+      );
+    });
+  } finally {
+    await db.closeAsync();
+  }
+}
+
+export async function listAccountDeletionAttempts() {
+  const db = await registry();
+  try {
+    return await db.getAllAsync<AccountDeletionAttempt>(
+      'SELECT secret, owner, confirmed FROM account_deletion_attempts ORDER BY confirmed DESC',
+    );
+  } finally {
+    await db.closeAsync();
+  }
+}
+
+export async function markAccountDeletionConfirmed(secret: string) {
+  const db = await registry();
+  try {
+    await db.runAsync('UPDATE account_deletion_attempts SET confirmed=1 WHERE secret=?', secret);
+  } finally {
+    await db.closeAsync();
+  }
+}
+
+export async function discardUnconfirmedAccountDeletion(secret: string) {
+  const db = await registry();
+  try {
+    await db.runAsync(
+      'DELETE FROM account_deletion_attempts WHERE secret=? AND confirmed=0',
+      secret,
+    );
+  } finally {
+    await db.closeAsync();
+  }
+}
+
+async function readProfileNotificationIds(dbName: string, owner: string | null): Promise<string[]> {
+  const db = await SQLite.openDatabaseAsync(dbName, { useNewConnection: true });
+  try {
+    await db.execAsync('PRAGMA busy_timeout=10000');
+    const row = await db.getFirstAsync<{ server_user_id: string | null }>(
+      'SELECT server_user_id FROM local_profile WHERE slot=1',
+    );
+    if (!row || row.server_user_id !== owner) {
+      throw new Error('Profile owner does not match registry');
+    }
+    const columns = await db.getAllAsync<{ name: string }>(
+      'PRAGMA table_info(notification_schedules)',
+    );
+    const ids = await db.getAllAsync<{ id: string }>(
+      `SELECT local_notification_id AS id FROM notification_schedules WHERE local_notification_id IS NOT NULL
+       ${
+         columns.some(({ name }) => name === 'pending_snooze_id')
+           ? 'UNION SELECT pending_snooze_id FROM notification_schedules WHERE pending_snooze_id IS NOT NULL'
+           : ''
+       }`,
+    );
+    return ids.map(({ id }) => id);
+  } finally {
+    await db.closeAsync();
+  }
+}
+
+/** Keep the confirmed receipt until both OS cancellation and file removal have succeeded. */
+export async function cleanupDeletedAccount(
+  secret: string,
+  scheduler: Pick<ReminderScheduler, 'cancelScheduled'>,
+  databaseExists: (dbName: string) => boolean,
+) {
+  const db = await registry();
+  try {
+    await tx(db, async () => {
+      await db.execAsync('PRAGMA secure_delete=ON');
+      const target = await db.getFirstAsync<{ id: number; owner: string }>(
+        `SELECT p.id, p.owner FROM account_deletion_attempts d
+         JOIN profiles p ON p.id=d.profile_id AND p.owner=d.owner AND p.is_guest=0
+         WHERE d.secret=? AND d.confirmed=1`,
+        secret,
+      );
+      if (!target) return;
+      const retired = await db.getAllAsync<{ id: number; owner: null }>(
+        `SELECT p.id, p.owner FROM link_history l JOIN profiles p ON p.id=l.source_id
+         WHERE l.target_id=? AND l.owner=? AND p.owner IS NULL AND p.is_guest=0`,
+        target.id,
+        target.owner,
+      );
+      const profiles = [target, ...retired];
+      const files: string[] = [];
+      const notificationIds = new Set<string>();
+      for (const profile of profiles) {
+        const dbName = name(profile.id);
+        if (databaseExists(dbName)) {
+          for (const id of await readProfileNotificationIds(dbName, profile.owner)) {
+            notificationIds.add(id);
+          }
+          files.push(dbName);
+        }
+        const pending = await db.getAllAsync<{ id: string }>(
+          "SELECT operation_id AS id FROM operations WHERE profile_id=? AND kind='reminder' AND state='pending'",
+          profile.id,
+        );
+        for (const { id } of pending) notificationIds.add(id);
+      }
+      for (const id of notificationIds) {
+        if (!(await scheduler.cancelScheduled(id))) {
+          throw new Error('Chưa hủy được lịch nhắc của tài khoản đã xóa.');
+        }
+      }
+      for (const dbName of files) await SQLite.deleteDatabaseAsync(dbName);
+
+      await db.runAsync('DELETE FROM link_intents WHERE owner=?', target.owner);
+      await db.runAsync('DELETE FROM link_history WHERE target_id=?', target.id);
+      if (await db.getFirstAsync("SELECT 1 FROM sqlite_master WHERE name='profile_merge_ids'")) {
+        await db.runAsync('DELETE FROM profile_merge_ids WHERE target_id=?', target.id);
+      }
+      await db.runAsync('DELETE FROM account_deletion_attempts WHERE profile_id=?', target.id);
+      for (const { id } of profiles) {
+        await db.runAsync(
+          `INSERT INTO deleted_profile_trial_usage(kind, count)
+           SELECT kind, count(*) FROM operations
+           WHERE profile_id=? AND charged=1 AND state='confirmed' GROUP BY kind
+           ON CONFLICT(kind) DO UPDATE SET count=count+excluded.count`,
+          id,
+        );
+        await db.runAsync('DELETE FROM operations WHERE profile_id=?', id);
+        await db.runAsync('DELETE FROM profiles WHERE id=?', id);
+      }
+    });
   } finally {
     await db.closeAsync();
   }

@@ -20,7 +20,7 @@ import type {
   NewGivenGiftInput,
   OccurrenceOption,
 } from '../types/gifts.types';
-import { getTransitionPath } from '../utils/giftStatus';
+import { canTransition } from '../utils/giftStatus';
 
 /** Lớp truy cập SQLite cục bộ của feature quà tặng (không gọi backend). */
 
@@ -237,8 +237,7 @@ interface StepRow {
 }
 
 /**
- * Chuyển trạng thái quà theo đúng bảng chuyển hợp lệ. Có thể đi qua các bước trung gian
- * (vd IDEA -> SELECTED -> PURCHASED -> GIVEN). `status_changed_at` do trigger đặt;
+ * Lưu một bước chuyển trạng thái. `status_changed_at` do trigger đặt;
  * PURCHASED luôn có `purchased_on`, GIVEN luôn có `given_on`. Khoản chi thực tế được
  * ghi/cập nhật khi chuyển sang PURCHASED hoặc GIVEN.
  */
@@ -255,35 +254,32 @@ export async function transitionGift(
       localId,
     );
     if (!gift) throw new Error('Không tìm thấy món quà');
-    const path = getTransitionPath(gift.status, input.to);
-    if (!path || path.length === 0) throw new Error('Không thể chuyển sang trạng thái này');
+    const { to } = input;
+    if (gift.status === to) return;
+    if (!canTransition(gift.status, to)) throw new Error('Không thể chuyển sang trạng thái này');
 
-    for (const step of path) {
-      if (step === 'PURCHASED') {
-        await db.runAsync(
-          'UPDATE gifts SET status = ?, purchased_on = ? WHERE local_id = ?',
-          step,
-          input.date,
-          localId,
-        );
-      } else if (step === 'GIVEN') {
-        await db.runAsync(
-          `UPDATE gifts SET status = ?, given_on = ?, purchased_on = COALESCE(purchased_on, ?),
-             reaction = COALESCE(?, reaction), note = COALESCE(?, note)
-           WHERE local_id = ?`,
-          step,
-          input.date,
-          input.date,
-          input.reaction ?? null,
-          input.note ?? null,
-          localId,
-        );
-      } else {
-        await db.runAsync('UPDATE gifts SET status = ? WHERE local_id = ?', step, localId);
-      }
+    if (to === 'PURCHASED') {
+      await db.runAsync(
+        'UPDATE gifts SET status = ?, purchased_on = ? WHERE local_id = ?',
+        to,
+        input.date,
+        localId,
+      );
+    } else if (to === 'GIVEN') {
+      await db.runAsync(
+        `UPDATE gifts SET status = ?, given_on = ?, reaction = COALESCE(?, reaction),
+           note = COALESCE(?, note) WHERE local_id = ?`,
+        to,
+        input.date,
+        input.reaction ?? null,
+        input.note ?? null,
+        localId,
+      );
+    } else {
+      await db.runAsync('UPDATE gifts SET status = ? WHERE local_id = ?', to, localId);
     }
 
-    if (input.to === 'PURCHASED' || input.to === 'GIVEN') {
+    if (to === 'PURCHASED' || to === 'GIVEN') {
       const ref = { id: localId, occurrenceId: gift.occurrence_id };
       if (input.amountVnd !== null && input.amountVnd !== undefined) {
         await upsertExpense(db, ref, 'GIFT', input.amountVnd, input.date, null);

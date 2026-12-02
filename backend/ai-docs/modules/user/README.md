@@ -16,7 +16,7 @@ Ghi quyết định đã được xác nhận tại đây khi phát sinh, kèm l
 
 ## Quyết định từ issue #13
 - `displayName` và `planType` thuộc tài khoản server; múi giờ, ngôn ngữ, tiền tệ và tùy chọn nhắc thuộc SQLite của từng hồ sơ trên máy. `GET /users/me/settings` chỉ trả hai trường server; đổi tên qua `PATCH /users/me`.
-- Server chỉ xuất phần tài khoản. Bàn giao FE: ghép dữ liệu quà và cài đặt của đúng hồ sơ trên máy, giữ khóa SQLite 64 bit ở dạng chuỗi thập phân. Không xuất mật khẩu hay token và không tải dữ liệu quà lên server.
-- Xóa GĐ1 chỉ hỗ trợ tài khoản có mật khẩu. Sai mật khẩu trả `WRONG_PASSWORD` và giữ phiên; tài khoản không có mật khẩu trả `PASSWORD_NOT_AVAILABLE`. Tài khoản được xóa mềm, loại bỏ thông tin nhận dạng cá nhân và thu hồi phiên; tombstone còn lại mang trạng thái DELETED. FE cần tạo secret riêng cho lần xóa để đối soát khi mất phản hồi; `deleted: true` xác nhận thành công, `false` chưa chứng minh thất bại. Chỉ sau xác nhận mới dọn hồ sơ và lịch tương ứng; logout thông thường giữ dữ liệu.
+- Server xuất phần tài khoản. Mobile ghép dữ liệu SQLite của đúng hồ sơ trong `localData` rồi chia sẻ `GiftMate.json` trên thiết bị. Các khóa 64 bit được đọc dưới dạng chuỗi thập phân trước khi qua biên JavaScript. Bản xuất bỏ mật khẩu, token và mã lịch hệ điều hành. [Hợp đồng HTTP và JSON](../../../../docs/api/README.md)
+- Xóa GĐ1 hỗ trợ tài khoản có mật khẩu. Sai mật khẩu trả `WRONG_PASSWORD` và giữ phiên. Tài khoản không có mật khẩu trả `PASSWORD_NOT_AVAILABLE`. Server loại bỏ thông tin nhận dạng cá nhân, thu hồi phiên và giữ bản ghi `DELETED`. Mobile lưu yêu cầu đối soát trên máy trước khi gửi, rồi dọn hồ sơ và lịch tương ứng khi nhận `204` hoặc `deleted: true`. Khi chưa có xác nhận, giữ yêu cầu để thử lại. [Cách đối soát](../../../../docs/api/README.md#http-cho-tài-khoản-và-phiên-gđ1)
 
 - Đổi mật khẩu thành công thu hồi toàn bộ refresh token của tài khoản. Access token đã cấp còn hiệu lực đến hết hạn.

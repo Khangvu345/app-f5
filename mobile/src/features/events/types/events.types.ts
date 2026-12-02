@@ -103,11 +103,6 @@ export interface GiftIdeaItem {
   recipientName: string;
 }
 
-export interface OccurrenceBudget {
-  planned: number | null;
-  spent: number;
-}
-
 /** Giá trị đang nhập trong biểu mẫu (chuỗi cho các ô số). */
 export interface EventFormFields {
   title: string;

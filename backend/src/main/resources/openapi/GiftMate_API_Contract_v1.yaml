@@ -137,6 +137,16 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          description: Chưa cấu hình audience cho nhà cung cấp đăng nhập đã chọn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: OAUTH_NOT_CONFIGURED
+                message: Đăng nhập này chưa được cấu hình.
+                details: []
   /auth/refresh:
     post:
       tags: [Auth]
@@ -2249,10 +2259,20 @@ components:
     RegisterRequest:
       type: object
       required: [email, password]
-      description: Cần displayName hoặc alias tương thích fullName; ưu tiên displayName cho client mới.
-      anyOf:
-        - required: [displayName]
-        - required: [fullName]
+      description: >
+        Client mới gửi displayName. Server chỉ dùng fullName từ client cũ khi request
+        không có trường displayName. Nếu có displayName, server luôn dùng giá trị này
+        dù thứ tự các trường thay đổi. Giá trị null, rỗng hoặc chỉ có khoảng trắng trả 400 VALIDATION_ERROR.
+      if:
+        not:
+          required: [displayName]
+      then:
+        required: [fullName]
+        properties:
+          fullName:
+            minLength: 1
+            maxLength: 100
+            pattern: '[^ \t\r\n\f]'
       properties:
         email:
           type: string
@@ -2267,12 +2287,13 @@ components:
           description: Mật khẩu từ 8 đến 72 ký tự và tối đa 72 byte UTF-8.
         displayName:
           type: string
+          minLength: 1
           maxLength: 100
+          pattern: '[^ \t\r\n\f]'
           example: Khánh
         fullName:
           type: string
-          maxLength: 100
-          description: Alias tương thích cho displayName trong request cũ.
+          description: Tên tương thích cho request cũ khi không có displayName.
     LoginRequest:
       type: object
       required: [email, password]

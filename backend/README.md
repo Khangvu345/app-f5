@@ -86,18 +86,22 @@ Có thể chạy thủ công `PostgresBackendTest` trên PostgreSQL 18 để ki�
 
 | Method | Đường dẫn               | Auth   | Mô tả                                                           |
 | ------ | ----------------------- | ------ | --------------------------------------------------------------- |
-| POST   | `/api/v1/auth/register` | không  | Body `{displayName, email, password}` → `201 {accessToken, user}`  |
-| POST   | `/api/v1/auth/login`    | không  | Body `{email, password}` → `200 {accessToken, user}`            |
+| POST   | `/api/v1/auth/register` | không  | Body `{displayName, email, password}` → `201 AuthResponse` |
+| POST   | `/api/v1/auth/login`    | không  | Body `{email, password}` → `200 AuthResponse` |
+| POST   | `/api/v1/auth/oauth/{provider}` | không | Google hoặc Apple → `200 AuthResponse` |
+| POST   | `/api/v1/auth/refresh`  | không  | Body `{refreshToken}` → `200 AuthResponse` |
+| POST   | `/api/v1/auth/logout`   | Bearer | Thu hồi refresh token gửi kèm → `204` |
 | GET/POST | `/api/v1/recipients` | có | Tìm, lọc, phân trang hoặc tạo người nhận |
 | GET/PATCH/DELETE | `/api/v1/recipients/{id}` | có | Xem, sửa hoặc xóa mềm người nhận |
 | GET/POST | `/api/v1/recipients/{id}/preferences` | có | Liệt kê hoặc thêm sở thích |
 | GET/PATCH/DELETE | `/api/v1/recipients/{id}/preferences/{preferenceId}` | có | Xem, sửa hoặc xóa mềm sở thích |
-| GET    | `/api/v1/users/me`      | Bearer | Trả `{id, email, fullName}`                                     |
+| GET    | `/api/v1/users/me`      | Bearer | Trả `{id, email, displayName, role, status, planType, canDeleteWithPassword}` |
 | GET    | `/actuator/health`      | không  | Kiểm tra sống/chết                                              |
 
 Lỗi trả về dạng `{code, message, details}`; HTTP status nằm trong response. App hiển thị trường `message`.
-Mã lỗi chính: `VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401), `EMAIL_ALREADY_USED` (409), `PREFERENCE_ALREADY_EXISTS` (409).
+Mã lỗi chính: `VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401), `EMAIL_ALREADY_USED` (409), `PREFERENCE_ALREADY_EXISTS` (409), `OAUTH_NOT_CONFIGURED` (503).
 Chi tiết module người nhận và các ràng buộc API: [ai-docs/modules/recipients](ai-docs/modules/recipients/README.md).
+Ví dụ JSON, quy tắc tương thích `fullName` và ca gọi thử OAuth có trong [hướng dẫn xác thực](../docs/api/README.md#xác-thực-và-hồ-sơ-tài-khoản).
 
 Thử nhanh:
 
@@ -110,6 +114,6 @@ curl -X POST localhost:8080/api/v1/auth/register -H 'Content-Type: application/j
 
 - Mật khẩu băm bằng BCrypt (tối đa 72 ký tự do giới hạn của BCrypt).
 - Email được chuẩn hóa về chữ thường trước khi lưu/so khớp.
-- Hiện chỉ có access token (mặc định 1 giờ), chưa có refresh token.
+- Access token mặc định có hạn 1 giờ. Server lưu refresh token dạng băm, cấp token mới mỗi lần refresh và thu hồi token gửi kèm khi logout.
 - `JWT_SECRET` phải dài từ 32 ký tự; app sẽ không khởi động nếu ngắn hơn.
 - Quy ước code: xem [CONVENTIONS.md](CONVENTIONS.md).

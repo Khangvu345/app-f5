@@ -11,6 +11,7 @@ Module xử lý đăng ký, đăng nhập và cấp access token. Bắt đầu t
 Ghi quyết định đã được xác nhận tại đây khi phát sinh, kèm lý do và issue nguồn.
 
 ## Quyết định từ issue #10
-- Đăng ký nhận `displayName`; `fullName` là alias tương thích cho request cũ. Auth trả `accessToken`, `refreshToken`, `tokenType`, `expiresIn` và `user`.
-- Google/Apple dùng ID token của provider và audience đã cấu hình. Nếu email trùng tài khoản khác, trả `409 EMAIL_ALREADY_USED`, không tự gộp; người dùng đăng nhập bằng phương thức ban đầu.
+- Đăng ký dùng và kiểm tra `displayName` khi trường này có mặt trong JSON, bất kể thứ tự của hai trường. Nếu chỉ gửi `fullName`, backend dùng tên đó để tương thích với client cũ. Auth trả `accessToken`, `refreshToken`, `tokenType`, `expiresIn` (giây) và `user`. Các trường của `user` là `id` (chuỗi thập phân), `email`, `displayName`, `role`, `status`, `planType` và `canDeleteWithPassword`. Xem [ví dụ API](../../../../docs/api/README.md#xác-thực-và-hồ-sơ-tài-khoản).
+- Google/Apple dùng ID token của provider và audience đã cấu hình. Thiếu cấu hình provider trả `503 OAUTH_NOT_CONFIGURED`. Nếu email trùng tài khoản khác, trả `409 EMAIL_ALREADY_USED` và người dùng đăng nhập bằng phương thức ban đầu. Nghiệm thu đăng nhập thật cần bản staging có cấu hình và ký ứng dụng phù hợp.
 - Bàn giao FE: khi mất mạng, cần cho phép mở hồ sơ Free đã liên kết đến khi access token hết hạn; không thể phát hiện thu hồi trong lúc offline. Khi online gặp 401 do phiên hết hạn, client cần thử refresh một lần; refresh không hợp lệ mới yêu cầu xác thực lại. Lỗi mạng cần giữ phiên và hồ sơ cục bộ. Dữ liệu quà vẫn ở SQLite trên máy; `/auth/sync` là dự kiến cho cloud, không thuộc luồng đăng nhập MVP.
+- PostgreSQL giữ tài khoản, phiên và quyền gói. Mobile lưu bốn bộ đếm Khách cục bộ theo bản cài. Cấu hình và tính lượt AI thuộc [#17](https://github.com/Khangvu345/app-f5/issues/17) trong GĐ2.

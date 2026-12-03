@@ -255,8 +255,16 @@ export async function linkGuestProfile(
         return { dbName: name(sourceId), serverUserId };
       }
       await mergeProfiles(db, sourceId, account.id);
+      // A confirmed event stores its local ID for retries. Move it with the event, keeping
+      // the operation even if the event no longer exists in the source file.
       await db.runAsync(
-        'UPDATE operations SET profile_id=? WHERE profile_id=?',
+        `UPDATE operations SET profile_id=?1,
+          payload=CASE WHEN kind='event' AND state='confirmed' THEN (
+            SELECT CAST(target_key AS TEXT) FROM profile_merge_ids
+            WHERE source_id=?2 AND target_id=?1 AND table_name='events'
+              AND source_key=CAST(operations.payload AS INTEGER)
+          ) ELSE payload END
+        WHERE profile_id=?2`,
         account.id,
         sourceId,
       );

@@ -15,15 +15,10 @@ jest.mock('@/store/auth.store', () => {
   const state = { profile: { dbName: 'guest.db', serverUserId: null } };
   return { useAuthStore: (select: (value: typeof state) => unknown) => select(state) };
 });
-jest.mock('../store/notification-prefs.store', () => {
-  const state = { isPrivate: true, load: jest.fn() };
-  return {
-    useNotificationPrefsStore: Object.assign(
-      (select: (value: typeof state) => unknown) => select(state),
-      { getState: () => state },
-    ),
-  };
-});
+jest.mock('@/services/storage/local-storage', () => ({
+  readLocalAccountSettings: async () => ({ notificationPrivacy: true }),
+  saveLocalAccountSettings: jest.fn(),
+}));
 jest.mock('../api/notification.permission', () => ({ getNotificationPermission: jest.fn() }));
 jest.mock('../api/reminders.api', () => ({
   getNextReminderDays: jest.fn(),

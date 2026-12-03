@@ -143,10 +143,21 @@ Các đường dẫn trong bảng dùng tiền tố `/api/v1`. Endpoint ghi **Be
 
 `AuthResponse` gồm `accessToken`, `refreshToken`, `tokenType`, `expiresIn` tính bằng giây và `user` theo `UserProfile`. `UserProfile` gồm `id`, `email`, `displayName`, `role`, `status`, `planType`, `canDeleteWithPassword`. Ví dụ `id` có thể là `"9007199254740993"` và `email` có thể là `null`. Dùng chuỗi ID khi ghi chủ hồ sơ SQLite.
 
-Refresh token được xoay sau mỗi lần dùng thành công. Token đã dùng, hết hạn hoặc bị thu hồi trả `401 INVALID_REFRESH_TOKEN`. Sau logout hoặc đổi mật khẩu, access token đã cấp còn hiệu lực đến hết hạn. Đổi mật khẩu sai trả `400 WRONG_PASSWORD`, còn xác nhận xóa sai trả `401 WRONG_PASSWORD`. Mobile cần giữ phiên với lỗi xác nhận mật khẩu và xử lý riêng lỗi Bearer hết hạn. Đối chiếu lỗi và đầy đủ schema tại [OpenAPI](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml).
+Refresh token được xoay sau mỗi lần dùng thành công. Token đã dùng, hết hạn hoặc bị thu hồi trả `401 INVALID_REFRESH_TOKEN`. Logout thu hồi refresh token gửi kèm. Đổi mật khẩu thành công thu hồi tất cả refresh token của tài khoản. Access token đã cấp tiếp tục tuân theo thời hạn hiện có.
 
-Múi giờ, ngôn ngữ, tiền tệ và tùy chọn nhắc thuộc SQLite của hồ sơ đang mở. Mobile cần ghép dữ liệu cục bộ của đúng hồ sơ với phần tài khoản từ HTTP để xuất JSON. Khóa 64 bit giữ dạng chuỗi thập phân. Bản xuất cần loại mật khẩu và token.
+| Phản hồi | Ý nghĩa đối với ứng dụng |
+| --- | --- |
+| `401 UNAUTHENTICATED` | API bảo vệ từ chối access token Bearer. Với yêu cầu đã gắn phiên, mobile dùng một lần refresh chung cho các yêu cầu đang chờ và phát lại mỗi yêu cầu nhiều nhất một lần trong cùng phiên. |
+| `401 ACCOUNT_INACTIVE` | Tài khoản của phiên không còn hoạt động. Mobile đóng phiên tương ứng. |
+| `401 INVALID_REFRESH_TOKEN` | Refresh token hết hạn, đã xoay hoặc bị thu hồi. Mobile yêu cầu đăng nhập lại. |
+| `400 WRONG_PASSWORD` hoặc `401 WRONG_PASSWORD` | Mật khẩu hiện tại sai khi đổi mật khẩu hoặc xác nhận xóa tương ứng. Mobile giữ phiên và hồ sơ hiện tại. |
 
-Xóa GĐ1 dành cho tài khoản có `canDeleteWithPassword`. OAuth-only trả `409 PASSWORD_NOT_AVAILABLE`. Tạo `deletionSecret` từ 32 byte ngẫu nhiên an toàn, mã hóa thành 64 ký tự hex chữ thường và giữ an toàn để đối soát. Server lưu hash của secret, loại thông tin nhận dạng cá nhân và thu hồi phiên, giữ bản ghi `DELETED`. Nếu mất phản hồi, mobile dùng lại secret đó để tra trạng thái. `deleted: false` có thể là yêu cầu còn xử lý. `204` từ `DELETE` hoặc `deleted: true` là xác nhận để dọn hồ sơ và lịch của tài khoản đó. Logout thông thường giữ dữ liệu trên máy.
+Đối chiếu mã lỗi và schema tại [OpenAPI](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml).
+
+Trong màn hình **Cá nhân**, **Tùy chọn trên thiết bị** lưu múi giờ, mã ngôn ngữ, mã tiền tệ và quyền riêng tư thông báo trong SQLite của hồ sơ đang mở. **Xuất dữ liệu JSON** ghép `user`, `settings` và `exportedAt` từ HTTP với `deviceSettings` và `data` của đúng hồ sơ SQLite. SQLite chuyển khóa chính, khóa ngoại 64 bit và số tiền `_x100` sang chuỗi thập phân trước khi chuyển dữ liệu sang JavaScript. Bản xuất chỉ chứa các trường tài khoản và bảng cục bộ được phép. Mobile tạo tệp tạm để chia sẻ qua hệ điều hành.
+
+`data` gồm người nhận, sở thích, sự kiện và lần diễn ra, liên kết người nhận với dịp, quy tắc nhắc, quà, khoản chi, ngân sách, công việc và sở thích dự thảo. Danh sách trường xuất nằm ở [mã xuất dữ liệu SQLite](../../mobile/src/services/storage/profile-export.ts).
+
+Xóa GĐ1 dành cho tài khoản có `canDeleteWithPassword`. Với tài khoản chỉ dùng Google hoặc Apple, giao diện hiện thông báo đang chờ hỗ trợ và API trả `409 PASSWORD_NOT_AVAILABLE` nếu có yêu cầu xóa bằng mật khẩu. Mobile tạo `deletionSecret` từ 32 byte ngẫu nhiên an toàn, mã hóa thành 64 ký tự hex chữ thường và lưu cùng ID tài khoản trong SecureStore trước khi gửi `DELETE`. Server lưu hash của secret, loại thông tin nhận dạng cá nhân và thu hồi phiên, giữ bản ghi `DELETED`. Nếu mất phản hồi, mobile dùng lại secret để tra trạng thái. `deleted: false` có thể là yêu cầu còn xử lý. `204` từ `DELETE` hoặc `deleted: true` xác nhận thành công và cho phép dọn hồ sơ và lịch nhắc hệ điều hành của tài khoản đó. Logout thông thường giữ dữ liệu trên máy.
 
 Ngân sách và cảnh báo thực chi: xem [Bàn giao ngân sách và cảnh báo thực chi](./ngan-sach.md) (Issue #16) để biết cách gọi `saveBudget` và `getBudgetSummary`, cách lấy hồ sơ hiện tại, đơn vị tiền `_x100` và cách hiển thị khi cần đăng nhập, chưa có ngân sách hoặc đã chạm ngưỡng.

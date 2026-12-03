@@ -137,3 +137,25 @@ describe('cancelScheduled', () => {
     await expect(notificationScheduler.cancelScheduled('op-1')).resolves.toBe(false);
   });
 });
+
+test('tìm lịch của đúng file hồ sơ kể cả lịch hoãn chưa lưu', async () => {
+  const own = [
+    'reminder-giftmate-profile-1.db-50-7',
+    'giftmate-giftmate-profile-1.db-50-8-7-2026-12-20T00:00:00.000Z',
+    'snooze-2026-12-20T00:00:00.000Z-giftmate-profile-2.db-a-b',
+  ];
+  const other = [
+    'reminder-giftmate-profile-10.db-50-7',
+    'snooze-2026-12-20T00:00:00.000Z-giftmate-profile-20.db-a-b',
+    'irrelevant-giftmate-profile-2.db-1',
+  ];
+  mocked.getAllScheduledNotificationsAsync.mockResolvedValue(
+    [...own, ...other].map((identifier) => ({ identifier }) as never),
+  );
+  await expect(
+    notificationScheduler.listProfileSchedules?.([
+      'giftmate-profile-1.db',
+      'giftmate-profile-2.db',
+    ]),
+  ).resolves.toEqual(own);
+});

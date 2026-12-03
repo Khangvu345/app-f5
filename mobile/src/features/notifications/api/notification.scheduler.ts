@@ -86,6 +86,20 @@ export const notificationScheduler: ReminderScheduler = {
       return false;
     }
   },
+
+  async listProfileSchedules(dbNames) {
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    return scheduled
+      .map((item) => item.identifier)
+      .filter((id) =>
+        dbNames.some(
+          (name) =>
+            id.startsWith(`reminder-${name}-`) ||
+            id.startsWith(`giftmate-${name}-`) ||
+            (id.startsWith('snooze-') && id.includes(`-${name}-`)),
+        ),
+      );
+  },
 };
 
 /** Hiện thông báo ngay cả khi ứng dụng đang mở (foreground). Gọi nhiều lần vẫn an toàn. */

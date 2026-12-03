@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import {
+  readLocalAccountSettings,
+  saveLocalAccountSettings,
+} from '@/services/storage/local-storage';
 import { useAuthStore } from '@/store/auth.store';
 
 import { getNotificationPermission } from '../api/notification.permission';
@@ -12,7 +16,6 @@ import {
   saveReminderRules,
   snoozeNextReminder,
 } from '../api/reminders.api';
-import { useNotificationPrefsStore } from '../store/notification-prefs.store';
 import type {
   ReminderDays,
   ReminderEventInfo,
@@ -34,7 +37,8 @@ function sortDays(days: readonly ReminderDays[]): ReminderDays[] {
 
 export function useReminderSettings(eventId: string) {
   const profile = useAuthStore((state) => state.profile);
-  const isPrivate = useNotificationPrefsStore((state) => state.isPrivate);
+  const [privacy, setPrivacy] = useState<{ profile: typeof profile; isPrivate: boolean }>();
+  const isPrivate = privacy?.profile === profile ? privacy.isPrivate : true;
   const [status, setStatus] = useState<LoadStatus>('loading');
   const [info, setInfo] = useState<ReminderEventInfo | null>(null);
   const [knownDays, setKnownDays] = useState<ReminderDays[]>([]);
@@ -50,19 +54,20 @@ export function useReminderSettings(eventId: string) {
 
   const fetchSettings = useCallback(async () => {
     if (!profile) return null;
-    const [eventInfo, rules, known, quota, next] = await Promise.all([
+    const [eventInfo, rules, known, quota, next, settings] = await Promise.all([
       getReminderEventInfo(profile, eventId),
       listReminderRules(profile, eventId),
       listKnownReminderDays(profile, eventId),
       getReminderTrialRemaining(profile),
       getNextReminderDays(profile, eventId),
+      readLocalAccountSettings(profile),
     ]);
-    return { profile, eventInfo, rules, known, quota, next };
+    return { profile, eventInfo, rules, known, quota, next, settings };
   }, [profile, eventId]);
 
   const apply = useCallback((data: Awaited<ReturnType<typeof fetchSettings>>) => {
     if (!data) return;
-    const { profile: owner, eventInfo, rules, known, quota, next } = data;
+    const { profile: owner, eventInfo, rules, known, quota, next, settings } = data;
     if (!eventInfo) {
       setStatus('error');
       return;
@@ -71,6 +76,7 @@ export function useReminderSettings(eventId: string) {
     setKnownDays(known);
     setRemaining(quota);
     setNextDays(next);
+    setPrivacy({ profile: owner, isPrivate: settings.notificationPrivacy });
     if (rules.length > 0) {
       setEnabled(rules.some((rule) => rule.isEnabled));
       setDays(sortDays(rules.map((rule) => rule.daysBefore)));
@@ -103,7 +109,6 @@ export function useReminderSettings(eventId: string) {
   }, [load]);
 
   useEffect(() => {
-    void useNotificationPrefsStore.getState().load();
     let isActive = true;
     fetchSettings()
       .then((data) => {
@@ -196,6 +201,7 @@ export function useReminderSettings(eventId: string) {
     isTimeValid,
     isSaving,
     isSaved,
+    isPrivate,
     isTrialExhausted,
     notice,
     nextDays,
@@ -207,6 +213,15 @@ export function useReminderSettings(eventId: string) {
     setTime: (value: string) => {
       setSaved(false);
       setTime(value);
+    },
+    setPrivate: async (value: boolean) => {
+      if (!profile) return;
+      try {
+        await saveLocalAccountSettings(profile, { notificationPrivacy: value });
+        setPrivacy({ profile, isPrivate: value });
+      } catch {
+        setNotice('error');
+      }
     },
     toggleDay,
     save,

@@ -1,20 +1,35 @@
 package com.example.backend.config;
 
+import com.example.backend.common.ApiError;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper json) throws Exception {
+        var bearerChallenge = new BearerTokenAuthenticationEntryPoint();
+        AuthenticationEntryPoint entryPoint = (request, response, exception) -> {
+            bearerChallenge.commence(request, response, exception);
+            if (response.getStatus() == HttpStatus.UNAUTHORIZED.value()) {
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                json.writeValue(response.getOutputStream(),
+                        ApiError.of("UNAUTHENTICATED", "Phiên đăng nhập đã hết hạn hoặc không hợp lệ."));
+            }
+        };
         http
                 // Stateless token API consumed by a native app: no cookies, so CSRF/CORS are not needed.
                 .csrf(AbstractHttpConfigurer::disable)
@@ -24,7 +39,10 @@ public class SecurityConfig {
                         .requestMatchers("/swagger-ui/**", "/openapi/**", "/swagger-ui.html", "/v3/api-docs/swagger-config").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .anyRequest().authenticated())
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(entryPoint))
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint(entryPoint)
+                        .jwt(Customizer.withDefaults()));
         return http.build();
     }
 

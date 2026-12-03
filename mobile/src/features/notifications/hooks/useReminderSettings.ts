@@ -147,7 +147,7 @@ export function useReminderSettings(eventId: string) {
   );
 
   const save = useCallback(async (): Promise<boolean> => {
-    if (!profile || !isTimeValid) return false;
+    if (!profile || profile !== useAuthStore.getState().profile || !isTimeValid) return false;
     setSaving(true);
     setNotice(null);
     try {
@@ -157,10 +157,11 @@ export function useReminderSettings(eventId: string) {
         days.map((daysBefore) => ({ daysBefore, reminderTime: time, isEnabled })),
         { isPrivate },
       );
+      if (profile !== useAuthStore.getState().profile) return false;
       setNotice(result.outcome);
       setSaved(result.outcome === 'saved');
       await load();
-      return result.outcome === 'saved';
+      return result.outcome === 'saved' && profile === useAuthStore.getState().profile;
     } catch {
       setNotice('error');
       return false;
@@ -215,7 +216,7 @@ export function useReminderSettings(eventId: string) {
       setTime(value);
     },
     setPrivate: async (value: boolean) => {
-      if (!profile) return;
+      if (!profile || profile !== useAuthStore.getState().profile) return;
       try {
         await saveLocalAccountSettings(profile, { notificationPrivacy: value });
         setPrivacy({ profile, isPrivate: value });

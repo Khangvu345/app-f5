@@ -12,10 +12,13 @@ import type { User } from '@/types/auth';
 import { ApiError } from '@/utils/api-error';
 
 import {
+  changeAccountPassword,
   exportAndShareAccount,
   hasPendingDeletion,
   recoverAccountDeletions,
+  refreshAccount,
   requestAccountDeletion,
+  updateDisplayName,
 } from './account-actions';
 import { useAuthStore } from './auth.store';
 
@@ -31,7 +34,15 @@ jest.mock('@/features/notifications/api/notification.scheduler', () => ({
   notificationScheduler: { cancelScheduled: jest.fn() },
 }));
 jest.mock('@/services/api/account.api', () => ({
-  accountApi: { deleteMe: jest.fn(), deletionStatus: jest.fn(), exportMe: jest.fn() },
+  accountApi: {
+    changePassword: jest.fn(),
+    deleteMe: jest.fn(),
+    deletionStatus: jest.fn(),
+    exportMe: jest.fn(),
+    me: jest.fn(),
+    settings: jest.fn(),
+    updateMe: jest.fn(),
+  },
 }));
 jest.mock('@/services/storage/local-storage', () => ({
   deleteLocalAccountProfile: jest.fn(),
@@ -63,6 +74,7 @@ const userB: User = {
   displayName: 'Tài khoản B',
 };
 const endDeletedSession = jest.fn();
+const updateUser = jest.fn();
 const deleteProfile = jest.mocked(deleteLocalAccountProfile);
 const shareExport = jest.mocked(shareAccountExport);
 const secret = 'bb'.repeat(32);
@@ -76,7 +88,7 @@ function activeAccount(which: 'a' | 'b', user = which === 'a' ? userA : userB) {
     pendingLink: false,
     getSessionIdentity: () => (which === 'a' ? 1 : 2),
     endDeletedSession,
-    updateUser: jest.fn(),
+    updateUser,
     hydrate: jest.fn(),
     login: jest.fn(),
     register: jest.fn(),
@@ -101,6 +113,58 @@ beforeEach(() => {
     stored = null;
   });
   activeAccount('a');
+});
+
+test('refresh and display-name updates publish the response to the scoped session', async () => {
+  const refreshed = { ...userA, displayName: 'Tên trên máy chủ', planType: 'PREMIUM' } as const;
+  const renamed = { ...refreshed, displayName: 'Tên mới' };
+  api.me.mockResolvedValue(userA);
+  api.settings.mockResolvedValue({
+    displayName: refreshed.displayName,
+    planType: refreshed.planType,
+  });
+  api.updateMe.mockResolvedValue(renamed);
+
+  await refreshAccount(profiles.a);
+  await updateDisplayName(profiles.a, renamed.displayName);
+
+  expect(api.me).toHaveBeenCalledWith(initialRequest);
+  expect(api.settings).toHaveBeenCalledWith(initialRequest);
+  expect(api.updateMe).toHaveBeenCalledWith(initialRequest, renamed.displayName);
+  expect(updateUser.mock.calls).toEqual([
+    [refreshed, profiles.a],
+    [renamed, profiles.a],
+  ]);
+});
+
+test('an account switch discards a late display-name response and rejects later actions for A', async () => {
+  api.updateMe.mockImplementation(async () => {
+    activeAccount('b');
+    return { ...userA, displayName: 'Tên cũ' };
+  });
+
+  await expect(updateDisplayName(profiles.a, 'Tên cũ')).rejects.toMatchObject({
+    code: 'SESSION_CHANGED',
+  });
+  await expect(refreshAccount(profiles.a)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  expect(updateUser).not.toHaveBeenCalled();
+  expect(api.me).not.toHaveBeenCalled();
+});
+
+test('a new session for the same user cannot accept a late password change', async () => {
+  api.changePassword.mockImplementation(async () => {
+    jest.mocked(useAuthStore.getState).mockReturnValue({
+      ...useAuthStore.getState(),
+      getSessionIdentity: () => 2,
+    });
+  });
+  const payload = { currentPassword: 'currentPassword', newPassword: 'newPassword' };
+
+  await expect(changeAccountPassword(profiles.a, payload)).rejects.toMatchObject({
+    code: 'SESSION_CHANGED',
+  });
+  expect(api.changePassword).toHaveBeenCalledWith(initialRequest, payload);
+  expect(updateUser).not.toHaveBeenCalled();
 });
 
 test('wrong password keeps the session, data, and reminders after securing the lookup receipt', async () => {

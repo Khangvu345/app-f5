@@ -105,10 +105,11 @@ export async function listOccurrenceGifts(
   );
 }
 
-/** Đọc ngân sách và thực chi (VND) của lần diễn ra. */
+/** Đọc ngân sách và thực chi (VND) của lần diễn ra. `planned` dùng giá trị mặc định nếu chưa đặt. */
 export async function getOccurrenceBudget(
   profile: LocalProfile,
   occurrenceId: string,
+  defaultBudget: number | null = null,
 ): Promise<OccurrenceBudget> {
   assertActiveBudgetProfile(profile);
   const summary = await getBudgetSummary({
@@ -118,6 +119,9 @@ export async function getOccurrenceBudget(
   });
   assertActiveBudgetProfile(profile);
   return {
+    planned:
+      summary.budgetAmountX100 === null ? defaultBudget : Number(summary.budgetAmountX100) / 100,
+    spent: Number(summary.actualSpendX100) / 100,
     budgetAmountX100: summary.budgetAmountX100,
     actualSpendX100: summary.actualSpendX100,
     percent: summary.percent,

@@ -11,7 +11,7 @@ import { Worker as MockWorker } from 'node:worker_threads';
 
 import { getAnnualBudget } from '@/features/budget/api/budget.api';
 import { getOccurrenceBudget } from '@/features/events/api/event-detail.api';
-import { formatBudgetVnd } from '@/features/events/utils/format';
+import { formatMoney } from '@/features/events/utils/format';
 import {
   createGivenGift,
   createIdea,
@@ -517,12 +517,16 @@ test('Trang chủ và chi tiết dịp từ chối Khách và hồ sơ cũ, các
     db.close();
 
     await expect(getAnnualBudget(profile, 2026)).resolves.toEqual({
+      amount,
+      spent,
       budgetAmountX100: String(amount * 100),
       actualSpendX100: String(spent * 100),
       percent: 60,
       alert: false,
     });
-    await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toEqual({
+    await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID, 123)).resolves.toEqual({
+      planned: amount,
+      spent,
       budgetAmountX100: String(amount * 100),
       actualSpendX100: String(spent * 100),
       percent: 60,
@@ -538,20 +542,25 @@ test('Trang chủ và chi tiết dịp từ chối Khách và hồ sơ cũ, các
 test('cả hai đường đọc từ chối kết quả SQLite nếu đổi tài khoản hoặc đăng xuất trong lúc đọc', async () => {
   const a = await openSeededAccount('203');
   const b = await openSeededAccount('204');
-  setBudgetTestProfile(a);
-  mockAfterSpendRead = () => setBudgetTestProfile(b, 'PREMIUM');
-  await expect(getAnnualBudget(a, 2026)).rejects.toMatchObject({ code: 'PROFILE_MISMATCH' });
+  for (const read of [
+    () => getAnnualBudget(a, 2026),
+    () => getOccurrenceBudget(a, OCCURRENCE_A_ID),
+  ]) {
+    setBudgetTestProfile(a);
+    mockAfterSpendRead = () => setBudgetTestProfile(b, 'PREMIUM');
+    await expect(read()).rejects.toMatchObject({ code: 'PROFILE_MISMATCH' });
 
-  setBudgetTestProfile(a);
-  mockAfterSpendRead = () => setBudgetTestProfile(null);
-  await expect(getOccurrenceBudget(a, OCCURRENCE_A_ID)).rejects.toMatchObject({
-    code: 'LOGIN_REQUIRED',
-  });
+    setBudgetTestProfile(a);
+    mockAfterSpendRead = () => setBudgetTestProfile(null);
+    await expect(read()).rejects.toMatchObject({ code: 'LOGIN_REQUIRED' });
+  }
 });
 
 test('đọc ngân sách ngay sau giao dịch quà thật, phân nhóm theo kỳ, dịp và đồng tiền', async () => {
   const profile = await openSeededAccount('205');
   await expect(getAnnualBudget(profile, 2028)).resolves.toEqual({
+    amount: null,
+    spent: 0,
     budgetAmountX100: null,
     actualSpendX100: '0',
     percent: null,
@@ -611,12 +620,24 @@ test('đọc ngân sách ngay sau giao dịch quà thật, phân nhóm theo kỳ
     actualSpendX100: '47500000',
   });
   await expect(getAnnualBudget(profile, 2027)).resolves.toEqual({
+    amount: null,
+    spent: 200000,
     budgetAmountX100: null,
     actualSpendX100: '20000000',
     percent: null,
     alert: null,
   });
   await expect(getOccurrenceBudget(profile, OCCURRENCE_B_ID)).resolves.toEqual({
+    planned: null,
+    spent: 200000,
+    budgetAmountX100: null,
+    actualSpendX100: '20000000',
+    percent: null,
+    alert: null,
+  });
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_B_ID, 250000)).resolves.toEqual({
+    planned: 250000,
+    spent: 200000,
     budgetAmountX100: null,
     actualSpendX100: '20000000',
     percent: null,
@@ -672,8 +693,8 @@ test('Trang chủ và chi tiết dịp giữ nguyên số tiền lớn rồi hi�
   ]);
   for (const budget of budgets) {
     expect(budget).toMatchObject({ budgetAmountX100, actualSpendX100 });
-    expect(formatBudgetVnd(budget.budgetAmountX100!)).toBe('9.007.199.254.740.994đ');
-    expect(formatBudgetVnd(budget.actualSpendX100)).toBe('9.007.199.254.740.993đ');
+    expect(formatMoney(0, budget.budgetAmountX100)).toBe('9.007.199.254.740.994đ');
+    expect(formatMoney(budget.spent, budget.actualSpendX100)).toBe('9.007.199.254.740.993đ');
   }
 });
 

@@ -18,7 +18,7 @@ import { setTaskDone } from '../api/event-detail.api';
 import { useHome, type HomeData } from '../hooks/useHome';
 import { EVENT_TYPE_ICONS } from '../types/events.types';
 import { daysUntil, formatDate, formatDayLabel, formatDaysUntil, parseYmd } from '../utils/dates';
-import { formatBudgetVnd, progressPercent } from '../utils/format';
+import { formatMoney, progressPercent } from '../utils/format';
 
 import { OccurrenceRow, openOccurrence } from './OccurrenceRow';
 import { ProgressBar } from './ProgressBar';
@@ -104,37 +104,33 @@ function TodayTasks({ data, onToggle }: { data: HomeData; onToggle: (id: string)
 }
 
 function BudgetCard({ data }: { data: HomeData }) {
+  const { budget } = data;
   const year = parseYmd(data.today).year;
-  if (!data.budget) {
-    return (
-      <Card style={styles.sectionCard}>
-        <Text style={styles.cardTitle}>{`Ngân sách năm ${year}`}</Text>
-        <Button title="Đăng nhập để xem ngân sách" onPress={() => router.push('/(auth)/login')} />
-      </Card>
-    );
-  }
-  const { budgetAmountX100, actualSpendX100, percent, alert: isAlert } = data.budget;
+  const percent = budget?.percent ?? 0;
+  const spentLabel = budget && formatMoney(budget.spent, budget.actualSpendX100);
   return (
     <Card style={styles.sectionCard}>
       <View style={styles.progressLabels}>
         <Text style={styles.cardTitle}>{`Ngân sách năm ${year}`}</Text>
-        {percent !== null ? <Text style={styles.progressValue}>{`${percent}%`}</Text> : null}
+        {budget?.amount ? <Text style={styles.progressValue}>{`${percent}%`}</Text> : null}
       </View>
-      {budgetAmountX100 !== null && percent !== null ? (
+      {budget === null ? (
+        <Button title="Đăng nhập để xem ngân sách" onPress={() => router.push('/(auth)/login')} />
+      ) : budget.amount ? (
         <>
           <ProgressBar
             percent={percent}
             label={`Đã chi ${percent}% ngân sách năm`}
-            tone={isAlert ? 'danger' : 'primary'}
+            tone={budget.alert ? 'danger' : 'primary'}
           />
           <Text
             style={styles.muted}
-          >{`Đã chi ${formatBudgetVnd(actualSpendX100)} / ${formatBudgetVnd(budgetAmountX100)}`}</Text>
+          >{`Đã chi ${spentLabel} / ${formatMoney(budget.amount, budget.budgetAmountX100)}`}</Text>
         </>
       ) : (
         <Text style={styles.muted}>
-          {actualSpendX100 !== '0'
-            ? `Đã chi ${formatBudgetVnd(actualSpendX100)}. Bạn chưa đặt ngân sách cho năm nay.`
+          {budget.spent > 0
+            ? `Đã chi ${spentLabel}. Bạn chưa đặt ngân sách cho năm nay.`
             : 'Bạn chưa đặt ngân sách cho năm nay.'}
         </Text>
       )}

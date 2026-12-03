@@ -41,14 +41,7 @@ export function useProfileQuery<T>(load: (profile: LocalProfile) => Promise<T>):
       });
   }, [profile, load]);
 
-  useFocusEffect(
-    useCallback(() => {
-      run();
-      return () => {
-        requestRef.current += 1;
-      };
-    }, [run]),
-  );
+  useFocusEffect(run);
 
   const reload = useCallback(() => {
     setResult(null);

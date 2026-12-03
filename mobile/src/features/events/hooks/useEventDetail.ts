@@ -42,10 +42,7 @@ async function loadDetail(
       occurrence,
       tasks: [],
       gifts: [],
-      budget:
-        profile.serverUserId === null
-          ? null
-          : { budgetAmountX100: null, actualSpendX100: '0', percent: null, alert: null },
+      budget: profile.serverUserId === null ? null : { planned: null, spent: 0 },
       reminders,
     };
   }

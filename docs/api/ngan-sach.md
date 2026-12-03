@@ -13,7 +13,7 @@ Free và Premium dùng cùng chức năng ngân sách. Khách được mời đ�
 tính năng này. Dữ liệu ngân sách và thực chi lưu trong SQLite của đúng hồ sơ đang mở,
 không gọi API cloud.
 
-Khi nghiệm thu #16, đối chiếu ba ca ở phần Tiếp việc của issue. Kiểm tra đúng ngưỡng cảnh báo, tổng năm khi chưa có sự kiện sắp tới và lời mời đăng nhập cho Khách. Các API ngân sách trong OpenAPI dành cho tham chiếu cloud. [Tiếp việc #16](../../backend/ai-docs/issues/16.md#sửa-luồng-ngân-sách-gđ1-ngày-03122026)
+Khi nghiệm thu #16, kiểm tra đúng ngưỡng cảnh báo, tổng năm khi chưa có sự kiện sắp tới và lời mời đăng nhập cho Khách. Các API ngân sách trong OpenAPI dành cho tham chiếu cloud. [Tiếp việc #16](../../backend/ai-docs/issues/16.md#phạm-vi-hiện-tại-và-phần-fe-tiếp-nhận)
 
 > **Đường dẫn import của hai hàm:** `saveBudget` từ
 > `@/services/storage/budget-write`, `getBudgetSummary` từ
@@ -22,8 +22,8 @@ Khi nghiệm thu #16, đối chiếu ba ca ở phần Tiếp việc của issue.
 
 ## Quy ước chung cần nhớ
 
-- **Đơn vị tiền `_x100`:** mọi số tiền qua biên TypeScript là số nguyên bằng số tiền
-  hiển thị nhân 100, và luôn ở dạng **chuỗi thập phân** (không dùng `number`).
+- **Đơn vị tiền `_x100`:** `saveBudget` và `getBudgetSummary` dùng số tiền hiển
+  thị nhân 100, biểu diễn dưới dạng **chuỗi thập phân** của số nguyên.
   Ví dụ: 500.000 VND là `"50000000"`, 399.999 VND là `"39999900"`, 400.000 VND là
   `"40000000"`, 300.000 VND là `"30000000"`, 450.000 VND là `"45000000"`.
 - **ID 64 bit là chuỗi thập phân:** `occurrenceId` (ID lần diễn ra) và `budgetId` đều là
@@ -59,9 +59,10 @@ trường `alert` mà service trả về để hiển thị cảnh báo.
 ## Tích hợp GĐ1
 
 - **Hôm nay** đọc ngân sách và thực chi VND của năm hiện tại, kể cả khi chưa có sự kiện sắp tới.
-- **Chi tiết sự kiện** đọc ngân sách và thực chi VND theo `occurrenceId` của lần diễn ra đang mở. Khi chưa đặt ngân sách VND cho lần đó, giá trị mặc định của sự kiện được hiện dưới nhãn **Ngân sách gợi ý của sự kiện** nếu có. Phần trăm và màu cảnh báo chỉ áp dụng cho ngân sách đã đặt theo phạm vi.
+- **Chi tiết sự kiện** đọc ngân sách và thực chi VND theo `occurrenceId` của lần diễn ra đang mở. Khi chưa đặt ngân sách VND cho lần đó, màn hình hiện trạng thái chưa đặt và tổng thực chi nếu đã có khoản chi.
 - Hai màn hình đọc tổng từ `getBudgetSummary` và lấy màu cảnh báo từ `alert`. Số tiền `_x100` giữ dạng chuỗi thập phân đến bước định dạng và làm tròn đến đồng VND bằng `BigInt`. Với hồ sơ Khách, phần ngân sách hiện nút **Đăng nhập để xem ngân sách** và phần lịch, công việc vẫn dùng được. Khi đổi hồ sơ, màn hình bỏ kết quả đọc của hồ sơ cũ.
-- `saveBudget` hỗ trợ lưu ngân sách năm và từng lần diễn ra. Màn hình đặt và sửa ngân sách theo hai phạm vi còn thuộc phần tích hợp FE.
+- Các hàm đọc cho màn hình giữ `amount`/`planned` và `spent` dưới dạng số VND cho nơi gọi cũ. `getOccurrenceBudget(profile, occurrenceId, defaultBudget)` dùng đối số tùy chọn này cho `planned` khi chưa có ngân sách VND của lần diễn ra. Dùng `budgetAmountX100`, `actualSpendX100`, `percent` và `alert` để lấy số tiền chính xác và trạng thái ngân sách đã đặt.
+- FE nối màn hình đặt và sửa với `saveBudget` cho hai phạm vi, rồi đọc lại qua `getBudgetSummary` sau khi lưu ngân sách hoặc thay đổi khoản chi.
 
 ## Lưu ngân sách — `saveBudget`
 
@@ -150,6 +151,8 @@ báo mới bật và màn hình hiện 80%. FE phải lấy trạng thái cảnh
 `alert`, không suy ra từ `percent`.
 
 ## Cách hiển thị theo trạng thái
+
+Khi nối màn hình đặt và sửa, FE dùng các trạng thái dưới đây.
 
 - **Cần đăng nhập (`LOGIN_REQUIRED`):** hồ sơ hiện tại là khách (`serverUserId`
   là `null`). Màn hình ngân sách mời đăng nhập, không cho lưu hay xem ngân sách.
@@ -242,7 +245,7 @@ trong `mobile`: typecheck, lint, format:check và test đều đạt, 12 suite,
 
 ### Còn chờ tích hợp trên điện thoại
 
-- Nối màn hình nhập và sửa với `saveBudget` cho ngân sách năm và từng lần diễn ra.
+- Nối màn hình nhập và sửa với `saveBudget` cho ngân sách năm và từng lần diễn ra, rồi đọc lại bằng `getBudgetSummary`.
 - Mở một lần diễn ra từ lịch, tạo/sửa/bỏ khoản chi từ Sổ quà rồi đọc lại tổng ở
   **Hôm nay** và **Chi tiết sự kiện**. Dùng ID của lần diễn ra người dùng đã chọn.
 - Xác nhận trên điện thoại thật khi ngoại tuyến, khởi động lại app, đổi hồ sơ A/B,

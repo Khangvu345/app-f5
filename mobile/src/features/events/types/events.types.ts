@@ -105,10 +105,12 @@ export interface GiftIdeaItem {
   recipientName: string;
 }
 
-export type OccurrenceBudget = Pick<
-  BudgetSummary,
-  'budgetAmountX100' | 'actualSpendX100' | 'percent' | 'alert'
->;
+export interface OccurrenceBudget extends Partial<
+  Pick<BudgetSummary, 'budgetAmountX100' | 'actualSpendX100' | 'percent' | 'alert'>
+> {
+  planned: number | null;
+  spent: number;
+}
 
 /** Giá trị đang nhập trong biểu mẫu (chuỗi cho các ô số). */
 export interface EventFormFields {

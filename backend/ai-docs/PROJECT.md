@@ -8,7 +8,7 @@ Người dùng tạo hồ sơ người nhận, thêm dịp đặc biệt, chọn
 
 ## Quyền sử dụng và phạm vi đã chốt ngày 23/11/2026
 
-Khách dùng thử được cả khi ngoại tuyến. Mỗi bản cài có bốn hạn mức cộng dồn độc lập.
+Khách dùng thử được cả khi ngoại tuyến. Bốn bộ đếm hạn mức cộng dồn độc lập được lưu cục bộ theo bản cài và dùng chung giữa các hồ sơ.
 
 | Thao tác | Lượt dùng thử | Khi tính lượt |
 | --- | ---: | --- |
@@ -17,7 +17,7 @@ Khách dùng thử được cả khi ngoại tuyến. Mỗi bản cài có bốn
 | Đặt mốc nhắc | 3 | Thiết bị hẹn thành công lần đầu cho mốc đó. |
 | Lưu ý tưởng thủ công | 5 | Lưu thành công ý tưởng mới. |
 
-Xem, sửa, xóa và hẹn lại mốc đã tính đều giữ nguyên số lượt đã dùng. Khi hết lượt một loại, app mời đăng nhập ở lần tạo tiếp theo của loại đó. Khách vẫn xem được dữ liệu cũ và dùng các tính năng còn lượt.
+Xem, sửa, xóa, hẹn lại mốc đã tính, mở lại app và đăng xuất đều giữ nguyên số lượt đã dùng. Thao tác hủy, lỗi lưu hoặc không được cấp quyền thông báo giữ nguyên lượt. Khi hết lượt một loại, app mời đăng nhập ở lần tạo tiếp theo của loại đó. Khách vẫn xem được dữ liệu cũ và dùng các tính năng còn lượt.
 
 Sau khi backend xác thực, Free mở đầy đủ UC-04–13. Trên cùng điện thoại, dữ liệu khách và lịch nhắc được giữ trong hồ sơ của tài khoản vừa đăng nhập. Nếu tài khoản đã có hồ sơ trên máy, app gộp dữ liệu khách một lần. Hai file SQLite v2 có thể cùng cấp một ID cho hai người khác nhau. Khi gộp, app ánh xạ ID theo bảng để giữ đúng người nhận của từng dịp, món quà và lịch nhắc. Mỗi tài khoản chỉ mở hồ sơ của mình. Khi phiên còn hạn, các tính năng cơ bản vẫn dùng được ngoại tuyến. Premium chỉ khác Free ở quyền và hạn mức AI.
 
@@ -27,7 +27,7 @@ Trong giai đoạn CRUD cơ bản, ứng dụng di động lưu và đọc dữ 
 
 Thiết kế SQL giai đoạn 1 và quy ước bàn giao ID 64 bit giữa các module nằm trong [ánh xạ ERD sang SQLite](../src/main/resources/db/setup/README-local.md).
 
-Nhóm để việc lưu dữ liệu quà tặng trên cloud, sao lưu và đồng bộ giữa các thiết bị để xem xét sau. Khi nhận issue CRUD, agent đối chiếu thực thể với ERD và xác định phần lưu trữ thuộc mobile trước khi đề xuất API hoặc bảng phía server.
+Nhóm để việc lưu dữ liệu quà tặng trên cloud, sao lưu và đồng bộ giữa các thiết bị để xem xét sau. `POST /auth/sync` là hợp đồng dự kiến cho cloud, ngoài luồng đăng nhập GĐ1. Khi nhận issue CRUD, agent đối chiếu thực thể với ERD và xác định phần lưu trữ thuộc mobile trước khi đề xuất API hoặc bảng phía server.
 
 ## Phạm vi để giao việc
 
@@ -52,7 +52,7 @@ Giai đoạn 1 triển khai song song xác thực và các tính năng cơ bản
 | UC-15    | Phản hồi gợi ý hoặc lưu món phù hợp vào danh sách ý tưởng.                          |
 | UC-16    | Admin xem nhật ký gọi AI và quản lý hạn mức.                                        |
 
-Mỗi lần gửi biểu mẫu AI là một yêu cầu độc lập. Người dùng chọn từng sản phẩm để lưu vào SQLite hoặc gửi phản hồi. Chatbot nằm ngoài phạm vi UC-14–15. Free có 2 lượt AI mỗi ngày, tối đa 3 sản phẩm mỗi lượt. Nhóm sẽ chốt nhà cung cấp AI và hai hạn mức tương ứng của Premium trước khi bật AI thật.
+Mỗi lần gửi biểu mẫu AI là một yêu cầu độc lập. Người dùng chọn từng sản phẩm để lưu vào SQLite hoặc gửi phản hồi. Chatbot nằm ngoài phạm vi UC-14–15. Free có 2 lượt AI mỗi ngày, tối đa 3 sản phẩm mỗi lượt. Trong GĐ2, [#17](https://github.com/Khangvu345/app-f5/issues/17) phụ trách backend AI, cấu hình `plan_limits` và tính lượt AI. [#18](https://github.com/Khangvu345/app-f5/issues/18) phụ trách biểu mẫu, lưu quà và phản hồi trên mobile. [#19](https://github.com/Khangvu345/app-f5/issues/19) phụ trách quản trị UC-16. Nhóm sẽ chốt nhà cung cấp AI và hai hạn mức tương ứng của Premium trước khi bật AI thật.
 
 Các quyết định để sau gồm nguồn dữ liệu sản phẩm, việc áp dụng RAG và cách xác nhận xóa tài khoản chỉ đăng nhập Google/Apple.
 

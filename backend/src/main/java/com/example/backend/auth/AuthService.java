@@ -47,7 +47,7 @@ public class AuthService {
             throw emailTaken();
         }
 
-        User user = new User(email, passwordEncoder.encode(request.password()), request.fullName().trim());
+        User user = new User(email, passwordEncoder.encode(request.password()), request.displayName().trim());
         try {
             user = userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException ex) {

@@ -20,7 +20,7 @@ import {
   saveReminderRules,
 } from '@/features/notifications/api/reminders.api';
 import { listGivenGifts } from '@/features/recipients/api/recipients.api';
-import type { ReminderScheduler } from '@/types/local-storage';
+import type { LocalProfile, ReminderScheduler } from '@/types/local-storage';
 
 import { event12Fixture } from './__fixtures__/event-12';
 import type { Idea, ExpenseInput, GiftStatus } from './gifts';
@@ -41,6 +41,7 @@ import {
 import {
   getTrialUsage,
   guardedCreate,
+  guardedCreateEvent,
   linkGuestProfile,
   openGuestProfile,
   openAccountProfile,
@@ -349,12 +350,22 @@ test('event, idea and reminder trial boundaries, races and compensation', async 
   for (const [n, days] of [
     [121, 14],
     [122, 3],
-    [123, 0],
   ]) {
     expect(await scheduleReminder(reminder(n, days), scheduler)).toBe('created');
   }
-  expect(await scheduleReminder(reminder(121, 14), scheduler)).toBe('already-created');
-  expect(await scheduleReminder(reminder(124, 1), scheduler)).toBe('limit-reached');
+  const contenders = [reminder(123, 0), reminder(124, 1)];
+  const ensureScheduled = jest.fn(scheduler.ensureScheduled);
+  const raceScheduler = { ...scheduler, ensureScheduled };
+  const results = await Promise.all(
+    contenders.map((input) => scheduleReminder(input, raceScheduler)),
+  );
+  expect([...results].sort()).toEqual(['created', 'limit-reached']);
+  const winner = contenders[results.indexOf('created')];
+  expect(await scheduleReminder(winner, raceScheduler)).toBe('already-created');
+  expect(ensureScheduled).toHaveBeenCalledTimes(1);
+  const profileDb = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  expect(profileDb.prepare('SELECT count(*) AS count FROM reminder_rules').get()?.count).toBe(3);
+  profileDb.close();
   expect(await getTrialUsage()).toEqual({ recipient: 0, event: 3, idea: 5, reminder: 3 });
 });
 
@@ -443,13 +454,31 @@ test('account A and B reopen separate profiles while installation usage persists
 
 test('colliding 64-bit IDs remap relationships and survive interrupted merge', async () => {
   const original = await openGuestProfile();
-  const seed = (file: string, person: string, osId: string) => {
-    const db = new MockDatabaseSync(mockJoin(mockDirectory, file));
+  const originalEventId = '9007199254740993';
+  const eventOperation = (profile: LocalProfile, person: string) => ({
+    profile,
+    operationId: `${person}-event`,
+    statements: [
+      {
+        sql: "INSERT INTO profile.events(local_id,anchor_recipient_id,title,event_type,original_day,original_month) VALUES(?,1,?,'BIRTHDAY',1,1)",
+        params: [originalEventId, `${person} event`],
+      },
+      {
+        sql: 'INSERT INTO profile.event_recipients(event_id,recipient_id) VALUES(?,1)',
+        params: [originalEventId],
+      },
+    ],
+  });
+  const seed = async (profile: LocalProfile, person: string, osId: string) => {
+    const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+    db.prepare("INSERT INTO recipients(local_id,name,relationship) VALUES(1,?,'FRIEND')").run(
+      person,
+    );
+    expect(await guardedCreateEvent(eventOperation(profile, person))).toEqual({
+      status: 'created',
+      localId: originalEventId,
+    });
     db.exec(`PRAGMA foreign_keys=ON; BEGIN;
-      INSERT INTO recipients(local_id,name,relationship) VALUES(1,'${person}','FRIEND');
-      INSERT INTO events(local_id,anchor_recipient_id,title,event_type,original_day,original_month)
-        VALUES(9007199254740993,1,'${person} event','BIRTHDAY',1,1);
-      INSERT INTO event_recipients(event_id,recipient_id) VALUES(9007199254740993,1);
       INSERT INTO event_occurrences(local_id,event_id,anchor_recipient_id,local_date)
         VALUES(9007199254740993,9007199254740993,1,'2027-01-01');
       INSERT INTO occurrence_recipients(occurrence_id,recipient_id) VALUES(9007199254740993,1);
@@ -462,10 +491,10 @@ test('colliding 64-bit IDs remap relationships and survive interrupted merge', a
       INSERT INTO occurrence_tasks(local_id,occurrence_id,gift_id,title) VALUES(9007199254740993,9007199254740993,9007199254740993,'${person} task'); COMMIT;`);
     db.close();
   };
-  seed(original.dbName, 'Account', 'os-account');
+  await seed(original, 'Account', 'os-account');
   const account = await linkGuestProfile('9007199254740993', original);
   const guest = await openGuestProfile();
-  seed(guest.dbName, 'Guest', 'os-guest');
+  await seed(guest, 'Guest', 'os-guest');
   const extra = new MockDatabaseSync(mockJoin(mockDirectory, guest.dbName));
   extra.exec(
     "INSERT INTO recipients(local_id,name,relationship) VALUES(9007199254740995,'Large guest','FRIEND')",
@@ -539,6 +568,16 @@ test('colliding 64-bit IDs remap relationships and survive interrupted merge', a
   expect(rows[0].event_id).toBe('9007199254740993');
   expect(rows[0].recipient_id).not.toBe(rows[1].recipient_id);
   expect(rows[0].event_id).not.toBe(rows[1].event_id);
+  expect(await guardedCreateEvent(eventOperation(account, 'Account'))).toEqual({
+    status: 'already-created',
+    localId: originalEventId,
+  });
+  expect(await guardedCreateEvent(eventOperation(account, 'Guest'))).toEqual({
+    status: 'already-created',
+    localId: rows[1].event_id,
+  });
+  expect((await getTrialUsage()).event).toBe(2);
+  expect(db.prepare('SELECT count(*) AS count FROM events').get()?.count).toBe(2);
   expect(db.prepare('SELECT count(*) AS count FROM notification_schedules').get()?.count).toBe(2);
   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   db.close();

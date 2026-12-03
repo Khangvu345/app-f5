@@ -6,14 +6,14 @@ Tài liệu này đủ để FE nối màn hình ngân sách mà không cần đ
 tiếp việc đầy đủ nằm ở
 [`backend/ai-docs/issues/16.md`](../../backend/ai-docs/issues/16.md)
 ([Issue #16](https://github.com/Khangvu345/app-f5/issues/16), UC-09–10, GĐ1 · TV1).
-Màn hình ngân sách thuộc đội FE; nhánh này chỉ bàn giao hai hàm để FE gọi, bộ test trên
-SQLite thật và tài liệu này.
+Hai hàm dưới đây là giao diện lưu và đọc ngân sách. Các điểm xem hiện có trên
+điện thoại được mô tả trong mục [Tích hợp GĐ1](#tích-hợp-gđ1).
 
 Free và Premium dùng cùng chức năng ngân sách. Khách được mời đăng nhập khi truy cập
 tính năng này. Dữ liệu ngân sách và thực chi lưu trong SQLite của đúng hồ sơ đang mở,
 không gọi API cloud.
 
-Khi đội mobile chạy lại #16, đối chiếu ba ca ở phần Tiếp việc của issue: tại ngưỡng cảnh báo, tổng năm khi chưa có sự kiện sắp tới và lời mời đăng nhập cho Khách. Các API ngân sách trong OpenAPI dành cho tham chiếu cloud. [Bàn giao #16](../../backend/ai-docs/issues/16.md#bàn-giao-nghiệm-thu-backend-gđ1)
+Khi nghiệm thu #16, kiểm tra đúng ngưỡng cảnh báo, tổng năm khi chưa có sự kiện sắp tới và lời mời đăng nhập cho Khách. Các API ngân sách trong OpenAPI dành cho tham chiếu cloud. [Tiếp việc #16](../../backend/ai-docs/issues/16.md#phạm-vi-hiện-tại-và-phần-fe-tiếp-nhận)
 
 > **Đường dẫn import của hai hàm:** `saveBudget` từ
 > `@/services/storage/budget-write`, `getBudgetSummary` từ
@@ -22,8 +22,8 @@ Khi đội mobile chạy lại #16, đối chiếu ba ca ở phần Tiếp việ
 
 ## Quy ước chung cần nhớ
 
-- **Đơn vị tiền `_x100`:** mọi số tiền qua biên TypeScript là số nguyên bằng số tiền
-  hiển thị nhân 100, và luôn ở dạng **chuỗi thập phân** (không dùng `number`).
+- **Đơn vị tiền `_x100`:** `saveBudget` và `getBudgetSummary` dùng số tiền hiển
+  thị nhân 100, biểu diễn dưới dạng **chuỗi thập phân** của số nguyên.
   Ví dụ: 500.000 VND là `"50000000"`, 399.999 VND là `"39999900"`, 400.000 VND là
   `"40000000"`, 300.000 VND là `"30000000"`, 450.000 VND là `"45000000"`.
 - **ID 64 bit là chuỗi thập phân:** `occurrenceId` (ID lần diễn ra) và `budgetId` đều là
@@ -55,6 +55,14 @@ lưu ngân sách theo một thao tác mới của người dùng.
 `actualSpendX100` luôn là chuỗi tiền nguyên, kể cả khi tổng nhiều khoản vượt
 giới hạn INTEGER 64 bit của SQLite. Giữ nguyên chuỗi khi định dạng tiền và dùng
 trường `alert` mà service trả về để hiển thị cảnh báo.
+
+## Tích hợp GĐ1
+
+- **Hôm nay** đọc ngân sách và thực chi VND của năm hiện tại, kể cả khi chưa có sự kiện sắp tới.
+- **Chi tiết sự kiện** đọc ngân sách và thực chi VND theo `occurrenceId` của lần diễn ra đang mở. Khi chưa đặt ngân sách VND cho lần đó, màn hình hiện trạng thái chưa đặt và tổng thực chi nếu đã có khoản chi.
+- Hai màn hình đọc tổng từ `getBudgetSummary` và lấy màu cảnh báo từ `alert`. Số tiền `_x100` giữ dạng chuỗi thập phân đến bước định dạng và làm tròn đến đồng VND bằng `BigInt`. Với hồ sơ Khách, phần ngân sách hiện nút **Đăng nhập để xem ngân sách** và phần lịch, công việc vẫn dùng được. Khi đổi hồ sơ, màn hình bỏ kết quả đọc của hồ sơ cũ.
+- Các hàm đọc cho màn hình giữ `amount`/`planned` và `spent` dưới dạng số VND cho nơi gọi cũ. `getOccurrenceBudget(profile, occurrenceId, defaultBudget)` dùng đối số tùy chọn này cho `planned` khi chưa có ngân sách VND của lần diễn ra. Dùng `budgetAmountX100`, `actualSpendX100`, `percent` và `alert` để lấy số tiền chính xác và trạng thái ngân sách đã đặt.
+- FE nối màn hình đặt và sửa với `saveBudget` cho hai phạm vi, rồi đọc lại qua `getBudgetSummary` sau khi lưu ngân sách hoặc thay đổi khoản chi.
 
 ## Lưu ngân sách — `saveBudget`
 
@@ -144,6 +152,8 @@ báo mới bật và màn hình hiện 80%. FE phải lấy trạng thái cảnh
 
 ## Cách hiển thị theo trạng thái
 
+Khi nối màn hình đặt và sửa, FE dùng các trạng thái dưới đây.
+
 - **Cần đăng nhập (`LOGIN_REQUIRED`):** hồ sơ hiện tại là khách (`serverUserId`
   là `null`). Màn hình ngân sách mời đăng nhập, không cho lưu hay xem ngân sách.
   Sau khi đăng nhập thành công, gọi lại hai hàm với hồ sơ tài khoản vừa mở.
@@ -185,13 +195,11 @@ thay đổi ngân sách đã lưu trước đó.
   cùng một sự kiện lặp). Đặt ngân sách riêng cho từng lần diễn ra và ghi khoản
   chi gắn từng lần diễn ra. Kiểm tra: từng dịp chỉ nhận phần chi của mình
   (không lẫn sang dịp kia), và tổng năm nhận đủ các khoản hợp lệ, mỗi khoản đúng
-  một lần. Khi #12 chưa ghép, ca này chạy bằng fixture của Agent 3 (xem mục
-  "Kết quả kiểm thử" dưới đây).
+  một lần. Ca tự động dùng fixture SQLite (xem mục "Kết quả kiểm thử" dưới đây).
 
 ## Cho #14 — view được đọc và cách đối chiếu
 
-- `getBudgetSummary` đọc hai view sẵn có trong SQLite của hồ sơ (không đọc trực
-  tiếp bảng `expenses`):
+- `getBudgetSummary` đọc các view trong SQLite của hồ sơ:
   - Phạm vi năm: `v_annual_spend`, đối chiếu theo `scope_year` (năm lấy từ
     `occurred_at` của khoản chi) **và** `currency`.
   - Phạm vi dịp: `v_occurrence_spend`, đối chiếu theo `occurrence_id` **và**
@@ -201,17 +209,20 @@ thay đổi ngân sách đã lưu trước đó.
   `is_counted_in_actual_spend = 0`, và khoản gắn với quà đã `RETURNED` /
   `CANCELLED` hoặc đã xóa mềm. Giá dự kiến trong bảng `gifts` không phải thực chi
   và không được tính vào tổng.
+- Khi tổng của view vượt giới hạn `INTEGER` của SQLite, `getBudgetSummary` đọc các
+  khoản đủ điều kiện từ `v_actual_expenses` trong cùng giao dịch và cộng bằng `BigInt`.
 - **Ca kiểm tra tạo, sửa, bỏ khoản chi qua luồng thật rồi đọc lại tổng:** tạo
   khoản chi qua luồng của #14, gọi `getBudgetSummary` và ghi tổng; sửa số tiền
   khoản chi, gọi lại và ghi tổng mới; bỏ (xóa mềm) khoản chi, gọi lại và ghi
   tổng mới. Tổng phải khớp với view sau mỗi bước, không cần khởi động lại app.
-  Khi #14 chưa ghép, ca này chạy bằng fixture của Agent 3 (ghi trực tiếp khoản
-  chi vào SQLite rồi đọc lại từ view).
+  Ca tự động ghi khoản chi thử vào SQLite và đọc lại tổng qua `getBudgetSummary`.
 - Khoản chi ngoài dịp (không có `occurrence_id`) không xuất hiện trong
   `v_occurrence_spend` nhưng vẫn được tính vào `v_annual_spend` của năm ghi
   khoản chi.
 
 ## Kết quả kiểm thử
+
+Xem bản kiểm tra mới nhất trong [tiếp việc #16](../../backend/ai-docs/issues/16.md#sửa-luồng-ngân-sách-gđ1-ngày-03122026).
 
 ### Đã chạy với fixture — Đạt (npm run check 2026-11-27, 63/63 test đạt)
 
@@ -234,18 +245,13 @@ trong `mobile`: typecheck, lint, format:check và test đều đạt, 12 suite,
 
 ### Còn chờ tích hợp trên điện thoại
 
-Các ca dưới đây không chạy được bằng fixture và chỉ nghiệm thu sau khi #12, #14
-và FE đã ghép trên điện thoại thật:
+- Nối màn hình nhập và sửa với `saveBudget` cho ngân sách năm và từng lần diễn ra, rồi đọc lại bằng `getBudgetSummary`.
+- Mở một lần diễn ra từ lịch, tạo/sửa/bỏ khoản chi từ Sổ quà rồi đọc lại tổng ở
+  **Hôm nay** và **Chi tiết sự kiện**. Dùng ID của lần diễn ra người dùng đã chọn.
+- Xác nhận trên điện thoại thật khi ngoại tuyến, khởi động lại app, đổi hồ sơ A/B,
+  ở đúng ngưỡng 400.000 VND và khi Khách mở một trong hai phần ngân sách.
 
-- FE nối màn hình ngân sách với hai hàm `saveBudget` / `getBudgetSummary` (nhập
-  ngân sách, xem tổng và cảnh báo, xử lý cả ba trạng thái hiển thị ở trên).
-- #12 cung cấp `occurrenceId` thật của lần diễn ra người dùng chọn (thay fixture).
-- #14 tạo/sửa/bỏ khoản chi thật qua luồng thật, rồi đọc lại tổng trên màn hình
-  ngân sách (thay fixture).
-- QA xác nhận trên điện thoại: ngoại tuyến, khởi động lại app, đổi hồ sơ A/B,
-  đúng ngưỡng 400.000 VND, khách bị mời đăng nhập khi mở màn hình ngân sách.
-
-## Checklist nghiệm thu sau khi #12 và #14 được ghép
+## Checklist nghiệm thu trên điện thoại
 
 - [ ] Đặt ngân sách 500.000 VND, ngưỡng 80%. Chi 300.000 hiển thị 60%, chưa cảnh
   báo. Chi 399.999 hiển thị 79.9%, chưa cảnh báo. Đúng 400.000 bắt đầu cảnh báo.
@@ -255,6 +261,7 @@ và FE đã ghép trên điện thoại thật:
   đơn vị tiền tệ, không cộng hai lần.
 - [ ] Chưa có chi, chưa lập ngân sách và bỏ khoản chi đã tính: phân biệt tổng 0
   với chưa có ngân sách; cảnh báo tắt khi chi giảm xuống dưới ngưỡng.
+- [ ] Khi chưa có sự kiện sắp tới, Hôm nay vẫn hiện thông tin ngân sách năm.
 - [ ] Ngoại tuyến hoặc khởi động lại vẫn đọc kết quả của đúng hồ sơ; đổi hồ sơ
   A/B không đọc/ghi lẫn ngân sách.
 - [ ] Khách mở màn hình ngân sách được mời đăng nhập; sau khi đăng nhập thì dùng

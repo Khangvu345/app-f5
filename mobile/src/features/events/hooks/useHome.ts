@@ -18,7 +18,7 @@ export interface HomeData {
   next: OccurrenceItem | null;
   upcoming: OccurrenceItem[];
   tasks: EventTask[];
-  budget: AnnualBudget;
+  budget: AnnualBudget | null;
   hasEvents: boolean;
 }
 
@@ -41,7 +41,7 @@ async function loadHome(profile: LocalProfile): Promise<HomeData> {
   const [items, tasks, budget, eventCount] = await Promise.all([
     listOccurrencesBetween(profile, today, addDays(today, LOOKAHEAD_DAYS)),
     listTasksDue(profile, today),
-    getAnnualBudget(profile, parseYmd(today).year),
+    profile.serverUserId === null ? null : getAnnualBudget(profile, parseYmd(today).year),
     countActiveEvents(profile),
   ]);
   return { today, ...splitUpcoming(items, today), tasks, budget, hasEvents: eventCount > 0 };

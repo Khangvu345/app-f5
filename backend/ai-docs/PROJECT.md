@@ -23,11 +23,23 @@ Sau khi backend xác thực, Free mở đầy đủ UC-04–13. Trên cùng đi�
 
 ## Lưu trữ dữ liệu trên thiết bị
 
-Trong giai đoạn CRUD cơ bản, ứng dụng di động lưu và đọc dữ liệu quà tặng ngay trong SQLite theo từng hồ sơ trên điện thoại, gồm hồ sơ người nhận, sự kiện, cấu hình nhắc, ý tưởng quà, ngân sách và lịch sử mua hoặc tặng thuộc phạm vi từng issue. Quy tắc này áp dụng cả khi dùng thử và sau khi đăng nhập. Để bảo vệ quyền riêng tư, PostgreSQL chỉ lưu thông tin cơ bản cần cho tài khoản, xác thực và quyền sử dụng, trong giới hạn đã chốt ở ERD. Đăng nhập không kích hoạt tải dữ liệu quà tặng lên máy chủ.
+Trong GĐ1, ứng dụng dùng SQLite theo từng hồ sơ để lưu người nhận, sở thích, quà, khoản chi, sự kiện và lần diễn ra, quy tắc và trạng thái lịch nhắc, cùng ngân sách năm và theo từng lần diễn ra. Hệ điều hành đặt và hủy thông báo, còn SQLite lưu mã lịch để đối soát. Trong luồng ứng dụng, cloud (API Spring Boot dùng PostgreSQL) phục vụ tài khoản, xác thực, phiên và quyền gói. Để bảo vệ quyền riêng tư, dữ liệu quà tặng vẫn ở trên máy khi đăng nhập.
 
 Thiết kế SQL giai đoạn 1 và quy ước bàn giao ID 64 bit giữa các module nằm trong [ánh xạ ERD sang SQLite](../src/main/resources/db/setup/README-local.md).
 
-Nhóm để việc lưu dữ liệu quà tặng trên cloud, sao lưu và đồng bộ giữa các thiết bị để xem xét sau. `POST /auth/sync` là hợp đồng dự kiến cho cloud, ngoài luồng đăng nhập GĐ1. Khi nhận issue CRUD, agent đối chiếu thực thể với ERD và xác định phần lưu trữ thuộc mobile trước khi đề xuất API hoặc bảng phía server.
+Việc tích hợp CRUD cloud vào ứng dụng, sao lưu dữ liệu quà tặng và đồng bộ giữa các thiết bị được để lại cho giai đoạn sau. `POST /auth/sync` là hợp đồng dự kiến cho cloud, ngoài luồng đăng nhập GĐ1. Khi nhận issue CRUD, agent đối chiếu thực thể với ERD và xác định phần lưu trữ thuộc mobile trước khi đề xuất API hoặc bảng phía server.
+
+### Các thao tác local trong mã nguồn tại `2ecfae4`
+
+| Dữ liệu | Luồng đã có |
+| --- | --- |
+| Người nhận | Thêm, xem, sửa, xóa mềm, tìm tên và lọc quan hệ. Bản SQLite v2 vẫn yêu cầu quan hệ và chấp nhận ngày sinh thiếu năm. [API người nhận](../../mobile/src/features/recipients/api/recipients.api.ts) |
+| Sở thích | Thêm và bỏ các thẻ sở thích hoặc điều cần tránh khi lưu form người nhận. Đổi một giá trị bằng cách bỏ thẻ cũ và thêm thẻ mới. [Form người nhận](../../mobile/src/features/recipients/components/RecipientFormScreen.tsx) |
+| Quà | Thêm, xem, sửa, xóa mềm ý tưởng, ghi mua/tặng và xem lịch sử. Sổ quà có dò trùng theo người nhận. [Sổ quà](../../mobile/src/services/storage/gifts.ts) |
+| Khoản chi | Trong Sổ quà, xem, thêm, sửa và xóa mềm khoản chi gắn với món quà. Khoản đủ điều kiện góp vào tổng thực chi. [Chi tiết quà](../../mobile/src/components/gifts/GiftDetail.tsx) |
+| Sự kiện | Thêm, xem và sửa sự kiện. Có thể xóa cả sự kiện hoặc một lần diễn ra. Lịch tháng và danh sách sắp tới đọc các lần diễn ra trên máy. [API sự kiện](../../mobile/src/features/events/api/events.api.ts) |
+| Nhắc nhở | Xem, đặt, đổi giờ, tắt mốc và hoãn lần nhắc kế tiếp. App gọi hệ điều hành để đặt và hủy lịch. [API nhắc nhở](../../mobile/src/features/notifications/api/reminders.api.ts) |
+| Ngân sách | `saveBudget` và `getBudgetSummary` lưu và đọc ngân sách theo năm hoặc lần diễn ra. Hôm nay và Chi tiết sự kiện có phần xem VND. Form sự kiện có trường ngân sách mặc định. Giao diện #16 còn thiếu thao tác đặt/sửa ngân sách năm và từng lần diễn ra. [Hợp đồng ngân sách](../../docs/api/ngan-sach.md) |
 
 ## Phạm vi để giao việc
 
@@ -59,9 +71,30 @@ Các quyết định để sau gồm nguồn dữ liệu sản phẩm, việc á
 ## Quy tắc liên quan nhiều phần
 
 - Khách có thể quản lý người nhận, sự kiện, nhắc nhở và ý tưởng thủ công trên thiết bị. Luồng đăng nhập cần tính đến dữ liệu khách đã có trước đó.
-- Hồ sơ người nhận yêu cầu tên và mối quan hệ. Sở thích có thể bổ sung sau.
+- Theo #11, hồ sơ người nhận mới cần tên và ngày sinh hợp lệ đủ ngày, tháng, năm. Quan hệ, giới tính, sở thích và nghề nghiệp là tùy chọn. Hồ sơ cũ được giữ phần ngày sinh đã biết và có thể bổ sung phần còn thiếu. Chỉ tính tuổi khi có đủ ngày sinh. [Yêu cầu #11](issues/11.md#công-việc)
 - Ý tưởng quà có giá dự kiến. Việc ghi nhận mua hoặc tặng dùng giá thực tế cho lịch sử và tổng chi. Khi sửa luồng này, đối chiếu UC-09–13.
 - Mức giá Premium, giới hạn thuê bao và liên kết cửa hàng trong bản ý tưởng là phương án tham khảo. Khi issue phụ thuộc một giá trị cụ thể, dùng giá trị nhóm đã chốt trong issue hoặc contract.
+
+## Bàn giao nghiệm thu backend GĐ1
+
+Nhánh `test/gd1-backend` bắt đầu từ `2ecfae431077bfa35402753fe7f66ec940269af9` của `nghiem-thu-gd1`. Cloud trong GĐ1 là API Spring Boot dùng PostgreSQL. Đội mobile tiếp nhận các luồng giao diện, SQLite và thông báo hệ điều hành. Commit `c6bcbfc` của PR #38 là tài liệu tham khảo cho đội mobile. [Hợp đồng HTTP và ranh giới GĐ1](../../docs/api/README.md#phạm-vi-http-và-sqlite-trong-gđ1) · [PR #38](https://github.com/Khangvu345/app-f5/pull/38)
+
+- #10/#13 đã thực nghiệm xác thực và vòng đời tài khoản email qua HTTP/PostgreSQL. PostgreSQL lưu tài khoản, `planType` và refresh token dạng băm. Bốn hạn mức Khách được tính ngoại tuyến theo bản cài. Trong lần thử đăng ký trên PostgreSQL mới, API trả `201`, `GET /users/me/settings` trả `FREE` và bảng `public.plan_limits` vẫn có 0 dòng. Việc cấu hình hạn mức và tính lượt AI theo tài khoản thuộc GĐ2. [Issue #17](https://github.com/Khangvu345/app-f5/issues/17)
+- #11/#14 đã có CRUD cloud cho người nhận, sở thích, quà và khoản chi. Đã chạy các ca HTTP riêng. Phần cloud chưa được thực nghiệm trong luồng ứng dụng GĐ1, vốn dùng SQLite. #12/#15/#16 có schema PostgreSQL và hợp đồng OpenAPI tham chiếu, chưa có HTTP controller. [Trạng thái theo nhóm API](../../docs/api/README.md#phạm-vi-http-và-sqlite-trong-gđ1)
+
+- Backend với JDK 25 và PostgreSQL 18 đạt 37/37 test. Cả 4 ca `PostgresBackendTest` đều chạy, gồm ba lịch sử Flyway và một ca HTTP. Các tác vụ `openApiValidate`, `openApiGenerate` và `generateMobileApi` thành công.
+- `PostgresBackendTest.servesAccountLifecycleOverHttpWithExactIdsAndIsolatedDeletion` kiểm trên HTTP thật với hai tài khoản trong database thử riêng. Ca này xác nhận ID lớn là chuỗi, các trường xuất tài khoản, refresh xoay token, logout thu hồi phiên refresh, giữ phiên khi xóa sai mật khẩu, biên nhận xác nhận xóa và tài khoản B còn hoạt động. [Mã test](../src/test/java/com/example/backend/PostgresBackendTest.java)
+- Từ thư mục `backend`, đặt `GIFTMATE_TEST_POSTGRES_PORT` và `GIFTMATE_TEST_POSTGRES_PASSWORD`, rồi chạy `./gradlew test --tests '*PostgresBackendTest' --rerun-tasks` để chạy lại nhóm PostgreSQL. [Thiết lập kiểm thử](../README.md)
+
+| Issue | Phần chuyển đội mobile |
+| --- | --- |
+| [#10](issues/10.md#bàn-giao-nghiệm-thu-backend-gđ1) | Phiên ngoại tuyến, nhập hồ sơ Khách → Free, tách A/B và hạn mức bản cài |
+| [#11](issues/11.md#bàn-giao-nghiệm-thu-backend-gđ1) | Migration SQLite, ngày sinh và tuổi, sở thích và nghề nghiệp |
+| [#12](issues/12.md#bàn-giao-nghiệm-thu-backend-gđ1) | Lịch lặp khi xem năm xa, giữ ID khi sửa ngày |
+| [#13](issues/13.md#bàn-giao-nghiệm-thu-backend-gđ1) | Tích hợp SecureStore, refresh/logout, xuất JSON và dọn hồ sơ/lịch sau xóa |
+| [#14](issues/14.md#bàn-giao-nghiệm-thu-backend-gđ1) | Chặn chuyển trạng thái sai và cảnh báo trùng trên các lối ghi quà |
+| [#15](issues/15.md#bàn-giao-nghiệm-thu-backend-gđ1) | Phục hồi ca gián đoạn khi hoãn, quyền và thông báo thật trên thiết bị |
+| [#16](issues/16.md#bàn-giao-nghiệm-thu-backend-gđ1) | Cảnh báo ở ngưỡng, tổng năm khi lịch trống và cổng đăng nhập Khách |
 
 ## Khi nhận issue
 

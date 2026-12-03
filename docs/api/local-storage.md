@@ -1,5 +1,7 @@
 # Bàn giao lưu trữ cục bộ cho các module
 
+Các API trong trang này thuộc mobile GĐ1. SQLite v2 là mốc của nhánh `test/gd1-backend`. Migration sau v2 và các ca UI/thiết bị cần đội mobile tiếp tục nghiệm thu theo từng issue. [Bàn giao theo issue](../../backend/ai-docs/PROJECT.md#bàn-giao-nghiệm-thu-backend-gđ1)
+
 Các module #11, #12, #14 và #15 dùng `@/services/storage/local-storage`; kiểu nằm ở `@/types/local-storage`. SQLite v2 cấp ID số nguyên 64 bit riêng theo bảng và file. Tại biên TypeScript, đọc `CAST(local_id AS TEXT)` và bind ID bằng chuỗi thập phân. ID tài khoản từ API cũng đi qua dạng chuỗi.
 
 - `openGuestProfile()` mở hồ sơ khách. `openAccountProfile(serverUserId)` mở hồ sơ của đúng tài khoản. `linkGuestProfile(serverUserId, sourceProfile?)` liên kết hoặc nhập hồ sơ khách sau khi xác thực. Lưu hồ sơ khách gốc và luôn truyền `sourceProfile` đó khi thử lại, kể cả sau khởi động lại, để không liên kết nhầm hồ sơ khách mới. Lịch sử liên kết bền vững giúp thử lại cùng nguồn và tài khoản an toàn, đồng thời từ chối liên kết nguồn đó với tài khoản khác; nếu lỗi, giữ dữ liệu để thử lại. Việc này là cục bộ, không gọi `/auth/sync`.

@@ -4,10 +4,15 @@ import static com.example.backend.gift.GiftDtos.*;
 import static com.example.backend.recipient.RecipientDtos.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.http.HttpMethod.DELETE;
+import static org.springframework.http.HttpMethod.GET;
+import static org.springframework.http.HttpMethod.POST;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import com.example.backend.auth.AuthService;
 import com.example.backend.auth.dto.RegisterRequest;
@@ -16,13 +21,18 @@ import com.example.backend.gift.GiftService;
 import com.example.backend.recipient.RecipientService;
 import com.example.backend.user.UserService;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import tools.jackson.databind.JsonNode;
 
 @EnabledIfEnvironmentVariable(named = "GIFTMATE_TEST_POSTGRES_PORT", matches = "[0-9]+")
 class PostgresBackendTest {
@@ -32,6 +42,99 @@ class PostgresBackendTest {
     @ParameterizedTest
     @ValueSource(strings = {"fresh", "migration", "auth-history"})
     void startsAndServesAccountAndGiftOperations(String history) {
+        withDatabase(history, app -> {
+            UserService users = app.getBean(UserService.class);
+            if (!history.equals("fresh")) {
+                assertThat(users.settings(1L).planType()).isEqualTo("PREMIUM");
+                assertThat(app.getBean(JdbcTemplate.class).queryForObject("""
+                        SELECT user_id FROM oauth_identities WHERE provider = 'APPLE' AND subject = 'existing'
+                        """, Long.class)).isEqualTo(1L);
+            }
+            String userId = app.getBean(AuthService.class).register(
+                    new RegisterRequest("Lan", "lan@example.invalid", "giftmate-test")).user().id();
+            long id = Long.parseLong(userId);
+            assertThat(users.update(id, "Lan Anh").displayName()).isEqualTo("Lan Anh");
+            assertThat(users.settings(id).displayName()).isEqualTo("Lan Anh");
+            checkGiftsAndExpenses(app, id);
+            String secret = "a".repeat(64);
+            users.delete(id, "giftmate-test", secret);
+            assertThat(users.deletionCompleted(secret)).isTrue();
+            assertThat(app.getBean(JdbcTemplate.class).queryForObject(
+                    "SELECT display_name FROM user_settings WHERE user_id = ?", String.class, id))
+                    .isEqualTo("Deleted account");
+        });
+    }
+
+    @Test
+    void servesAccountLifecycleOverHttpWithExactIdsAndIsolatedDeletion() {
+        withDatabase("fresh", app -> {
+            app.getBean(JdbcTemplate.class).execute(
+                    "ALTER TABLE users ALTER COLUMN id RESTART WITH 9007199254740993");
+            String port = app.getEnvironment().getRequiredProperty("local.server.port");
+            RestTestClient http = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port + "/api/v1").build();
+            String alicePassword = "account-test";
+            var credentials = Map.of("email", "alice@example.invalid", "password", alicePassword);
+            JsonNode alice = request(http, POST, "/auth/register", null, Map.of(
+                    "displayName", "Alice", "email", credentials.get("email"), "password", alicePassword), 201);
+            JsonNode bob = request(http, POST, "/auth/register", null, Map.of(
+                    "displayName", "Bob", "email", "bob@example.invalid", "password", "another-test"), 201);
+            JsonNode aliceId = alice.at("/user/id");
+            assertThat(aliceId.isString()).isTrue();
+            assertThat(aliceId.asString()).isEqualTo("9007199254740993");
+            assertThat(bob.at("/user/id").stringValue()).isEqualTo("9007199254740994");
+
+            JsonNode export = request(http, GET, "/users/me/export?format=json",
+                    alice.get("accessToken").asString(), null, 200);
+            assertThat(export.propertyNames()).containsExactlyInAnyOrder("user", "settings", "exportedAt");
+            assertThat(export.path("user").propertyNames()).containsExactlyInAnyOrder(
+                    "id", "email", "displayName", "role", "status", "planType", "canDeleteWithPassword");
+            assertThat(export.path("settings").propertyNames()).containsExactlyInAnyOrder("displayName", "planType");
+            assertThat(export.at("/user/id")).isEqualTo(aliceId);
+
+            var original = Map.of("refreshToken", alice.get("refreshToken").asString());
+            JsonNode refreshed = request(http, POST, "/auth/refresh", null, original, 200);
+            var rotated = Map.of("refreshToken", refreshed.get("refreshToken").asString());
+            assertThat(rotated).isNotEqualTo(original);
+            assertThat(refreshed.at("/user/id")).isEqualTo(aliceId);
+            assertThat(request(http, POST, "/auth/refresh", null, original, 401).path("code").asString())
+                    .isEqualTo("INVALID_REFRESH_TOKEN");
+            request(http, POST, "/auth/logout", refreshed.get("accessToken").asString(), rotated, 204);
+            assertThat(request(http, POST, "/auth/refresh", null, rotated, 401).path("code").asString())
+                    .isEqualTo("INVALID_REFRESH_TOKEN");
+
+            JsonNode signedIn = request(http, POST, "/auth/login", null, credentials, 200);
+            String access = signedIn.get("accessToken").asString();
+            String secret = "a".repeat(64);
+            var receipt = Map.of("deletionSecret", secret);
+            var rejected = Map.of("password", "wrong-password", "deletionSecret", secret);
+            assertThat(request(http, DELETE, "/users/me", access, rejected, 401).path("code").asString())
+                    .isEqualTo("WRONG_PASSWORD");
+            assertThat(request(http, GET, "/users/me", access, null, 200).path("id")).isEqualTo(aliceId);
+            assertThat(request(http, POST, "/users/deletion-status", null, receipt, 200)
+                    .get("deleted").booleanValue()).isFalse();
+            var confirmed = Map.of("password", alicePassword, "deletionSecret", secret);
+            request(http, DELETE, "/users/me", access, confirmed, 204);
+            assertThat(request(http, POST, "/users/deletion-status", null, receipt, 200)
+                    .get("deleted").booleanValue()).isTrue();
+            assertThat(request(http, GET, "/users/me", access, null, 401).path("code").asString())
+                    .isEqualTo("ACCOUNT_INACTIVE");
+            var deletedSession = Map.of("refreshToken", signedIn.get("refreshToken").asString());
+            assertThat(request(http, POST, "/auth/refresh", null, deletedSession, 401).path("code").asString())
+                    .isEqualTo("INVALID_REFRESH_TOKEN");
+            JsonNode other = request(http, GET, "/users/me", bob.get("accessToken").asString(), null, 200);
+            assertThat(other.path("id")).isEqualTo(bob.at("/user/id"));
+        });
+    }
+
+    private JsonNode request(RestTestClient client, HttpMethod method, String path, String bearer,
+                             Map<String, String> body, int status) {
+        var request = client.method(method).uri(path);
+        if (bearer != null) request.headers(headers -> headers.setBearerAuth(bearer));
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).body(body);
+        return request.exchange().expectStatus().isEqualTo(status).returnResult(JsonNode.class).getResponseBody();
+    }
+
+    private void withDatabase(String history, Consumer<ConfigurableApplicationContext> verify) {
         String database = "giftmate_test_" + UUID.randomUUID().toString().replace("-", "");
         JdbcTemplate admin = jdbc("postgres");
         admin.execute("CREATE DATABASE " + database);
@@ -43,25 +146,7 @@ class PostgresBackendTest {
                     "--server.port=0", "--spring.datasource.url=" + baseUrl + database,
                     "--spring.datasource.username=postgres", "--spring.datasource.password=" + password,
                     "--app.jwt.secret=giftmate-integration-test-signing-secret")) {
-                UserService users = app.getBean(UserService.class);
-                if (!history.equals("fresh")) {
-                    assertThat(users.settings(1L).planType()).isEqualTo("PREMIUM");
-                    assertThat(jdbc(database).queryForObject("""
-                            SELECT user_id FROM oauth_identities WHERE provider = 'APPLE' AND subject = 'existing'
-                            """, Long.class)).isEqualTo(1L);
-                }
-                String userId = app.getBean(AuthService.class).register(
-                        new RegisterRequest("Lan", "lan@example.invalid", "giftmate-test")).user().id();
-                long id = Long.parseLong(userId);
-                assertThat(users.update(id, "Lan Anh").displayName()).isEqualTo("Lan Anh");
-                assertThat(users.settings(id).displayName()).isEqualTo("Lan Anh");
-                checkGiftsAndExpenses(app, id);
-                String secret = "a".repeat(64);
-                users.delete(id, "giftmate-test", secret);
-                assertThat(users.deletionCompleted(secret)).isTrue();
-                assertThat(jdbc(database).queryForObject(
-                        "SELECT display_name FROM user_settings WHERE user_id = ?", String.class, id))
-                        .isEqualTo("Deleted account");
+                verify.accept(app);
             }
         } finally {
             admin.execute("DROP DATABASE " + database + " WITH (FORCE)");

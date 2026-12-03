@@ -21,7 +21,7 @@ export interface EventDetailData {
   occurrence: OccurrenceItem | null;
   tasks: EventTask[];
   gifts: GiftIdeaItem[];
-  budget: OccurrenceBudget;
+  budget: OccurrenceBudget | null;
   reminders: ReminderRule[];
 }
 
@@ -42,14 +42,17 @@ async function loadDetail(
       occurrence,
       tasks: [],
       gifts: [],
-      budget: { planned: event.defaultBudget, spent: 0 },
+      budget:
+        profile.serverUserId === null
+          ? null
+          : { budgetAmountX100: null, actualSpendX100: '0', percent: null, alert: null },
       reminders,
     };
   }
   const [tasks, gifts, budget] = await Promise.all([
     listTasks(profile, occurrence.id),
     listOccurrenceGifts(profile, occurrence.id),
-    getOccurrenceBudget(profile, occurrence.id, event.defaultBudget),
+    profile.serverUserId === null ? null : getOccurrenceBudget(profile, occurrence.id),
   ]);
   return { event, occurrence, tasks, gifts, budget, reminders };
 }

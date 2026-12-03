@@ -7,6 +7,7 @@ Module quản lý sự kiện, người nhận của từng dịp, lịch tháng
 - `createEvent` gọi `guardedCreateEvent` để ghi sự kiện, ít nhất một người nhận gồm người nhận chính, và các lần diễn ra trong cùng giao dịch. Khách có 3 lượt tạo sự kiện thành công trên mỗi bản cài.
 - Lịch tháng và danh sách dịp sắp tới đọc `event_occurrences`. `local_date` là ngày dương lịch theo dạng `YYYY-MM-DD`. Quy tắc lịch hỗ trợ dịp một lần hoặc lặp hằng năm, ngày âm và ngày dương, cùng chính sách `FEB28`, `MAR01` hoặc `SKIP` cho ngày 29/2.
 - Khi dời ngày hoặc xóa dịp, module yêu cầu [module nhắc nhở](../notifications/README.md) đối soát các lịch trên thiết bị.
+- Hôm nay lấy tổng VND theo năm kể cả khi lịch trống. Chi tiết sự kiện lấy tổng VND theo ID của lần diễn ra đang mở. Hai màn hình dùng trạng thái cảnh báo của dịch vụ ngân sách và mời Khách đăng nhập ở phần ngân sách. [Tích hợp ngân sách GĐ1](../../../../docs/api/ngan-sach.md#tích-hợp-gđ1)
 
 ## Quyết định dùng cho các issue sau
 

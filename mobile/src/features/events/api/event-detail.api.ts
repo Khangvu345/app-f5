@@ -1,4 +1,6 @@
-import { queryAll, queryFirst, toLocalId, withProfileDb } from '@/services/storage/local-db';
+import { assertActiveBudgetProfile } from '@/services/storage/budget-access';
+import { getBudgetSummary } from '@/services/storage/budget-read';
+import { queryAll, toLocalId, withProfileDb } from '@/services/storage/local-db';
 import type { LocalProfile } from '@/types/local-storage';
 
 import type { EventTask, GiftIdeaItem, OccurrenceBudget } from '../types/events.types';
@@ -103,26 +105,22 @@ export async function listOccurrenceGifts(
   );
 }
 
-/** Ngân sách của lần diễn ra: ưu tiên mục EVENT, nếu chưa có thì dùng ngân sách mặc định của sự kiện. */
+/** Đọc ngân sách và thực chi (VND) của lần diễn ra. */
 export async function getOccurrenceBudget(
   profile: LocalProfile,
   occurrenceId: string,
-  defaultBudget: number | null,
 ): Promise<OccurrenceBudget> {
-  const budget = await queryFirst<{ amountX100: number }>(
+  assertActiveBudgetProfile(profile);
+  const summary = await getBudgetSummary({
     profile,
-    `SELECT amount_x100 AS amountX100 FROM budgets
-     WHERE scope_type = 'EVENT' AND occurrence_id = ? AND currency = 'VND' AND deleted_at IS NULL`,
-    [toLocalId(occurrenceId)],
-  );
-  const spend = await queryFirst<{ spentX100: number }>(
-    profile,
-    `SELECT actual_spend_x100 AS spentX100 FROM v_occurrence_spend
-     WHERE occurrence_id = ? AND currency = 'VND'`,
-    [toLocalId(occurrenceId)],
-  );
+    scope: { type: 'EVENT', occurrenceId: toLocalId(occurrenceId) },
+    currency: 'VND',
+  });
+  assertActiveBudgetProfile(profile);
   return {
-    planned: budget ? budget.amountX100 / 100 : defaultBudget,
-    spent: spend ? spend.spentX100 / 100 : 0,
+    budgetAmountX100: summary.budgetAmountX100,
+    actualSpendX100: summary.actualSpendX100,
+    percent: summary.percent,
+    alert: summary.alert,
   };
 }

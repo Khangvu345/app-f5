@@ -18,7 +18,7 @@ interface QueryResult<T> {
  */
 export function useProfileQuery<T>(load: (profile: LocalProfile) => Promise<T>): QueryResult<T> {
   const profile = useAuthStore((s) => s.profile);
-  const [state, setState] = useState<LoadState<T>>({ status: 'loading' });
+  const [result, setResult] = useState<{ profile: LocalProfile; state: LoadState<T> } | null>(null);
   const requestRef = useRef(0);
 
   const run = useCallback(() => {
@@ -27,21 +27,35 @@ export function useProfileQuery<T>(load: (profile: LocalProfile) => Promise<T>):
     const request = requestRef.current;
     load(profile)
       .then((data) => {
-        if (request === requestRef.current) setState({ status: 'ready', data });
+        if (request === requestRef.current && useAuthStore.getState().profile === profile) {
+          setResult({ profile, state: { status: 'ready', data } });
+        }
       })
       .catch(() => {
-        if (request === requestRef.current) {
-          setState({ status: 'error', message: 'Không tải được dữ liệu. Vui lòng thử lại.' });
+        if (request === requestRef.current && useAuthStore.getState().profile === profile) {
+          setResult({
+            profile,
+            state: { status: 'error', message: 'Không tải được dữ liệu. Vui lòng thử lại.' },
+          });
         }
       });
   }, [profile, load]);
 
-  useFocusEffect(run);
+  useFocusEffect(
+    useCallback(() => {
+      run();
+      return () => {
+        requestRef.current += 1;
+      };
+    }, [run]),
+  );
 
   const reload = useCallback(() => {
-    setState({ status: 'loading' });
+    setResult(null);
     run();
   }, [run]);
 
+  const state =
+    result && result.profile === profile ? result.state : { status: 'loading' as const };
   return { state, reload };
 }

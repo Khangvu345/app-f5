@@ -1,3 +1,5 @@
+import type { BudgetSummary } from '@/types/budget';
+
 export type EventType =
   'BIRTHDAY' | 'ANNIVERSARY' | 'WEDDING' | 'GRADUATION' | 'HOLIDAY' | 'CUSTOM';
 export type OccasionType = 'BIRTHDAY' | 'ANNIVERSARY' | 'HOLIDAY' | 'OTHER';
@@ -103,10 +105,10 @@ export interface GiftIdeaItem {
   recipientName: string;
 }
 
-export interface OccurrenceBudget {
-  planned: number | null;
-  spent: number;
-}
+export type OccurrenceBudget = Pick<
+  BudgetSummary,
+  'budgetAmountX100' | 'actualSpendX100' | 'percent' | 'alert'
+>;
 
 /** Giá trị đang nhập trong biểu mẫu (chuỗi cho các ô số). */
 export interface EventFormFields {

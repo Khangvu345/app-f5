@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -17,7 +18,7 @@ import { setTaskDone } from '../api/event-detail.api';
 import { useHome, type HomeData } from '../hooks/useHome';
 import { EVENT_TYPE_ICONS } from '../types/events.types';
 import { daysUntil, formatDate, formatDayLabel, formatDaysUntil, parseYmd } from '../utils/dates';
-import { formatMoney, progressPercent } from '../utils/format';
+import { formatBudgetVnd, progressPercent } from '../utils/format';
 
 import { OccurrenceRow, openOccurrence } from './OccurrenceRow';
 import { ProgressBar } from './ProgressBar';
@@ -103,30 +104,37 @@ function TodayTasks({ data, onToggle }: { data: HomeData; onToggle: (id: string)
 }
 
 function BudgetCard({ data }: { data: HomeData }) {
-  const { amount, spent } = data.budget;
   const year = parseYmd(data.today).year;
-  const percent = amount ? progressPercent(spent, amount) : 0;
+  if (!data.budget) {
+    return (
+      <Card style={styles.sectionCard}>
+        <Text style={styles.cardTitle}>{`Ngân sách năm ${year}`}</Text>
+        <Button title="Đăng nhập để xem ngân sách" onPress={() => router.push('/(auth)/login')} />
+      </Card>
+    );
+  }
+  const { budgetAmountX100, actualSpendX100, percent, alert: isAlert } = data.budget;
   return (
     <Card style={styles.sectionCard}>
       <View style={styles.progressLabels}>
         <Text style={styles.cardTitle}>{`Ngân sách năm ${year}`}</Text>
-        {amount ? <Text style={styles.progressValue}>{`${percent}%`}</Text> : null}
+        {percent !== null ? <Text style={styles.progressValue}>{`${percent}%`}</Text> : null}
       </View>
-      {amount ? (
+      {budgetAmountX100 !== null && percent !== null ? (
         <>
           <ProgressBar
             percent={percent}
             label={`Đã chi ${percent}% ngân sách năm`}
-            tone={spent > amount ? 'danger' : 'primary'}
+            tone={isAlert ? 'danger' : 'primary'}
           />
           <Text
             style={styles.muted}
-          >{`Đã chi ${formatMoney(spent)} / ${formatMoney(amount)}`}</Text>
+          >{`Đã chi ${formatBudgetVnd(actualSpendX100)} / ${formatBudgetVnd(budgetAmountX100)}`}</Text>
         </>
       ) : (
         <Text style={styles.muted}>
-          {spent > 0
-            ? `Đã chi ${formatMoney(spent)}. Bạn chưa đặt ngân sách cho năm nay.`
+          {actualSpendX100 !== '0'
+            ? `Đã chi ${formatBudgetVnd(actualSpendX100)}. Bạn chưa đặt ngân sách cho năm nay.`
             : 'Bạn chưa đặt ngân sách cho năm nay.'}
         </Text>
       )}
@@ -151,13 +159,16 @@ export function HomeScreen() {
     const data = state.data;
     if (!data.hasEvents || !data.next) {
       return (
-        <EmptyState
-          icon="calendar-outline"
-          title="Chưa có sự kiện sắp tới"
-          description="Thêm sinh nhật, kỷ niệm hay ngày lễ để GiftMate nhắc bạn chuẩn bị quà đúng lúc."
-          actionTitle="Thêm sự kiện"
-          onAction={() => router.push('/events/new')}
-        />
+        <ScrollView contentContainerStyle={styles.content}>
+          <BudgetCard data={data} />
+          <EmptyState
+            icon="calendar-outline"
+            title="Chưa có sự kiện sắp tới"
+            description="Thêm sinh nhật, kỷ niệm hay ngày lễ để GiftMate nhắc bạn chuẩn bị quà đúng lúc."
+            actionTitle="Thêm sự kiện"
+            onAction={() => router.push('/events/new')}
+          />
+        </ScrollView>
       );
     }
     return (

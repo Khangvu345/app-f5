@@ -6,6 +6,7 @@ Module xử lý đăng ký, đăng nhập và cấp access token. Bắt đầu t
 - Đăng ký, đăng nhập và refresh trả access token, refresh token cùng thông tin user. Refresh token được lưu dạng hash, xoay một lần khi refresh và có hạn 30 ngày. Logout thu hồi refresh token gửi kèm của tài khoản; access token còn hiệu lực đến hết hạn.
 - Auth dùng dữ liệu tài khoản của [module user](../user/README.md). Khi sửa thông tin user trong phản hồi hoặc cấu trúc token, kiểm tra cả nơi mobile sử dụng.
 - Khi thay đổi xử lý lỗi, đối chiếu mã lỗi, HTTP status và quy ước lỗi trong [CONVENTIONS.md](../../../CONVENTIONS.md).
+- API bảo vệ trả `401 UNAUTHENTICATED` cùng `WWW-Authenticate` khi Bearer token bị từ chối. `ACCOUNT_INACTIVE`, `INVALID_REFRESH_TOKEN` và `WRONG_PASSWORD` có cách xử lý riêng trong mobile. [Các mã lỗi tài khoản](../../../../docs/api/README.md#bàn-giao-fe-tài-khoản-và-dữ-liệu-trên-máy)
 
 ## Quyết định dùng cho các issue sau
 Ghi quyết định đã được xác nhận tại đây khi phát sinh, kèm lý do và issue nguồn.

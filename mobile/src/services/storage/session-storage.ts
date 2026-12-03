@@ -16,6 +16,9 @@ export const sessionStorage = {
       if (
         typeof session.accessToken !== 'string' ||
         typeof session.expiresAt !== 'number' ||
+        !Number.isFinite(session.expiresAt) ||
+        (session.refreshToken !== undefined &&
+          (typeof session.refreshToken !== 'string' || !session.refreshToken.trim())) ||
         typeof session.pendingLink !== 'boolean' ||
         (session.pendingLink &&
           (!session.pendingSource ||
@@ -26,6 +29,8 @@ export const sessionStorage = {
         !/^\d+$/.test(session.user.id) ||
         typeof session.user.displayName !== 'string' ||
         (session.user.email !== null && typeof session.user.email !== 'string') ||
+        (session.user.canDeleteWithPassword !== undefined &&
+          typeof session.user.canDeleteWithPassword !== 'boolean') ||
         !['FREE', 'PREMIUM'].includes(session.user.planType)
       ) {
         return null;

@@ -1,6 +1,6 @@
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -56,6 +56,14 @@ export default function ProfileScreen() {
     }
   };
 
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (e) {
+      Alert.alert('Đăng xuất', toApiError(e).message);
+    }
+  };
+
   return (
     <Screen isFlush edges={['left', 'right']}>
       <Header variant="bar" title="Cá nhân" />
@@ -93,11 +101,11 @@ export default function ProfileScreen() {
           <View style={styles.actions}>
             <Button title="Thử nhập lại dữ liệu" onPress={() => void handleRetry()} />
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Button title="Hủy phiên chờ" variant="secondary" onPress={() => void logout()} />
+            <Button title="Hủy phiên chờ" variant="secondary" onPress={() => void handleLogout()} />
           </View>
         ) : null}
         {user ? (
-          <Button title="Đăng xuất" variant="secondary" onPress={() => void logout()} />
+          <Button title="Đăng xuất" variant="secondary" onPress={() => void handleLogout()} />
         ) : (
           <Link href="/(auth)/login" style={styles.link}>
             Đăng nhập hoặc đăng ký

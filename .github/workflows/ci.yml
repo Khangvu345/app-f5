@@ -33,6 +33,14 @@ jobs:
 
   backend-check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: giftmate-ci
+        ports:
+          - 5432/tcp
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
     defaults:
       run:
         working-directory: backend
@@ -49,6 +57,9 @@ jobs:
           cache: gradle
 
       - name: Test backend
+        env:
+          GIFTMATE_TEST_POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
+          GIFTMATE_TEST_POSTGRES_PASSWORD: giftmate-ci
         run: ./gradlew openApiValidate generateMobileApi test --no-daemon
   
   commit-check:

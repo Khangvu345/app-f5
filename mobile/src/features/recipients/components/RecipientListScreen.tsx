@@ -19,10 +19,15 @@ import { RecipientRow } from './RecipientRow';
 
 export function RecipientListScreen() {
   const profile = useAuthStore((state) => state.profile);
+  const loadedProfile = useRecipientsStore((state) => state.profileDbName);
   const items = useRecipientsStore((state) => state.items);
   const status = useRecipientsStore((state) => state.status);
-  const query = useRecipientsStore((state) => state.query);
-  const relationship = useRecipientsStore((state) => state.relationship);
+  const query = useRecipientsStore((state) =>
+    state.profileDbName === profile?.dbName ? state.query : '',
+  );
+  const relationship = useRecipientsStore((state) =>
+    state.profileDbName === profile?.dbName ? state.relationship : null,
+  );
   const load = useRecipientsStore((state) => state.load);
   const setQuery = useRecipientsStore((state) => state.setQuery);
   const setRelationship = useRecipientsStore((state) => state.setRelationship);
@@ -38,7 +43,9 @@ export function RecipientListScreen() {
   );
 
   function renderBody() {
-    if (!profile || status === 'idle' || status === 'loading') return <Loading />;
+    if (!profile || profile.dbName !== loadedProfile || status === 'idle' || status === 'loading') {
+      return <Loading />;
+    }
     if (status === 'error') {
       return <ErrorState message="Không tải được danh sách người nhận." onRetry={reload} />;
     }

@@ -24,7 +24,7 @@ Tab **Sổ quà** mở dữ liệu của hồ sơ đang dùng. Có thể chọn 
 
 ## Dữ liệu đối soát cho #16
 
-Trên database SQLite thử trống, chạy [schema v2](../../../src/main/resources/db/setup/03-local.sql), rồi chạy [dữ liệu mẫu](../../../src/main/resources/db/test-data/14-chi-phi-local.sql). Giá trị dưới đây là số nguyên nhân 100 trong view.
+Trên database SQLite thử trống, chạy [schema SQLite hiện hành](../../../src/main/resources/db/setup/03-local.sql), rồi chạy [dữ liệu mẫu](../../../src/main/resources/db/test-data/14-chi-phi-local.sql). Giá trị dưới đây là số nguyên nhân 100 trong view.
 
 | Phạm vi | USD | VND |
 | --- | ---: | ---: |

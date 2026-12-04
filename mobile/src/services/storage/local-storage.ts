@@ -8,11 +8,7 @@ import type {
   TrialKind,
 } from '@/types/local-storage';
 
-import {
-  LOCAL_MIGRATION_PREPARE_V1,
-  LOCAL_MIGRATION_RESTORE_V2,
-  LOCAL_SCHEMA,
-} from './local-schema';
+import { openProfileDatabase, OccupiedProfileFileError } from './profile-db';
 import { mergeProfiles } from './profile-merge';
 
 export type { LocalProfile } from '@/types/local-storage';
@@ -46,51 +42,9 @@ function validOwner(owner: string): void {
     throw new Error('Invalid account ID');
   }
 }
-class OccupiedProfileFileError extends Error {}
-
-async function initialize(
-  id: number,
-  expectedOwner?: string | null,
-  allowExisting = true,
-): Promise<void> {
-  const db = await SQLite.openDatabaseAsync(name(id), { useNewConnection: true });
-  try {
-    await db.execAsync(
-      'PRAGMA busy_timeout=10000; PRAGMA journal_mode=DELETE; PRAGMA foreign_keys=ON',
-    );
-    const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (!allowExisting && version?.user_version !== 0) {
-      throw new OccupiedProfileFileError('Profile file already exists without a registry entry');
-    }
-    if (
-      expectedOwner !== undefined &&
-      (version?.user_version === 1 || version?.user_version === 2)
-    ) {
-      const profile = await db.getFirstAsync<{ server_user_id: string | null }>(
-        'SELECT server_user_id FROM local_profile WHERE slot=1',
-      );
-      if (!profile || profile.server_user_id !== expectedOwner) {
-        throw new Error('Profile owner does not match registry');
-      }
-    } else if (expectedOwner && version?.user_version === 0) {
-      throw new Error('Account profile file is missing');
-    }
-    if (version?.user_version === 0 || version?.user_version === 1) {
-      try {
-        if (version.user_version === 1) await db.execAsync(LOCAL_MIGRATION_PREPARE_V1);
-        await db.execAsync(LOCAL_SCHEMA);
-        if (version.user_version === 1) await db.execAsync(LOCAL_MIGRATION_RESTORE_V2);
-      } catch (error) {
-        await db.execAsync('ROLLBACK').catch(() => undefined);
-        await db.execAsync('PRAGMA foreign_keys=ON');
-        const current = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-        // Another opener may have completed the same upgrade while this connection waited.
-        if (current?.user_version !== 2) throw error;
-      }
-    } else if (version?.user_version !== 2) throw new Error('Unsupported profile schema');
-  } finally {
-    await db.closeAsync();
-  }
+async function initialize(id: number, expectedOwner?: string | null, allowExisting = true) {
+  const db = await openProfileDatabase(name(id), expectedOwner, allowExisting);
+  await db.closeAsync();
 }
 async function attach(db: SQLite.SQLiteDatabase, id: number, alias: string): Promise<void> {
   await db.runAsync(
@@ -197,6 +151,7 @@ export async function linkGuestProfile(
       'SELECT id FROM profiles WHERE owner=?',
       serverUserId,
     );
+    await initialize(sourceId, null);
     await attach(db, sourceId, 'source');
     if (existing && existing.id !== sourceId) {
       await initialize(existing.id, serverUserId);

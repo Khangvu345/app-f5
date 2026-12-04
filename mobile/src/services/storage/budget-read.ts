@@ -1,9 +1,9 @@
-import * as SQLite from 'expo-sqlite';
+import type * as SQLite from 'expo-sqlite';
 
 import type { BudgetScope, BudgetSummary, GetBudgetSummaryInput } from '@/types/budget';
 import { BudgetError, computeDisplayPercent, shouldAlert } from '@/types/budget';
 
-import { assertActiveBudgetProfile } from './budget-access';
+import { assertActiveBudgetProfile, openBudgetDatabase } from './budget-access';
 
 async function readActualSpend(
   db: SQLite.SQLiteDatabase,
@@ -50,9 +50,8 @@ export async function getBudgetSummary(input: GetBudgetSummaryInput): Promise<Bu
 async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetSummary> {
   const { profile, scope, currency } = input;
 
-  const db = await SQLite.openDatabaseAsync(profile.dbName, { useNewConnection: true });
+  const db = await openBudgetDatabase(profile);
   try {
-    await db.execAsync('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON');
     await db.execAsync('BEGIN');
     try {
       // Kiểm tra tài khoản sở hữu file trước khi đọc.

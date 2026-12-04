@@ -21,11 +21,11 @@ export const AMOUNT_400_000_VND = '40000000';
 export const AMOUNT_450_000_VND = '45000000';
 
 // Seed dữ liệu nền cho một hồ sơ: một người nhận, một sự kiện và hai lần
-// diễn ra của cùng sự kiện đó. Chạy trên file hồ sơ đã có schema v2.
+// diễn ra của cùng sự kiện đó. Chạy trên file hồ sơ đã có schema v3.
 export function seedBudget16Base(db: DatabaseSync): void {
   db.exec(`PRAGMA foreign_keys = ON; BEGIN;
-    INSERT INTO recipients(local_id, name, relationship)
-      VALUES(${RECIPIENT_ID}, 'Linh', 'FRIEND');
+    INSERT INTO recipients(local_id, name, relationship, birth_day, birth_month, birth_year)
+      VALUES(${RECIPIENT_ID}, 'Linh', 'FRIEND', 20, 12, 2000);
     INSERT INTO events(local_id, anchor_recipient_id, title, event_type, original_day, original_month)
       VALUES(${EVENT_ID}, ${RECIPIENT_ID}, 'Sinh nhật Linh', 'BIRTHDAY', 20, 12);
     INSERT INTO event_recipients(event_id, recipient_id)

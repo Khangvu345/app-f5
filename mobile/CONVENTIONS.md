@@ -44,7 +44,7 @@ components → theme
 
 - Màn hình **không** gọi axios trực tiếp: gọi qua `services/api/*` hoặc store.
 - Logic nghiệp vụ nằm ở `store`/`services`, không nằm trong JSX.
-- Mỗi tính năng mới: thêm file API trong `services/api/`, kiểu trong `types/`, store nếu cần chia sẻ state, rồi mới làm màn hình.
+- Đặt client cho các lời gọi HTTP trong `services/api/`. CRUD cục bộ dùng SQLite theo hồ sơ qua tầng lưu trữ dùng chung. Màn hình gọi hàm của tính năng hoặc store.
 - **Không đặt test hay file phụ trợ trong `src/app/`** — mọi file ở đó đều trở thành route.
 
 ## 3. Đặt tên

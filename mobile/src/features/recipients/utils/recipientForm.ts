@@ -25,27 +25,29 @@ function parseInteger(text: string): number | null {
   return /^[0-9]+$/.test(trimmed) ? Number(trimmed) : null;
 }
 
-/** Ô trống hoàn toàn là hợp lệ (không có ngày sinh). Ngày và tháng phải đi cùng nhau. */
+/** Phân tích cả dữ liệu v2 chỉ có năm hoặc chỉ có ngày/tháng. */
 export function parseBirth(
   dayText: string,
   monthText: string,
   yearText: string,
 ): { parts: BirthParts; error: string | null } {
   const empty: BirthParts = { day: null, month: null, year: null };
-  if (!dayText.trim() && !monthText.trim() && !yearText.trim()) {
-    return { parts: empty, error: null };
-  }
-  if (!dayText.trim() || !monthText.trim()) {
-    return { parts: empty, error: 'Hãy nhập cả ngày và tháng sinh.' };
-  }
   const day = parseInteger(dayText);
   const month = parseInteger(monthText);
-  const year = yearText.trim() ? parseInteger(yearText) : null;
-  if (day === null || month === null || (yearText.trim() !== '' && year === null)) {
+  const year = parseInteger(yearText);
+  if (
+    (dayText.trim() && day === null) ||
+    (monthText.trim() && month === null) ||
+    (yearText.trim() && year === null)
+  ) {
     return { parts: empty, error: 'Ngày sinh chỉ gồm chữ số.' };
   }
   if (year !== null && (year < 1 || year > 9999)) {
     return { parts: empty, error: 'Năm sinh không hợp lệ.' };
+  }
+  if (day === null && month === null) return { parts: { day, month, year }, error: null };
+  if (day === null || month === null) {
+    return { parts: empty, error: 'Hãy nhập cả ngày và tháng sinh.' };
   }
   const probeYear = year ?? 2000;
   const probe = new Date(Date.UTC(2000, month - 1, day));
@@ -61,13 +63,31 @@ export function parseBirth(
   return { parts: { day, month, year }, error: null };
 }
 
-export function validateForm(values: RecipientFormValues): FormErrors {
+export function changesKnownBirth(previous: BirthParts, next: BirthParts): boolean {
+  return (
+    (previous.day !== null && previous.day !== next.day) ||
+    (previous.month !== null && previous.month !== next.month) ||
+    (previous.year !== null && previous.year !== next.year)
+  );
+}
+
+export function validateForm(values: RecipientFormValues, previous?: BirthParts): FormErrors {
   const errors: FormErrors = {};
   const name = values.name.trim();
   if (!name) errors.name = 'Hãy nhập tên hoặc cách gọi.';
   else if (name.length > NAME_MAX) errors.name = `Tên tối đa ${NAME_MAX} ký tự.`;
-  const birthError = parseBirth(values.birthDay, values.birthMonth, values.birthYear).error;
-  if (birthError) errors.birth = birthError;
+  const { parts, error } = parseBirth(values.birthDay, values.birthMonth, values.birthYear);
+  if (error) errors.birth = error;
+  else if (!previous && (parts.day === null || parts.month === null || parts.year === null)) {
+    errors.birth = 'Hãy nhập đủ ngày, tháng và năm sinh.';
+  } else if (
+    previous &&
+    ((previous.day !== null && parts.day === null) ||
+      (previous.month !== null && parts.month === null) ||
+      (previous.year !== null && parts.year === null))
+  ) {
+    errors.birth = 'Hãy giữ các phần ngày sinh đã biết.';
+  }
   if (values.notes.length > NOTES_MAX) errors.notes = `Ghi chú tối đa ${NOTES_MAX} ký tự.`;
   return errors;
 }
@@ -98,11 +118,13 @@ const INSERT_PREFERENCE =
  * Mọi câu lệnh đều bắt đầu bằng `INSERT INTO profile.`.
  */
 export function buildCreateStatements(values: RecipientFormValues): LocalStatement[] {
+  const errors = validateForm(values);
+  if (hasErrors(errors)) throw new Error(Object.values(errors)[0]);
   const { parts } = parseBirth(values.birthDay, values.birthMonth, values.birthYear);
   const notes = values.notes.trim();
   const statements: LocalStatement[] = [
     {
-      sql: 'INSERT INTO profile.recipients (name, relationship, age_group, birth_day, birth_month, birth_year, notes) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      sql: 'INSERT INTO profile.recipients (name, relationship, age_group, birth_day, birth_month, birth_year, notes, gender) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       params: [
         values.name.trim(),
         values.relationship,
@@ -111,6 +133,7 @@ export function buildCreateStatements(values: RecipientFormValues): LocalStateme
         parts.month,
         parts.year,
         notes ? notes : null,
+        values.gender?.trim() || null,
       ],
     },
   ];
@@ -119,6 +142,12 @@ export function buildCreateStatements(values: RecipientFormValues): LocalStateme
   }
   for (const value of normalizeTags(values.avoids)) {
     statements.push({ sql: INSERT_PREFERENCE, params: [PREFERENCE_CATEGORY, value, 'AVOID'] });
+  }
+  for (const occupation of normalizeTags(values.occupations ?? [])) {
+    statements.push({
+      sql: 'INSERT INTO profile.recipient_occupations (recipient_id, value) VALUES ((SELECT MAX(local_id) FROM profile.recipients), ?)',
+      params: [occupation],
+    });
   }
   return statements;
 }

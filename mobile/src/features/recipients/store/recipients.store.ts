@@ -8,6 +8,7 @@ import type { Relationship, RecipientListItem } from '../types/recipients.types'
 type ListStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 interface RecipientsState {
+  profileDbName: string | null;
   items: RecipientListItem[];
   status: ListStatus;
   query: string;
@@ -19,27 +20,35 @@ interface RecipientsState {
 }
 
 const INITIAL = {
+  profileDbName: null as string | null,
   items: [] as RecipientListItem[],
   status: 'idle' as ListStatus,
   query: '',
   relationship: null as Relationship | null,
 };
 
+let latestRequest = 0;
+
 export const useRecipientsStore = create<RecipientsState>((set, get) => ({
   ...INITIAL,
   async load(profile) {
-    // Giữ danh sách cũ khi tải lại để không nhấp nháy.
-    if (get().status !== 'ready') set({ status: 'loading' });
+    const request = ++latestRequest;
+    if (get().profileDbName !== profile.dbName) {
+      set({ ...INITIAL, profileDbName: profile.dbName, status: 'loading' });
+    } else if (get().status !== 'ready') set({ status: 'loading' });
     try {
       const items = await listRecipientItems(profile);
-      set({ items, status: 'ready' });
+      if (latestRequest === request) set({ items, status: 'ready' });
     } catch {
-      set({ status: 'error' });
+      if (latestRequest === request) set({ status: 'error' });
     }
   },
   setQuery: (query) => set({ query }),
   setRelationship: (relationship) => set({ relationship }),
-  reset: () => set(INITIAL),
+  reset: () => {
+    latestRequest++;
+    set(INITIAL);
+  },
 }));
 
 /** Lọc theo tên (không phân biệt hoa thường, bỏ dấu cách thừa) và theo quan hệ. */

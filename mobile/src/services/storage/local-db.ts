@@ -1,6 +1,8 @@
-import * as SQLite from 'expo-sqlite';
+import type * as SQLite from 'expo-sqlite';
 
 import type { LocalProfile, SqlValue } from '@/types/local-storage';
+
+import { openProfileDatabase } from './profile-db';
 
 /**
  * Truy cập SQLite của hồ sơ hiện tại cho các thao tác đọc và sửa/xóa.
@@ -13,9 +15,8 @@ export async function withProfileDb<T>(
   profile: LocalProfile,
   work: (db: ProfileDb) => Promise<T>,
 ): Promise<T> {
-  const db = await SQLite.openDatabaseAsync(profile.dbName, { useNewConnection: true });
+  const db = await openProfileDatabase(profile.dbName, profile.serverUserId);
   try {
-    await db.execAsync('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON');
     return await work(db);
   } finally {
     await db.closeAsync();

@@ -15,13 +15,15 @@ Module triển khai API người nhận và sở thích trên PostgreSQL. Đọc
 
 ## Ghi chú triển khai
 
+Ứng dụng GĐ1 đọc và ghi người nhận qua SQLite v3 trong file của hồ sơ đang mở. Form và màn hình tạo từ luồng quà dùng chung quy tắc ngày sinh và hạn mức Khách. Module gợi ý có thể lấy tuổi, giới tính, sở thích, điều cần tránh và toàn bộ nghề nghiệp qua `getRecipientDetail(profile, id)`. [Hướng dẫn tích hợp trên thiết bị](../../../../docs/api/local-storage.md#người-nhận-cho-12-14-và-18) · [Kết quả nghiệm thu #11](../../issues/11.md#bàn-giao-nghiệm-thu-backend-gđ1)
+
 Issue #11 ban đầu mô tả CRUD SQLite cục bộ và ghi nhận `/recipients` trong Swagger là hợp đồng cloud dự kiến. Theo yêu cầu bổ sung, phần backend cloud này được triển khai theo đúng đường dẫn, phương thức, tham số và DTO của Swagger; không thay thế CRUD SQLite trên thiết bị.
 
 ## Kiểm tra
 
 - `cd backend && ./gradlew test openApiValidate` — thành công.
 - Test dịch vụ bao gồm ngày sinh không hợp lệ, ngày nhuận khi thiếu năm, cập nhật một phần, ID lớn hơn giới hạn số nguyên an toàn JavaScript, quyền sở hữu và cập nhật trạng thái sở thích.
-- Chưa chạy kiểm thử tích hợp với PostgreSQL đang hoạt động.
+- Đã chạy đủ 4 ca `PostgresBackendTest` trên PostgreSQL 18. Phần người nhận trong bộ này gọi dịch vụ tạo người nhận, tìm theo tên và quan hệ, rồi đọc sở thích trực tiếp trên cơ sở dữ liệu thử. [Mã kiểm thử](../../../src/test/java/com/example/backend/PostgresBackendTest.java)
 
 ## Quyết định dùng cho các issue sau
 

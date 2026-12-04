@@ -1,4 +1,4 @@
--- GiftMate | SQLite trên điện thoại, phiên bản 2. Chạy từ thư mục db/setup:
+-- GiftMate | SQLite trên điện thoại, phiên bản 3. Chạy từ thư mục db/setup:
 --   sqlite3 -bail ":memory:" ".read 03-local.sql" ".read 04-kiem-tra-local.sql"
 -- Xem README-local.md để tạo file thử và tích hợp Expo. Flyway quản lý PostgreSQL ở ../migration.
 -- Chạy một lần trên file mới cho mỗi hồ sơ (khách hoặc tài khoản), ngoài giao dịch của bên gọi.
@@ -54,13 +54,13 @@ BEGIN
     WHERE key = NEW.key;
 END;
 
--- Hồ sơ người nhận. Tên và mối quan hệ bắt buộc.
+-- Hồ sơ người nhận. Tên và ngày sinh đầy đủ cho người nhận mới.
 CREATE TABLE recipients (
     local_id INTEGER PRIMARY KEY AUTOINCREMENT CHECK (local_id > 0),
     server_id TEXT UNIQUE,
     server_version INTEGER CHECK (server_version >= 1),
     name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 150),
-    relationship TEXT NOT NULL CHECK (relationship IN ('FAMILY', 'FRIEND', 'PARTNER', 'COLLEAGUE', 'TEACHER', 'OTHER')),
+    relationship TEXT CHECK (relationship IN ('FAMILY', 'FRIEND', 'PARTNER', 'COLLEAGUE', 'TEACHER', 'OTHER')),
     relationship_detail TEXT CHECK (length(relationship_detail) <= 100),
     age_group TEXT CHECK (age_group IN ('CHILD', 'TEEN', 'ADULT', 'SENIOR', 'UNKNOWN')),
     birth_day INTEGER CHECK (birth_day BETWEEN 1 AND 31),
@@ -73,6 +73,9 @@ CREATE TABLE recipients (
     deleted_at TEXT,
     local_rev INTEGER NOT NULL DEFAULT 1 CHECK (local_rev >= 1),
     acked_local_rev INTEGER NOT NULL DEFAULT 0 CHECK (acked_local_rev BETWEEN 0 AND local_rev),
+    gender TEXT CHECK (gender IS NULL OR length(trim(gender)) > 0),
+    legacy_birth INTEGER NOT NULL DEFAULT 0 CHECK (legacy_birth IN (0, 1)),
+    CHECK (legacy_birth = 1 OR (birth_day IS NOT NULL AND birth_month IS NOT NULL AND birth_year IS NOT NULL)),
     CHECK (server_id IS NULL OR (server_id NOT GLOB '*[^0-9]*' AND substr(server_id, 1, 1) BETWEEN '1' AND '9'
           AND (length(server_id) BETWEEN 1 AND 18 OR (length(server_id) = 19 AND server_id <= '9223372036854775807')))),
     CHECK (server_id IS NOT NULL OR (server_version IS NULL AND acked_local_rev = 0)),
@@ -435,7 +438,7 @@ END;
 
 CREATE TRIGGER recipients_content_changed AFTER UPDATE OF
     name, relationship, relationship_detail, age_group, birth_day, birth_month,
-    birth_year, notes, is_favourite, deleted_at ON recipients
+    birth_year, gender, notes, is_favourite, deleted_at ON recipients
 BEGIN
     UPDATE recipients SET local_rev = local_rev + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
     WHERE local_id = NEW.local_id;
@@ -824,5 +827,30 @@ BEGIN
     WHERE local_id = OLD.occurrence_id;
 END;
 
-PRAGMA user_version = 2;
+-- Bản cũ có thể bổ sung hoặc sửa thành phần ngày; không được xóa phần đã biết.
+CREATE TRIGGER recipients_keep_birth BEFORE UPDATE OF birth_day, birth_month, birth_year, legacy_birth ON recipients
+WHEN NEW.legacy_birth <> OLD.legacy_birth
+    OR (OLD.birth_day IS NOT NULL AND NEW.birth_day IS NULL)
+    OR (OLD.birth_month IS NOT NULL AND NEW.birth_month IS NULL)
+    OR (OLD.birth_year IS NOT NULL AND NEW.birth_year IS NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'Cannot clear a known birth date component');
+END;
+
+CREATE TABLE recipient_occupations (
+    local_id INTEGER PRIMARY KEY AUTOINCREMENT CHECK (local_id > 0),
+    recipient_id INTEGER NOT NULL REFERENCES recipients(local_id) ON DELETE CASCADE,
+    value TEXT NOT NULL CHECK (length(trim(value)) BETWEEN 1 AND 200)
+) STRICT;
+CREATE UNIQUE INDEX ux_recipient_occupations_value ON recipient_occupations(recipient_id, lower(trim(value)));
+
+CREATE VIEW v_recipient_ages AS
+SELECT local_id AS recipient_id,
+    CASE WHEN birth_day IS NOT NULL AND birth_month IS NOT NULL AND birth_year IS NOT NULL THEN
+        CAST(strftime('%Y', 'now', 'localtime') AS INTEGER) - birth_year
+        - (strftime('%m-%d', 'now', 'localtime') < printf('%02d-%02d', birth_month, birth_day))
+    END AS age
+FROM recipients WHERE deleted_at IS NULL;
+
+PRAGMA user_version = 3;
 RELEASE create_local_schema;

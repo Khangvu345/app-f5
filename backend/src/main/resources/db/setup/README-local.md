@@ -22,43 +22,33 @@ sqlite3 -bail "../giftmate-dev.sqlite" ".read backend/src/main/resources/db/setu
 sqlite3 -bail "../giftmate-dev.sqlite" "PRAGMA foreign_keys = ON;" "PRAGMA user_version;" "SELECT slot, server_user_id, sync_enabled FROM local_profile;" "PRAGMA foreign_key_check;"
 ```
 
-File mới có phiên bản `2`. Hàng hồ sơ là `1||0` (`slot = 1`, `server_user_id = NULL`, `sync_enabled = 0`). Kiểm tra khóa ngoại thành công trả về **0 dòng**. Để xem các bảng, chạy `sqlite3 "../giftmate-dev.sqlite" ".tables"`.
+File mới có phiên bản `3`. Hàng hồ sơ là `1||0` (`slot = 1`, `server_user_id = NULL`, `sync_enabled = 0`). Kiểm tra khóa ngoại thành công trả về **0 dòng**. Để xem các bảng, chạy `sqlite3 "../giftmate-dev.sqlite" ".tables"`.
 
-## 3. Khi tích hợp vào app Expo
+## 3. Mở hồ sơ trong Expo
 
-Nhánh này cung cấp schema và bài kiểm tra. Để chạy CRUD trên điện thoại, team mobile cần nối tầng lưu trữ với `expo-sqlite`. Có thể dùng một database mẫu trống đóng gói cùng app. Chạy các lệnh sau từ gốc repo trên nhánh tích hợp mobile.
+TV1 dùng `openGuestProfile()` hoặc `openAccountProfile(serverUserId)` từ `mobile/src/services/storage/local-storage.ts` để chọn hồ sơ. Trường `dbName` ổn định theo hồ sơ, kể cả khi Khách liên kết lần đầu với tài khoản. TV2 quản lý schema và các migration dùng chung.
 
-```sh
-cd mobile
-npx expo install expo-sqlite
-sqlite3 -bail src/services/storage/giftmate-template.db ".read ../backend/src/main/resources/db/setup/03-local.sql"
-```
+Các hàm đọc và sửa dùng `withProfileDb(profile, work)` để tự đóng kết nối. Khi cần một kết nối riêng, gọi `openProfileDatabase(profile.dbName, profile.serverUserId)` từ `services/storage/profile-db.ts` và đóng bằng `closeAsync()` trong `finally`. Hàm kiểm tra chủ hồ sơ, bật FK và hoàn thành migration trước khi trả kết nối. Tạo người nhận đi qua `createRecipient` để giao dịch ghi dữ liệu và tính lượt của #10 cùng thành công hoặc cùng rollback.
 
-Trong component đặt cạnh `giftmate-template.db`, mở file theo hồ sơ bằng `SQLiteProvider`. `profileDbName` là tên file ổn định do app quản lý. Dùng bản mẫu vừa tạo từ schema trống để dữ liệu thử trên máy dev không đi vào bản phát hành.
+## 4. Mở và nâng cấp file SQLite
 
-```tsx
-<SQLiteProvider
-  key={profileDbName}
-  databaseName={profileDbName}
-  assetSource={{ assetId: require('./giftmate-template.db') }}
-  onInit={openProfile}
->
-  {children}
-</SQLiteProvider>
-```
+| Phiên bản trước khi mở | Script chạy theo thứ tự | Kết quả |
+| --- | --- | --- |
+| 0, file mới | `03-local.sql` | Khởi tạo trực tiếp v3 |
+| 1 | `05-chuan-bi-v1.sql`, `03-local-v2.sql`, `06-khoi-phuc-v2.sql`, rồi `07-nang-cap-v3.sql` | Commit bước UUID → ID số của PR #24 trước khi nâng v2 → v3 |
+| 2 | `07-nang-cap-v3.sql` | Giữ ID số, các liên kết và ngày sinh từng phần |
+| 3 | Bật FK và mở | Sẵn sàng CRUD |
 
-Hàm `openProfile` của tầng storage bật khóa ngoại và nâng phiên bản theo mục 4 trước khi các màn hình chạy CRUD. Import `SQLiteProvider` từ `expo-sqlite`. Nếu Metro chưa nhận file `.db`, thêm `db` vào `resolver.assetExts` của cấu hình Metro. Bản mẫu chỉ dùng khi mở một file mới. Khi người dùng khách liên kết tài khoản lần đầu, giữ `profileDbName` và ghi `server_user_id` vào `local_profile`. Khi đổi tài khoản, chọn file của đúng hồ sơ. [Expo SQLite](https://docs.expo.dev/versions/latest/sdk/sqlite/) · [Cấu hình Metro](https://docs.expo.dev/guides/customizing-metro/)
-
-## 4. Mở và nâng cấp file hồ sơ
-
-Mỗi kết nối bật `PRAGMA foreign_keys = ON`. Với file trống, khởi tạo từ `03-local.sql` hoặc bản mẫu v2. Với file v2, mở trực tiếp. Với file v1, chạy lần lượt ba script trên **cùng một kết nối riêng** trước khi cho phép CRUD. File có phiên bản mới hơn cần phiên bản ứng dụng tương thích.
+Ví dụ từ thư mục `db/setup`, trên bản sao hồ sơ v1 hoặc v2 tương ứng:
 
 ```sh
-# Từ backend/src/main/resources/db/setup, trên file hồ sơ v1
-sqlite3 -bail "ho-so.sqlite" ".read 05-chuan-bi-v1.sql" ".read 03-local.sql" ".read 06-khoi-phuc-v2.sql" "PRAGMA user_version;" "PRAGMA foreign_key_check;"
+sqlite3 -bail "ho-so-v1.sqlite" ".read 05-chuan-bi-v1.sql" ".read 03-local-v2.sql" ".read 06-khoi-phuc-v2.sql" ".read 07-nang-cap-v3.sql" "PRAGMA user_version;" "PRAGMA foreign_key_check;"
+sqlite3 -bail "ho-so-v2.sqlite" ".read 07-nang-cap-v3.sql" "PRAGMA user_version;" "PRAGMA foreign_key_check;"
 ```
 
-Trong Expo, đọc `user_version` rồi thực thi nội dung SQL theo cùng thứ tự. Script đầu giữ khóa ghi bằng `BEGIN IMMEDIATE` và kiểm tra lại phiên bản. Script giữa dùng savepoint để tạo đúng schema như file mới. Script cuối kiểm tra khóa ngoại trước khi commit. Khi có lỗi, dừng chuỗi lệnh, rollback giao dịch còn mở, bật lại khóa ngoại và đọc lại phiên bản trước khi thử lại. Đóng kết nối giữa chừng cũng rollback toàn bộ. Kết quả thành công là phiên bản 2 và 0 dòng lỗi FK.
+Dùng cùng một kết nối riêng cho từng chuỗi. Bước v2 → v3 kiểm tra phiên bản sau khi lấy khóa ghi, dựng lại bảng người nhận và các trigger của bảng đó, giữ mốc AUTOINCREMENT, kiểm số dòng và khóa ngoại trước commit. Nếu lỗi, bên gọi rollback giao dịch còn mở và bật lại FK. Khi bị ngắt, lần mở sau đọc phiên bản đã commit để tiếp tục. Phiên bản cao hơn 3 cần bản app tương thích. Kết quả cuối là `user_version = 3`, `foreign_keys = 1` và 0 dòng từ `foreign_key_check`.
+
+Sau khi cập nhật schema, chạy `node mobile/scripts/bundle-local-schema.cjs` từ gốc repo để cập nhật SQL nhúng. Tạo lại bản mẫu trống `giftmate-template.db` từ `03-local.sql` trên file mới. Bài test migration đối chiếu schema cài mới và nâng cấp.
 
 Mỗi bảng có ánh xạ UUID cũ sang số nguyên dương riêng. Migration khôi phục cả hai bảng nối, người nhận chính, khóa ngoại tùy chọn, lịch hệ điều hành và lịch sử chi. `legacy_sync_outbox_v1` trên file nâng cấp giữ các snapshot v1 nguyên văn để đối chiếu. Bản ghi nguồn còn tồn tại có thêm `local_id_v2`. Hàng chờ v2 trống và `sync_enabled=0`. Các trường JSON của nháp/cache được bảo toàn nguyên văn. Ứng dụng dùng các cột FK đã chuyển đổi để ghép bản ghi.
 
@@ -67,7 +57,7 @@ Mỗi bảng có ánh xạ UUID cũ sang số nguyên dương riêng. Migration 
 | Nhóm dữ liệu trong ERD | Nơi lưu và quan hệ |
 | --- | --- |
 | Tài khoản, xác thực, quyền dịch vụ | PostgreSQL giữ `users`, `refresh_tokens` (hash của token), `user_settings` (tên hiển thị và gói). SQLite giữ một hàng `local_profile` cho mỗi file. `server_user_id` trống khi dùng thử, có giá trị khi liên kết tài khoản. |
-| Người nhận, sở thích | SQLite giữ `recipients` và `recipient_preferences.recipient_id`. Phạm vi sở hữu là file hồ sơ, kể cả trước khi có tài khoản. |
+| Người nhận, sở thích | SQLite giữ `recipients`, `recipient_preferences`, `recipient_occupations` và view `v_recipient_ages`. Phạm vi sở hữu là file hồ sơ, kể cả trước khi có tài khoản. |
 | Dịp và lần diễn ra | SQLite giữ `events`, `event_recipients`, `event_occurrences` và `occurrence_recipients`. Hai bảng nối dùng khóa chính ghép. FK trì hoãn từ bản ghi cha tới thành viên giữ ít nhất một người nhận khi commit. `local_date` là ngày dương theo múi giờ sự kiện. |
 | Quà, chi phí và ngân sách | SQLite giữ `gifts`, `expenses` và `budgets`. FK `occurrence_id` chỉ một lần diễn ra. Tổng năm và tổng theo dịp lấy từ ba view thực chi. Giá dự kiến thuộc món quà. |
 | Quy tắc và lịch nhắc | SQLite giữ `reminder_rules` và `notification_schedules`. Mỗi cặp `(occurrence_id, days_before)` ứng với tối đa một lịch, `local_notification_id` là chuỗi do hệ điều hành cấp. GĐ1 hẹn trực tiếp trên thiết bị. |

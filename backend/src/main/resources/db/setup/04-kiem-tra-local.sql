@@ -18,8 +18,8 @@ CREATE TEMP TABLE kiem_tra (
     dat INTEGER NOT NULL CHECK (dat = 1)
 ) STRICT;
 
-INSERT INTO recipients (local_id, name, relationship)
-    SELECT nguoi, 'Linh', 'FRIEND' FROM mau;
+INSERT INTO recipients (local_id, name, relationship, birth_day, birth_month, birth_year)
+    SELECT nguoi, 'Linh', 'FRIEND', 20, 12, 2000 FROM mau;
 INSERT INTO events (local_id, anchor_recipient_id, title, event_type, original_day, original_month)
     SELECT dip, nguoi, 'Sinh nhật Linh', 'BIRTHDAY', 20, 12 FROM mau;
 INSERT INTO event_recipients (event_id, recipient_id)
@@ -69,6 +69,12 @@ INSERT INTO kiem_tra VALUES ('ID 64 bit liên kết đúng qua người nhận, 
 UPDATE gifts SET deleted_at = '2026-12-13T00:00:00Z' WHERE local_id = (SELECT qua FROM mau);
 INSERT INTO kiem_tra VALUES ('Xóa mềm quà loại khoản chi khỏi tổng',
     NOT EXISTS (SELECT 1 FROM v_occurrence_spend WHERE occurrence_id = (SELECT lan FROM mau)));
+INSERT INTO kiem_tra VALUES ('Đã mở SQLite v3', (SELECT user_version = 3 FROM pragma_user_version));
+-- Người mẫu cho #12/#14 do SQLite cấp ID; không truyền local_id hoặc server_id từ ứng dụng.
+INSERT INTO recipients(name, birth_day, birth_month, birth_year) VALUES ('An', 29, 2, 2000);
+INSERT INTO kiem_tra VALUES ('Tạo được khi bỏ quan hệ và server_id',
+    EXISTS (SELECT 1 FROM recipients WHERE local_id = last_insert_rowid() AND name = 'An'
+      AND relationship IS NULL AND server_id IS NULL));
 INSERT INTO kiem_tra VALUES ('Mọi khóa ngoại hợp lệ', NOT EXISTS (SELECT 1 FROM pragma_foreign_key_check));
 ROLLBACK;
 SELECT 'Đạt kiểm tra CRUD local GiftMate.' AS ket_qua;

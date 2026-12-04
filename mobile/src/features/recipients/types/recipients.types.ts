@@ -18,19 +18,20 @@ export const RELATIONSHIPS: readonly Relationship[] = [
   'OTHER',
 ];
 
-export type AgeGroup = 'CHILD' | 'TEEN' | 'ADULT' | 'SENIOR';
+export type AgeGroup = 'CHILD' | 'TEEN' | 'ADULT' | 'SENIOR' | 'UNKNOWN';
 
 export const AGE_GROUP_LABELS: Record<AgeGroup, string> = {
   CHILD: 'Trẻ em',
   TEEN: 'Thiếu niên',
   ADULT: 'Người lớn',
   SENIOR: 'Cao tuổi',
+  UNKNOWN: 'Chưa rõ',
 };
 
 export interface RecipientSummary {
   id: string;
   name: string;
-  relationship: Relationship;
+  relationship: Relationship | null;
 }
 
 /** Dịp gần nhất của một người nhận (từ sự kiện hoặc ngày sinh). */
@@ -46,8 +47,10 @@ export interface RecipientListItem extends RecipientSummary {
 }
 
 export interface RecipientFormValues {
+  gender?: string;
+  occupations?: string[];
   name: string;
-  relationship: Relationship;
+  relationship: Relationship | null;
   ageGroup: AgeGroup | null;
   birthDay: string;
   birthMonth: string;
@@ -58,6 +61,9 @@ export interface RecipientFormValues {
 }
 
 export interface RecipientDetail extends RecipientSummary {
+  age: number | null;
+  gender: string | null;
+  occupations: string[];
   ageGroup: AgeGroup | null;
   birthDay: number | null;
   birthMonth: number | null;

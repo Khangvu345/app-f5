@@ -97,7 +97,7 @@ function seedSql(dbName: string, sql: string): void {
 function seedOccurrence(dbName: string, occurrenceId: string, localDate: string): void {
   seedSql(
     dbName,
-    `INSERT INTO recipients(local_id,name,relationship) VALUES(1,'Linh','FRIEND');
+    `INSERT INTO recipients(local_id,name,relationship, birth_day, birth_month, birth_year) VALUES(1,'Linh','FRIEND', 20, 12, 2000);
     INSERT INTO events(local_id,anchor_recipient_id,title,event_type,original_day,original_month)
       VALUES(2,1,'Sinh nhật','BIRTHDAY',20,12);
     INSERT INTO event_recipients(event_id,recipient_id) VALUES(2,1);

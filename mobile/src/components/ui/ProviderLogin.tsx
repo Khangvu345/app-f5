@@ -32,7 +32,7 @@ function GoogleButton() {
       const token = result.data.idToken;
       if (!token) throw new Error('Không nhận được thông tin đăng nhập Google.');
       await providerLogin('google', token);
-      router.replace('/(app)');
+      router.replace('/(app)/(tabs)');
     } catch (e) {
       setError(toApiError(e).message);
     } finally {
@@ -66,7 +66,7 @@ function AppleButton() {
       const credential = await AppleAuthentication.signInAsync({ nonce: hash });
       if (!credential.identityToken) throw new Error('Không nhận được thông tin đăng nhập Apple.');
       await providerLogin('apple', credential.identityToken, nonce);
-      router.replace('/(app)');
+      router.replace('/(app)/(tabs)');
     } catch (e) {
       setError(toApiError(e).message);
     } finally {

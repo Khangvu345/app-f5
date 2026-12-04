@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 
 import { newOperationId } from '@/services/storage/local-db';
 import { useAuthStore } from '@/store/auth.store';
@@ -13,13 +14,22 @@ import {
   updateRecipient,
 } from '../api/recipients.api';
 import type { DeleteImpact, RecipientFormValues } from '../types/recipients.types';
-import { hasErrors, validateForm, type FormErrors } from '../utils/recipientForm';
+import {
+  changesKnownBirth,
+  hasErrors,
+  parseBirth,
+  validateForm,
+  type BirthParts,
+  type FormErrors,
+} from '../utils/recipientForm';
 
 type FormStatus = 'loading' | 'ready' | 'notFound' | 'error';
 
 export const EMPTY_FORM: RecipientFormValues = {
   name: '',
-  relationship: 'FAMILY',
+  relationship: null,
+  gender: '',
+  occupations: [],
   ageGroup: null,
   birthDay: '',
   birthMonth: '',
@@ -55,6 +65,7 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
   const isEditing = recipientId !== undefined;
   const [status, setStatus] = useState<FormStatus>(isEditing ? 'loading' : 'ready');
   const [values, setValues] = useState<RecipientFormValues>(EMPTY_FORM);
+  const [originalBirth, setOriginalBirth] = useState<BirthParts>();
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -75,10 +86,17 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
           setStatus('notFound');
           return;
         }
+        setOriginalBirth({
+          day: detail.birthDay,
+          month: detail.birthMonth,
+          year: detail.birthYear,
+        });
         setValues({
           name: detail.name,
           relationship: detail.relationship,
           ageGroup: detail.ageGroup,
+          gender: detail.gender ?? '',
+          occupations: detail.occupations,
           birthDay: detail.birthDay === null ? '' : String(detail.birthDay),
           birthMonth: detail.birthMonth === null ? '' : String(detail.birthMonth),
           birthYear: detail.birthYear === null ? '' : String(detail.birthYear),
@@ -107,12 +125,13 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
 
   const submit = useCallback(() => {
     if (!profile || isSaving) return;
-    const found = validateForm(values);
+    const found = validateForm(values, originalBirth);
     setErrors(found);
     if (hasErrors(found)) return;
-    setIsSaving(true);
-    setSaveError(null);
-    void (async () => {
+    async function save(confirmedBirth?: BirthParts) {
+      if (!profile || useAuthStore.getState().profile?.dbName !== profile.dbName) return;
+      setIsSaving(true);
+      setSaveError(null);
       try {
         if (recipientId === undefined) {
           const outcome = await createRecipient(profile, values, operationId.current);
@@ -121,16 +140,25 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
             return;
           }
         } else {
-          await updateRecipient(profile, recipientId, values);
+          await updateRecipient(profile, recipientId, values, confirmedBirth);
         }
-        router.back();
+        if (useAuthStore.getState().profile?.dbName === profile.dbName) router.back();
       } catch {
-        setSaveError('Không lưu được hồ sơ. Vui lòng thử lại.');
+        setSaveError('Không lưu được hồ sơ. Hãy mở lại để kiểm tra dữ liệu và thử lại.');
       } finally {
         setIsSaving(false);
       }
-    })();
-  }, [profile, isSaving, values, recipientId]);
+    }
+    const nextBirth = parseBirth(values.birthDay, values.birthMonth, values.birthYear).parts;
+    if (originalBirth && changesKnownBirth(originalBirth, nextBirth)) {
+      const format = (birth: BirthParts) =>
+        [birth.day, birth.month, birth.year].map((part) => part ?? '…').join('/');
+      Alert.alert('Đổi ngày sinh?', `Từ ${format(originalBirth)} thành ${format(nextBirth)}.`, [
+        { text: 'Giữ ngày cũ', style: 'cancel' },
+        { text: 'Xác nhận', onPress: () => void save(originalBirth) },
+      ]);
+    } else void save();
+  }, [profile, isSaving, values, originalBirth, recipientId]);
 
   const requestDelete = useCallback(() => {
     if (!profile || recipientId === undefined) return;

@@ -11,6 +11,7 @@ export interface ExistingPreference {
 }
 
 export interface PreferenceSyncPlan {
+  revise: { id: string; value: string }[];
   revive: string[];
   remove: string[];
   insert: { value: string; polarity: PreferencePolarity }[];
@@ -37,14 +38,16 @@ export function planPreferenceSync(
     wanted.set(key('AVOID', value), { value, polarity: 'AVOID' });
   }
 
-  const plan: PreferenceSyncPlan = { revive: [], remove: [], insert: [] };
+  const plan: PreferenceSyncPlan = { revise: [], revive: [], remove: [], insert: [] };
   const handled = new Set<string>();
   for (const row of existing) {
     if (row.polarity !== 'LIKE' && row.polarity !== 'AVOID') continue;
     const rowKey = key(row.polarity, row.value);
     if (handled.has(rowKey)) continue;
-    if (wanted.has(rowKey)) {
+    const desired = wanted.get(rowKey);
+    if (desired) {
       handled.add(rowKey);
+      if (row.value !== desired.value) plan.revise.push({ id: row.id, value: desired.value });
       if (!row.isLive) plan.revive.push(row.id);
     } else if (row.isLive) {
       plan.remove.push(row.id);

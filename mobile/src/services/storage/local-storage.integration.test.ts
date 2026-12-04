@@ -19,7 +19,16 @@ import {
   refreshEventReminders,
   saveReminderRules,
 } from '@/features/notifications/api/reminders.api';
-import { listGivenGifts } from '@/features/recipients/api/recipients.api';
+import {
+  createRecipient,
+  deleteRecipient,
+  getDeleteImpact,
+  getRecipientDetail,
+  listGivenGifts,
+  listRecipientItems,
+  RecipientInUseError,
+  updateRecipient,
+} from '@/features/recipients/api/recipients.api';
 import type { ReminderScheduler } from '@/types/local-storage';
 
 import { event12Fixture } from './__fixtures__/event-12';
@@ -36,7 +45,6 @@ import {
   findDuplicateGifts,
   displayAmount,
   NEXT_STATUS,
-  createGiftRecipient,
 } from './gifts';
 import {
   getTrialUsage,
@@ -146,8 +154,22 @@ beforeEach(() => {
 
 afterAll(() => rmSync(mockDirectory, { recursive: true, force: true }));
 
+const validRecipient = {
+  name: 'Linh',
+  birthDay: '20',
+  birthMonth: '12',
+  birthYear: '2000',
+  relationship: null,
+  ageGroup: null,
+  notes: '',
+  gender: '',
+  likes: [],
+  avoids: [],
+  occupations: [],
+};
+
 const recipient = (id: string) => ({
-  sql: "INSERT INTO profile.recipients(local_id,name,relationship) VALUES(?,?,'FRIEND')",
+  sql: "INSERT INTO profile.recipients(local_id,name,relationship, birth_day, birth_month, birth_year) VALUES(?,?,'FRIEND', 20, 12, 2000)",
   params: [id, 'Friend'],
 });
 const id = (n: number) => String(n);
@@ -181,7 +203,7 @@ test('quota, idempotence, rollback, and cross-file profile merge use real SQLite
   const guest2 = await openGuestProfile();
   const source = new MockDatabaseSync(mockJoin(mockDirectory, guest2.dbName));
   source.exec(`PRAGMA foreign_keys=ON; BEGIN;
-    INSERT INTO recipients(local_id,name,relationship) VALUES ('${id(10)}','Second','FAMILY');
+    INSERT INTO recipients(local_id,name,relationship,birth_day,birth_month,birth_year) VALUES ('${id(10)}','Second','FAMILY',20,12,2000);
     INSERT INTO events(local_id,anchor_recipient_id,title,event_type,original_day,original_month) VALUES ('${id(11)}','${id(10)}','Birthday','BIRTHDAY',1,1);
     INSERT INTO event_recipients(event_id,recipient_id) VALUES ('${id(11)}','${id(10)}');
     INSERT INTO event_occurrences(local_id,event_id,anchor_recipient_id,local_date) VALUES ('${id(12)}','${id(11)}','${id(10)}','2027-01-01');
@@ -245,7 +267,7 @@ test('event, idea and reminder trial boundaries, races and compensation', async 
   const profile = await openGuestProfile();
   const source = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
   source.exec(
-    `INSERT INTO recipients(local_id,name,relationship) VALUES ('${id(100)}','Seed','FRIEND')`,
+    `INSERT INTO recipients(local_id,name,relationship,birth_day,birth_month,birth_year) VALUES ('${id(100)}','Seed','FRIEND',20,12,2000)`,
   );
   source.close();
   const event = (n: number) =>
@@ -368,7 +390,7 @@ test('process crash during attached database transaction leaves no partial recor
     db.exec("PRAGMA journal_mode=DELETE; PRAGMA foreign_keys=ON");
     db.prepare("ATTACH DATABASE ? AS profile").run(process.argv[2]);
     db.exec("PRAGMA profile.journal_mode=DELETE; BEGIN IMMEDIATE");
-    db.prepare("INSERT INTO profile.recipients(local_id,name,relationship) VALUES(?,'Crash','FRIEND')").run(process.argv[3]);
+    db.prepare("INSERT INTO profile.recipients(local_id,name,relationship, birth_day, birth_month, birth_year) VALUES(?,'Crash','FRIEND', 20, 12, 2000)").run(process.argv[3]);
     db.prepare("INSERT INTO operations(operation_id,kind,profile_id,state,charged) VALUES('crash-op','recipient',(SELECT id FROM profiles WHERE is_guest=1),'confirmed',1)").run();
     require('node:fs').writeSync(1, 'transaction-open');
     process.kill(process.pid, 'SIGKILL');
@@ -446,7 +468,8 @@ test('colliding 64-bit IDs remap relationships and survive interrupted merge', a
   const seed = (file: string, person: string, osId: string) => {
     const db = new MockDatabaseSync(mockJoin(mockDirectory, file));
     db.exec(`PRAGMA foreign_keys=ON; BEGIN;
-      INSERT INTO recipients(local_id,name,relationship) VALUES(1,'${person}','FRIEND');
+      INSERT INTO recipients(local_id,name,relationship, birth_day, birth_month, birth_year) VALUES(1,'${person}','FRIEND', 20, 12, 2000);
+      INSERT INTO recipient_occupations(recipient_id,value) VALUES(1,'${person} job');
       INSERT INTO events(local_id,anchor_recipient_id,title,event_type,original_day,original_month)
         VALUES(9007199254740993,1,'${person} event','BIRTHDAY',1,1);
       INSERT INTO event_recipients(event_id,recipient_id) VALUES(9007199254740993,1);
@@ -468,10 +491,10 @@ test('colliding 64-bit IDs remap relationships and survive interrupted merge', a
   seed(guest.dbName, 'Guest', 'os-guest');
   const extra = new MockDatabaseSync(mockJoin(mockDirectory, guest.dbName));
   extra.exec(
-    "INSERT INTO recipients(local_id,name,relationship) VALUES(9007199254740995,'Large guest','FRIEND')",
+    "INSERT INTO recipients(local_id,name,relationship, birth_day, birth_month, birth_year) VALUES(9007199254740995,'Large guest','FRIEND', 20, 12, 2000)",
   );
   extra.exec(
-    "INSERT INTO recipients(local_id,name,relationship) VALUES(2,'Free key guest','FRIEND')",
+    "INSERT INTO recipients(local_id,name,relationship, birth_day, birth_month, birth_year) VALUES(2,'Free key guest','FRIEND', 20, 12, 2000)",
   );
   extra.close();
   mockShouldFailMergeCommit = true;
@@ -536,6 +559,16 @@ test('colliding 64-bit IDs remap relationships and survive interrupted merge', a
       .prepare("SELECT CAST(local_id AS TEXT) AS id FROM recipients WHERE name='Free key guest'")
       .get()?.id,
   ).toBe('2');
+  expect(
+    db
+      .prepare(
+        'SELECT r.name, j.value FROM recipients r JOIN recipient_occupations j ON j.recipient_id=r.local_id ORDER BY r.name',
+      )
+      .all(),
+  ).toEqual([
+    { name: 'Account', value: 'Account job' },
+    { name: 'Guest', value: 'Guest job' },
+  ]);
   expect(rows[0].event_id).toBe('9007199254740993');
   expect(rows[0].recipient_id).not.toBe(rows[1].recipient_id);
   expect(rows[0].event_id).not.toBe(rows[1].event_id);
@@ -564,7 +597,7 @@ const cost: ExpenseInput = {
 
 test('gift trial charges only new ideas and preserves them when the same device links to Free', async () => {
   const guest = await openGuestProfile();
-  await createGiftRecipient(guest, 'friend', 'Linh');
+  await createRecipient(guest, { ...validRecipient, name: 'Linh' }, 'friend');
   for (let n = 0; n < 5; n++) {
     expect(await createIdea(guest, 'idea' + n, { ...draft, name: 'Quà ' + n })).toBe('created');
   }
@@ -592,7 +625,7 @@ test('gift trial charges only new ideas and preserves them when the same device 
 
 test('collection recording requires an account and history uses actual gift prices per currency', async () => {
   const guest = await openGuestProfile();
-  await createGiftRecipient(guest, 'recipient', 'Linh');
+  await createRecipient(guest, { ...validRecipient, name: 'Linh' }, 'recipient');
   await createIdea(guest, 'idea', { ...draft, estimated: '100000' });
   const given = {
     recipientId: '1',
@@ -722,7 +755,7 @@ test('purchase, retries, duplicate matches and expense edits agree with SQLite s
 
 test('local transition choices agree with every edge enforced by the SQLite trigger', async () => {
   const account = await linkGuestProfile('105');
-  await createGiftRecipient(account, 'recipient', 'Mai');
+  await createRecipient(account, { ...validRecipient, name: 'Mai' }, 'recipient');
   const db = new MockDatabaseSync(mockJoin(mockDirectory, account.dbName));
   try {
     const statuses = Object.keys(NEXT_STATUS) as GiftStatus[];
@@ -744,14 +777,12 @@ test('local transition choices agree with every edge enforced by the SQLite trig
 });
 function seedEventRecipients(db: MockDatabaseSync) {
   const f = event12Fixture;
-  db.prepare("INSERT INTO recipients(local_id,name,relationship) VALUES(?,?,'FRIEND')").run(
-    f.recipient_id,
-    'Linh',
-  );
-  db.prepare("INSERT INTO recipients(local_id,name,relationship) VALUES(?,?,'FRIEND')").run(
-    '9007199254741000',
-    'Ngọc',
-  );
+  db.prepare(
+    "INSERT INTO recipients(local_id,name,relationship, birth_day, birth_month, birth_year) VALUES(?,?,'FRIEND', 20, 12, 2000)",
+  ).run(f.recipient_id, 'Linh');
+  db.prepare(
+    "INSERT INTO recipients(local_id,name,relationship, birth_day, birth_month, birth_year) VALUES(?,?,'FRIEND', 20, 12, 2000)",
+  ).run('9007199254741000', 'Ngọc');
   const sequence = db.prepare('INSERT INTO sqlite_sequence(name,seq) VALUES(?,CAST(? AS INTEGER))');
   sequence.run('events', (BigInt(f.event_id) - 1n).toString());
   sequence.run('event_occurrences', (BigInt(f.occurrence_id) - 1n).toString());
@@ -875,3 +906,113 @@ test('reminders charge on first OS acceptance, recover a pending result and canc
   expect(os.size).toBe(0);
   expect((await getTrialUsage()).reminder).toBe(1);
 }, 60000);
+
+test('recipient validation, quota, profile linkage and multi-value edits survive reopening SQLite', async () => {
+  const guest = await openGuestProfile();
+  for (const fields of [{ name: '  ' }, { birthYear: '' }, { birthDay: '31', birthMonth: '2' }]) {
+    await expect(
+      createRecipient(guest, { ...validRecipient, ...fields }, 'first'),
+    ).rejects.toThrow();
+    expect(await listRecipientItems(guest)).toHaveLength(0);
+    expect((await getTrialUsage()).recipient).toBe(0);
+  }
+  const values = {
+    ...validRecipient,
+    likes: ['Trà', 'Sách'],
+    occupations: ['Giáo viên', 'Biên tập'],
+  };
+  expect(await createRecipient(guest, values, 'first')).toBe('created');
+  expect(await createRecipient(guest, values, 'first')).toBe('created');
+  const [first] = await listRecipientItems(guest);
+  expect(await getRecipientDetail(guest, first.id)).toMatchObject({
+    relationship: null,
+    gender: null,
+    likes: values.likes,
+    occupations: expect.arrayContaining(values.occupations),
+  });
+  await createRecipient(guest, { ...validRecipient, name: 'Mai' }, 'second');
+  expect(await createRecipient(guest, validRecipient, 'third')).toBe('limit-reached');
+  const edited = {
+    ...values,
+    name: 'Linh mới',
+    likes: ['Trà xanh'],
+    occupations: ['Biên dịch'],
+    gender: 'Nữ',
+  };
+  await updateRecipient(guest, first.id, edited);
+  const reopen = await openGuestProfile();
+  expect(await getRecipientDetail(reopen, first.id)).toMatchObject({
+    name: edited.name,
+    likes: edited.likes,
+    occupations: edited.occupations,
+    gender: 'Nữ',
+    birthYear: 2000,
+  });
+  await updateRecipient(reopen, first.id, { ...edited, gender: undefined, occupations: undefined });
+  expect(await getRecipientDetail(reopen, first.id)).toMatchObject({
+    gender: 'Nữ',
+    occupations: edited.occupations,
+  });
+  await expect(updateRecipient(reopen, first.id, { ...edited, birthYear: '' })).rejects.toThrow();
+  await expect(
+    updateRecipient(reopen, first.id, { ...edited, birthDay: '31', birthMonth: '2' }),
+  ).rejects.toThrow();
+  await expect(
+    updateRecipient(reopen, first.id, { ...edited, birthYear: '1999' }),
+  ).rejects.toThrow();
+  expect((await getRecipientDetail(reopen, first.id))?.birthYear).toBe(2000);
+  await updateRecipient(
+    reopen,
+    first.id,
+    { ...edited, birthYear: '1999' },
+    { day: 20, month: 12, year: 2000 },
+  );
+  const account = await linkGuestProfile('11', reopen);
+  expect(await listRecipientItems(account)).toHaveLength(2);
+  expect(await createRecipient(account, validRecipient, 'third')).toBe('created');
+  await deleteRecipient(account, first.id);
+  expect(await getRecipientDetail(account, first.id)).toBeNull();
+  expect((await getTrialUsage()).recipient).toBe(2);
+});
+
+test('only-occurrence anchor is explained before deleting; birthday age changes on the birthday', async () => {
+  const guest = await openGuestProfile();
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, guest.dbName));
+  const id = '9007199254740993';
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const today = new Date();
+  try {
+    db.prepare(
+      "INSERT INTO recipients(local_id,name,birth_day,birth_month,birth_year) VALUES(?,'A',?,?,2000)",
+    ).run(id, tomorrow.getDate(), tomorrow.getMonth() + 1);
+    db.exec(`BEGIN; INSERT INTO recipients(local_id,name,birth_day,birth_month,birth_year) VALUES(1,'B',1,1,2000);
+      INSERT INTO events(local_id,anchor_recipient_id,title,event_type,original_day,original_month) VALUES(1,1,'Birthday','BIRTHDAY',1,1);
+      INSERT INTO event_recipients(event_id,recipient_id) VALUES(1,1);
+      INSERT INTO event_occurrences(local_id,event_id,anchor_recipient_id,local_date) VALUES(1,1,9007199254740993,'2027-01-01');
+      INSERT INTO occurrence_recipients VALUES(1,9007199254740993); COMMIT;`);
+    expect((await getRecipientDetail(guest, id))?.age).toBe(tomorrow.getFullYear() - 2000 - 1);
+    await updateRecipient(
+      guest,
+      id,
+      {
+        ...validRecipient,
+        birthDay: String(today.getDate()),
+        birthMonth: String(today.getMonth() + 1),
+      },
+      { day: tomorrow.getDate(), month: tomorrow.getMonth() + 1, year: 2000 },
+    );
+    expect(await getRecipientDetail(guest, id)).toMatchObject({
+      id,
+      age: today.getFullYear() - 2000,
+    });
+    expect(await getDeleteImpact(guest, id)).toEqual({ eventCount: 1, giftCount: 0 });
+    await expect(deleteRecipient(guest, id)).rejects.toBeInstanceOf(RecipientInUseError);
+    expect(
+      db.prepare('SELECT CAST(anchor_recipient_id AS TEXT) id FROM event_occurrences').get(),
+    ).toEqual({ id });
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  } finally {
+    db.close();
+  }
+});

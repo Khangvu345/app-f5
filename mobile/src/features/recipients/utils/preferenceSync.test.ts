@@ -16,6 +16,7 @@ describe('planPreferenceSync', () => {
   it('revives a previously removed value instead of inserting', () => {
     const plan = planPreferenceSync([row('1', 'A', 'LIKE', false)], ['a'], []);
     expect(plan.revive).toEqual(['1']);
+    expect(plan.revise).toEqual([{ id: '1', value: 'a' }]);
     expect(plan.insert).toEqual([]);
   });
 

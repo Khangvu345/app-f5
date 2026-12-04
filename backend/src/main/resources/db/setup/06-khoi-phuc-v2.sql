@@ -1,4 +1,4 @@
--- Bước 3/3, chạy ngay sau 05-chuan-bi-v1.sql và 03-local.sql trong giao dịch đang mở.
+-- Bước 3/3, chạy ngay sau 05-chuan-bi-v1.sql và 03-local-v2.sql trong giao dịch đang mở.
 INSERT INTO migration_check SELECT user_version = 2 FROM pragma_user_version;
 UPDATE local_profile SET
     server_user_id = (SELECT server_user_id FROM v1_local_profile),

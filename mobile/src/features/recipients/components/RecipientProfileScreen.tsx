@@ -10,6 +10,7 @@ import { Header } from '@/components/ui/Header';
 import { Icon } from '@/components/ui/Icon';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
+import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
 import { useRecipientProfile } from '../hooks/useRecipientProfile';
@@ -30,12 +31,16 @@ const IDEA_STATUS_LABELS: Record<string, string> = {
 };
 
 function subtitleOf(detail: RecipientDetail): string {
-  const parts: string[] = [RELATIONSHIP_LABELS[detail.relationship]];
+  const parts: string[] = detail.relationship ? [RELATIONSHIP_LABELS[detail.relationship]] : [];
+  if (detail.age !== null) parts.push(`${detail.age} tuổi`);
+  if (detail.gender) parts.push(detail.gender);
   if (detail.birthDay !== null && detail.birthMonth !== null) {
     const base = `Sinh nhật ${detail.birthDay}/${detail.birthMonth}`;
     parts.push(
       detail.birthYear === null ? `${base} (không lưu năm)` : `${base}/${detail.birthYear}`,
     );
+  } else if (detail.birthYear !== null) {
+    parts.push(`Sinh năm ${detail.birthYear}`);
   } else if (detail.nextOccasion) {
     parts.push(detail.nextOccasion.label);
   }
@@ -43,6 +48,12 @@ function subtitleOf(detail: RecipientDetail): string {
 }
 
 export function RecipientProfileScreen({ recipientId }: Props) {
+  const profile = useAuthStore((state) => state.profile);
+  if (!profile) return <Loading />;
+  return <RecipientProfile key={`${profile.dbName}/${recipientId}`} recipientId={recipientId} />;
+}
+
+function RecipientProfile({ recipientId }: Props) {
   const { status, detail, gifts, ideas, reload } = useRecipientProfile(recipientId);
   const [tab, setTab] = useState<ProfileTab>('overview');
 
@@ -76,7 +87,10 @@ export function RecipientProfileScreen({ recipientId }: Props) {
     { key: 'ideas', label: `Ý tưởng (${ideas.length})` },
   ];
   const hasProfileInfo =
-    detail.likes.length > 0 || detail.avoids.length > 0 || Boolean(detail.notes?.trim());
+    detail.occupations.length > 0 ||
+    detail.likes.length > 0 ||
+    detail.avoids.length > 0 ||
+    Boolean(detail.notes?.trim());
 
   return (
     <Screen isFlush edges={['left', 'right']}>
@@ -115,6 +129,16 @@ export function RecipientProfileScreen({ recipientId }: Props) {
 
         {tab === 'overview' ? (
           <View style={styles.sections}>
+            {detail.occupations.length > 0 ? (
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Nghề nghiệp</Text>
+                {detail.occupations.map((value) => (
+                  <Text key={value} style={styles.notesText}>
+                    {value}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
             {detail.likes.length > 0 ? (
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>Sở thích</Text>

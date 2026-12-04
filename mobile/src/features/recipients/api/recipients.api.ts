@@ -1,4 +1,6 @@
 import {
+  type ProfileDb,
+  withProfileDb,
   newOperationId,
   queryAll,
   queryFirst,
@@ -22,12 +24,20 @@ import type {
 } from '../types/recipients.types';
 import { planPreferenceSync, type ExistingPreference } from '../utils/preferenceSync';
 import { pickNextOccasion, todayIso, type UpcomingOccurrence } from '../utils/recipientDates';
-import { buildCreateStatements, parseBirth } from '../utils/recipientForm';
+import {
+  buildCreateStatements,
+  changesKnownBirth,
+  hasErrors,
+  normalizeTags,
+  parseBirth,
+  validateForm,
+  type BirthParts,
+} from '../utils/recipientForm';
 
 interface RecipientRow {
   id: string;
   name: string;
-  relationship: Relationship;
+  relationship: Relationship | null;
   birth_day: number | null;
   birth_month: number | null;
 }
@@ -128,6 +138,8 @@ export async function getRecipientSummary(
 }
 
 interface DetailRow extends RecipientRow {
+  age: number | null;
+  gender: string | null;
   age_group: AgeGroup | null;
   birth_year: number | null;
   notes: string | null;
@@ -162,14 +174,20 @@ export async function getRecipientDetail(
 ): Promise<RecipientDetail | null> {
   const row = await queryFirst<DetailRow>(
     profile,
-    `SELECT ${RECIPIENT_COLUMNS}, age_group, birth_year, notes FROM recipients
+    `SELECT ${RECIPIENT_COLUMNS}, age_group, birth_year, gender, notes,
+       (SELECT age FROM v_recipient_ages WHERE recipient_id = recipients.local_id) AS age FROM recipients
      WHERE local_id = ? AND deleted_at IS NULL`,
     [toLocalId(id)],
   );
   if (!row) return null;
   const today = todayIso();
-  const [preferences, occurrences] = await Promise.all([
+  const [preferences, occupations, occurrences] = await Promise.all([
     listPreferences(profile, id),
+    queryAll<{ value: string }>(
+      profile,
+      'SELECT value FROM recipient_occupations WHERE recipient_id = ? ORDER BY value COLLATE NOCASE',
+      [id],
+    ),
     queryAll<OccurrenceRow>(profile, UPCOMING_OCCURRENCES_SQL, [today]),
   ]);
   const own = firstOccurrenceByRecipient(occurrences).get(row.id) ?? null;
@@ -179,6 +197,9 @@ export async function getRecipientDetail(
     name: row.name,
     relationship: row.relationship,
     ageGroup: row.age_group,
+    age: row.age,
+    gender: row.gender,
+    occupations: occupations.map((item) => item.value),
     birthDay: row.birth_day,
     birthMonth: row.birth_month,
     birthYear: row.birth_year,
@@ -254,28 +275,71 @@ export async function createRecipient(
   return result === 'limit-reached' ? 'limit-reached' : 'created';
 }
 
+async function updateOccupations(db: ProfileDb, localId: string, occupations: string[]) {
+  const existing = await db.getAllAsync<{ value: string }>(
+    'SELECT value FROM recipient_occupations WHERE recipient_id = ?',
+    localId,
+  );
+  const wanted = new Set(normalizeTags(occupations));
+  for (const { value } of existing) {
+    if (!wanted.delete(value)) {
+      await db.runAsync(
+        'DELETE FROM recipient_occupations WHERE recipient_id = ? AND value = ?',
+        localId,
+        value,
+      );
+    }
+  }
+  for (const value of wanted) {
+    await db.runAsync(
+      'INSERT INTO recipient_occupations(recipient_id, value) VALUES (?, ?)',
+      localId,
+      value,
+    );
+  }
+}
+
 export async function updateRecipient(
   profile: LocalProfile,
   id: string,
   values: RecipientFormValues,
+  confirmedBirth?: BirthParts,
 ): Promise<void> {
   const localId = toLocalId(id);
   const { parts } = parseBirth(values.birthDay, values.birthMonth, values.birthYear);
   const notes = values.notes.trim();
   await runInTransaction(profile, async (db) => {
+    const previous = await db.getFirstAsync<BirthParts & { gender: string | null }>(
+      'SELECT gender, birth_day AS day, birth_month AS month, birth_year AS year FROM recipients WHERE local_id = ? AND deleted_at IS NULL',
+      localId,
+    );
+    if (!previous) throw new Error('Không tìm thấy người nhận.');
+    const errors = validateForm(values, previous);
+    if (hasErrors(errors)) throw new Error(Object.values(errors)[0]);
+    if (
+      changesKnownBirth(previous, parts) &&
+      (!confirmedBirth ||
+        previous.day !== confirmedBirth.day ||
+        previous.month !== confirmedBirth.month ||
+        previous.year !== confirmedBirth.year)
+    ) {
+      throw new Error('Ngày sinh đã thay đổi. Hãy tải lại và xác nhận ngày sinh trước khi lưu.');
+    }
     // `local_rev` và `updated_at` do trigger `recipients_content_changed` cập nhật.
     await db.runAsync(
       `UPDATE recipients SET name = ?, relationship = ?, age_group = ?, birth_day = ?,
-         birth_month = ?, birth_year = ?, notes = ? WHERE local_id = ? AND deleted_at IS NULL`,
+         birth_month = ?, birth_year = ?, gender = ?, notes = ? WHERE local_id = ? AND deleted_at IS NULL`,
       values.name.trim(),
       values.relationship,
       values.ageGroup,
       parts.day,
       parts.month,
       parts.year,
+      values.gender === undefined ? previous.gender : values.gender.trim() || null,
       notes ? notes : null,
       localId,
     );
+    if (values.occupations !== undefined) await updateOccupations(db, localId, values.occupations);
     const rows = await db.getAllAsync<PreferenceRow>(
       `SELECT CAST(local_id AS TEXT) AS id, value, polarity,
               CASE WHEN deleted_at IS NULL AND is_active = 1 THEN 1 ELSE 0 END AS is_live
@@ -292,6 +356,13 @@ export async function updateRecipient(
       values.likes,
       values.avoids,
     );
+    for (const { id, value } of plan.revise) {
+      await db.runAsync(
+        'UPDATE recipient_preferences SET value = ? WHERE local_id = ?',
+        value,
+        toLocalId(id),
+      );
+    }
     for (const prefId of plan.revive) {
       await db.runAsync(
         'UPDATE recipient_preferences SET deleted_at = NULL, is_active = 1 WHERE local_id = ?',
@@ -316,28 +387,30 @@ export async function updateRecipient(
 }
 
 /** Số sự kiện và quà còn hiệu lực gắn với người nhận (chỉ đọc). */
-export async function getDeleteImpact(profile: LocalProfile, id: string): Promise<DeleteImpact> {
-  const localId = toLocalId(id);
-  const events = await queryFirst<{ count: number }>(
-    profile,
-    `SELECT count(DISTINCT er.event_id) AS count FROM event_recipients er
-     JOIN events e ON e.local_id = er.event_id AND e.deleted_at IS NULL
-     WHERE er.recipient_id = ?`,
-    [localId],
+async function readDeleteImpact(db: ProfileDb, id: string): Promise<DeleteImpact> {
+  const result = await db.getFirstAsync<DeleteImpact>(
+    `
+    SELECT (SELECT count(*) FROM (
+      SELECT er.event_id FROM event_recipients er JOIN events e ON e.local_id = er.event_id
+      WHERE er.recipient_id = ? AND e.deleted_at IS NULL
+      UNION SELECT event_id FROM event_occurrences WHERE anchor_recipient_id = ? AND deleted_at IS NULL
+    )) AS eventCount, (SELECT count(*) FROM gifts WHERE recipient_id = ? AND deleted_at IS NULL) AS giftCount`,
+    id,
+    id,
+    id,
   );
-  const gifts = await queryFirst<{ count: number }>(
-    profile,
-    'SELECT count(*) AS count FROM gifts WHERE recipient_id = ? AND deleted_at IS NULL',
-    [localId],
-  );
-  return { eventCount: events?.count ?? 0, giftCount: gifts?.count ?? 0 };
+  if (!result) throw new Error('Không thể kiểm tra liên kết của người nhận.');
+  return result;
 }
 
-/** Xóa mềm. Ném `RecipientInUseError` nếu còn sự kiện/quà để không vi phạm ràng buộc. */
+export async function getDeleteImpact(profile: LocalProfile, id: string): Promise<DeleteImpact> {
+  return withProfileDb(profile, (db) => readDeleteImpact(db, toLocalId(id)));
+}
+
 export async function deleteRecipient(profile: LocalProfile, id: string): Promise<void> {
-  const impact = await getDeleteImpact(profile, id);
-  if (impact.eventCount > 0 || impact.giftCount > 0) throw new RecipientInUseError(impact);
   await runInTransaction(profile, async (db) => {
+    const impact = await readDeleteImpact(db, toLocalId(id));
+    if (impact.eventCount > 0 || impact.giftCount > 0) throw new RecipientInUseError(impact);
     await db.runAsync(
       "UPDATE recipients SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE local_id = ? AND deleted_at IS NULL",
       toLocalId(id),

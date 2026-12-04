@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 // All identity arithmetic and joins happen in SQLite, never through JS numbers.
 const entities: Record<string, { key: string; refs?: Record<string, string> }> = {
   recipients: { key: 'local_id' },
+  recipient_occupations: { key: 'local_id', refs: { recipient_id: 'recipients' } },
   recipient_preferences: { key: 'local_id', refs: { recipient_id: 'recipients' } },
   events: { key: 'local_id', refs: { anchor_recipient_id: 'recipients' } },
   event_occurrences: {

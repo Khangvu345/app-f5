@@ -117,7 +117,7 @@ function openDb(profile: LocalProfile): MockDatabaseSync {
 // Đứng thay cho #12 vì #12 chưa ghép.
 function seedOccurrence(db: MockDatabaseSync, occurrenceId: string): void {
   db.exec(`PRAGMA foreign_keys = ON; BEGIN;
-    INSERT INTO recipients(local_id, name, relationship) VALUES(1, 'Linh', 'FRIEND');
+    INSERT INTO recipients(local_id, name, relationship, birth_day, birth_month, birth_year) VALUES(1, 'Linh', 'FRIEND', 20, 12, 2000);
     INSERT INTO events(local_id, anchor_recipient_id, title, event_type, original_day, original_month)
       VALUES(9007199254740992, 1, 'Sinh nhật Linh', 'BIRTHDAY', 20, 12);
     INSERT INTO event_recipients(event_id, recipient_id) VALUES(9007199254740992, 1);

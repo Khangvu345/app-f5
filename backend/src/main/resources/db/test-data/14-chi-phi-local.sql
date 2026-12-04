@@ -1,9 +1,9 @@
--- SQLite v2, chỉ chạy trên hồ sơ thử trống sau 03-local.sql.
+-- SQLite v2/v3, chỉ chạy trên hồ sơ thử trống.
 -- #16: số tiền là số nguyên x100. Năm 2026: 12500 USD, 25000000 VND.
 -- Năm 2027: 3000000 VND. Dịp 9007199254740993: 12500 USD, 28000000 VND.
 BEGIN;
-INSERT INTO recipients(local_id,name,relationship) VALUES
-  (9007199254740993,'Mai','FRIEND'), (2,'An','FAMILY');
+INSERT INTO recipients(local_id,name,relationship,birth_day,birth_month,birth_year) VALUES
+  (9007199254740993,'Mai','FRIEND',1,1,2000), (2,'An','FAMILY',2,2,2001);
 INSERT INTO events(local_id,anchor_recipient_id,title,event_type,original_day,original_month)
   VALUES (1,9007199254740993,'Sinh nhật Mai','BIRTHDAY',1,1);
 INSERT INTO event_recipients VALUES (1,9007199254740993,1);

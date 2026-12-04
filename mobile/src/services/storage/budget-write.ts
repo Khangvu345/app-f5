@@ -1,14 +1,9 @@
-import * as SQLite from 'expo-sqlite';
-
 import { BudgetError, type SaveBudgetInput, type SaveBudgetResult } from '@/types/budget';
 
-import { assertActiveBudgetProfile } from './budget-access';
+import { assertActiveBudgetProfile, openBudgetDatabase } from './budget-access';
 
 // Số tiền _x100 lớn nhất cho phép theo CHECK của bảng budgets.
 const MAX_AMOUNT_X100 = 999999999999999999n;
-
-// Tên file hồ sơ do #10 bàn giao: giftmate-profile-<id>.db.
-const PROFILE_FILE = /^giftmate-profile-([1-9][0-9]*)\.db$/;
 
 // Một dòng budgets đọc lại từ SQLite: ID và tiền đều là chuỗi thập phân để
 // không mất chữ số khi ID lớn hơn 2^53 - 1.
@@ -75,10 +70,6 @@ function checkOccurrenceId(value: string): void {
 export async function saveBudget(input: SaveBudgetInput): Promise<SaveBudgetResult> {
   const { profile } = input;
   assertActiveBudgetProfile(profile);
-  // Không mở file có tên ngoài quy ước của #10 để tránh tạo file lạ.
-  if (!PROFILE_FILE.test(profile.dbName)) {
-    throw new BudgetError('PROFILE_MISMATCH', 'Hồ sơ không hợp lệ');
-  }
   // Kiểm tra đầu vào trước khi chạm vào file hồ sơ.
   const amount = parseAmountX100(input.amountX100);
   checkCurrency(input.currency);
@@ -89,13 +80,8 @@ export async function saveBudget(input: SaveBudgetInput): Promise<SaveBudgetResu
     checkOccurrenceId(input.scope.occurrenceId);
   }
 
-  const db = await SQLite.openDatabaseAsync(profile.dbName, { useNewConnection: true });
+  const db = await openBudgetDatabase(profile);
   try {
-    await db.execAsync('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON;');
-    const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (version?.user_version !== 2) {
-      throw new BudgetError('PROFILE_MISMATCH', 'Hồ sơ chưa được khởi tạo đúng phiên bản');
-    }
     await db.execAsync('BEGIN IMMEDIATE');
     try {
       // Đối chiếu tài khoản sở hữu file trước khi ghi.

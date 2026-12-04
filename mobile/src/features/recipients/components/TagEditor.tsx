@@ -20,14 +20,20 @@ interface Props {
  * Điều cần tránh (`warning`): chip "+ Thêm" mở ô nhập.
  */
 export function TagEditor({ title, optionalText, tags, tone, placeholder, onChange }: Props) {
+  const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [isInputOpen, setIsInputOpen] = useState(tone === 'primary');
-  const isDuplicate = tags.some((tag) => tag.toLowerCase() === draft.trim().toLowerCase());
+  const isDuplicate = tags.some(
+    (tag) => tag !== editing && tag.toLowerCase() === draft.trim().toLowerCase(),
+  );
 
   function handleAdd() {
     const value = draft.trim();
     if (!value || isDuplicate) return;
-    onChange([...tags, value]);
+    onChange(
+      editing === null ? [...tags, value] : tags.map((tag) => (tag === editing ? value : tag)),
+    );
+    setEditing(null);
     setDraft('');
   }
 
@@ -43,7 +49,18 @@ export function TagEditor({ title, optionalText, tags, tone, placeholder, onChan
             key={tag}
             label={tag}
             tone={tone}
-            onRemove={() => onChange(tags.filter((item) => item !== tag))}
+            onPress={() => {
+              setEditing(tag);
+              setDraft(tag);
+              setIsInputOpen(true);
+            }}
+            onRemove={() => {
+              onChange(tags.filter((item) => item !== tag));
+              if (editing === tag) {
+                setEditing(null);
+                setDraft('');
+              }
+            }}
           />
         ))}
         {tone === 'warning' && !isInputOpen ? (
@@ -63,14 +80,25 @@ export function TagEditor({ title, optionalText, tags, tone, placeholder, onChan
             onSubmitEditing={handleAdd}
             style={styles.input}
           />
+          {editing !== null ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setEditing(null);
+                setDraft('');
+              }}
+            >
+              <Text>Huỷ</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Thêm ${title.toLowerCase()}`}
+            accessibilityLabel={`${editing ? 'Sửa' : 'Thêm'} ${title.toLowerCase()}`}
             disabled={!draft.trim() || isDuplicate}
             onPress={handleAdd}
             style={[styles.add, (!draft.trim() || isDuplicate) && styles.addDisabled]}
           >
-            <Text style={styles.addLabel}>Thêm</Text>
+            <Text style={styles.addLabel}>{editing ? 'Cập nhật' : 'Thêm'}</Text>
           </Pressable>
         </View>
       ) : null}

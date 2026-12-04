@@ -126,22 +126,6 @@ export function loadGiftBook(profile: LocalProfile) {
     return { recipients, occasions, gifts };
   });
 }
-export function createGiftRecipient(profile: LocalProfile, operationId: string, name: string) {
-  if (!name.trim() || name.trim().length > 150) {
-    throw new Error('Tên người nhận cần có từ 1 đến 150 ký tự.');
-  }
-  return guardedCreate({
-    profile,
-    operationId,
-    kind: 'recipient',
-    statements: [
-      {
-        sql: "INSERT INTO profile.recipients(name,relationship) VALUES(?,'OTHER')",
-        params: [name.trim()],
-      },
-    ],
-  });
-}
 function ideaValues(idea: Idea) {
   if (!idea.name.trim() || idea.name.trim().length > 200 || idea.category.trim().length > 80) {
     throw new Error('Kiểm tra tên quà (1–200 ký tự) và danh mục (tối đa 80 ký tự).');

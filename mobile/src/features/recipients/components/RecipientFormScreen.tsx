@@ -7,6 +7,7 @@ import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { SelectField, type SelectOption } from '@/components/ui/SelectField';
 import { TextField } from '@/components/ui/TextField';
+import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, spacing } from '@/theme';
 
 import { useRecipientForm } from '../hooks/useRecipientForm';
@@ -30,10 +31,13 @@ interface Props {
   recipientId?: string;
 }
 
-const RELATIONSHIP_OPTIONS: readonly SelectOption<Relationship>[] = RELATIONSHIPS.map((value) => ({
-  value,
-  label: RELATIONSHIP_LABELS[value],
-}));
+const RELATIONSHIP_OPTIONS: readonly SelectOption<Relationship | 'NONE'>[] = [
+  { value: 'NONE', label: 'Không chọn' },
+  ...RELATIONSHIPS.map((value) => ({
+    value,
+    label: RELATIONSHIP_LABELS[value],
+  })),
+];
 
 const AGE_OPTIONS: readonly SelectOption<AgeChoice>[] = [
   { value: 'NONE', label: 'Không chọn' },
@@ -44,6 +48,14 @@ const AGE_OPTIONS: readonly SelectOption<AgeChoice>[] = [
 ];
 
 export function RecipientFormScreen({ recipientId }: Props) {
+  const profile = useAuthStore((state) => state.profile);
+  if (!profile) return <Loading />;
+  return (
+    <RecipientForm key={`${profile.dbName}/${recipientId ?? 'new'}`} recipientId={recipientId} />
+  );
+}
+
+function RecipientForm({ recipientId }: Props) {
   const form = useRecipientForm(recipientId);
   const { values, errors, setValue } = form;
 
@@ -97,9 +109,9 @@ export function RecipientFormScreen({ recipientId }: Props) {
             <View style={styles.half}>
               <SelectField
                 label="Quan hệ"
-                value={values.relationship}
+                value={values.relationship ?? 'NONE'}
                 options={RELATIONSHIP_OPTIONS}
-                onChange={(value) => setValue('relationship', value)}
+                onChange={(value) => setValue('relationship', value === 'NONE' ? null : value)}
               />
             </View>
             <View style={styles.half}>
@@ -113,10 +125,13 @@ export function RecipientFormScreen({ recipientId }: Props) {
             </View>
           </View>
 
+          <TextField
+            label="Giới tính"
+            value={values.gender ?? ''}
+            onChangeText={(text) => setValue('gender', text)}
+          />
           <View style={styles.birth}>
-            <Text style={styles.birthTitle}>
-              Ngày sinh<Text style={styles.optional}> (tùy chọn)</Text>
-            </Text>
+            <Text style={styles.birthTitle}>Ngày sinh{form.isEditing ? '' : ' *'}</Text>
             <View style={styles.birthRow}>
               <View style={styles.dayMonth}>
                 <TextField
@@ -155,6 +170,13 @@ export function RecipientFormScreen({ recipientId }: Props) {
             tone="primary"
             placeholder="Thêm sở thích, VD: đọc sách"
             onChange={(tags) => setValue('likes', tags)}
+          />
+          <TagEditor
+            title="Nghề nghiệp"
+            tags={values.occupations ?? []}
+            tone="primary"
+            placeholder="Thêm nghề nghiệp"
+            onChange={(tags) => setValue('occupations', tags)}
           />
           <TagEditor
             title="Điều cần tránh"

@@ -19,11 +19,13 @@ jest.mock('@/services/storage/local-db', () => ({
 jest.mock('@/services/storage/local-storage', () => ({
   getTrialUsage: jest.fn(),
   PendingReminderConflictError: class extends Error {},
+  readLocalAccountSettings: async () => ({ notificationPrivacy: true }),
   reconcileReminders: jest.fn(),
   scheduleReminder: jest.fn(),
-}));
-jest.mock('../store/notification-prefs.store', () => ({
-  useNotificationPrefsStore: { getState: () => ({ isPrivate: true }) },
+  withActiveProfile: async (
+    _profile: LocalProfile,
+    work: (db: { runAsync: () => Promise<void> }) => Promise<unknown>,
+  ) => work({ runAsync: async () => undefined }),
 }));
 
 const profile: LocalProfile = { dbName: 'giftmate-profile-1.db', serverUserId: null };

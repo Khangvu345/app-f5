@@ -1,6 +1,7 @@
-/** 1500000 -> "1.500.000đ". */
-export function formatMoney(amount: number): string {
-  const rounded = Math.round(amount);
+/** 1500000 -> "1.500.000đ". Ưu tiên chuỗi _x100 nếu có để giữ độ chính xác. */
+export function formatMoney(amount: number, amountX100?: string | null): string {
+  const rounded =
+    typeof amountX100 === 'string' ? (BigInt(amountX100) + 50n) / 100n : Math.round(amount);
   return `${String(rounded).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}đ`;
 }
 

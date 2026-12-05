@@ -2,9 +2,8 @@ import { useCallback } from 'react';
 
 import type { LocalProfile } from '@/types/local-storage';
 
-import { ensureOccurrences, listOccurrencesInMonth } from '../api/events.api';
+import { listOccurrencesInMonth } from '../api/events.api';
 import type { OccurrenceItem } from '../types/events.types';
-import { todayVn } from '../utils/dates';
 
 import { useProfileQuery } from './useProfileQuery';
 
@@ -18,10 +17,7 @@ export function groupByDate(items: readonly OccurrenceItem[]): Record<string, Oc
 
 export function useCalendarMonth(year: number, month: number) {
   const load = useCallback(
-    async (profile: LocalProfile) => {
-      await ensureOccurrences(profile, todayVn());
-      return listOccurrencesInMonth(profile, year, month);
-    },
+    (profile: LocalProfile) => listOccurrencesInMonth(profile, year, month),
     [year, month],
   );
   return useProfileQuery(load);

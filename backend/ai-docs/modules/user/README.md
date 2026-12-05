@@ -16,7 +16,7 @@ Ghi quyết định đã được xác nhận tại đây khi phát sinh, kèm l
 
 ## Quyết định từ issue #13
 - `displayName` và `planType` thuộc tài khoản server; múi giờ, ngôn ngữ, tiền tệ và tùy chọn nhắc thuộc SQLite của từng hồ sơ trên máy. `GET /users/me/settings` chỉ trả hai trường server; đổi tên qua `PATCH /users/me`.
-- Server chỉ xuất phần tài khoản. Bàn giao FE: ghép dữ liệu quà và cài đặt của đúng hồ sơ trên máy, giữ khóa SQLite 64 bit ở dạng chuỗi thập phân. Không xuất mật khẩu hay token và không tải dữ liệu quà lên server.
-- Xóa GĐ1 chỉ hỗ trợ tài khoản có mật khẩu. Sai mật khẩu trả `WRONG_PASSWORD` và giữ phiên; tài khoản không có mật khẩu trả `PASSWORD_NOT_AVAILABLE`. Tài khoản được xóa mềm, loại bỏ thông tin nhận dạng cá nhân và thu hồi phiên; tombstone còn lại mang trạng thái DELETED. FE cần tạo secret riêng cho lần xóa để đối soát khi mất phản hồi; `deleted: true` xác nhận thành công, `false` chưa chứng minh thất bại. Chỉ sau xác nhận mới dọn hồ sơ và lịch tương ứng; logout thông thường giữ dữ liệu.
+- Server chỉ xuất phần tài khoản. Mobile ghép dữ liệu quà và cài đặt của đúng hồ sơ trên máy, giữ khóa SQLite 64 bit và số tiền `_x100` ở dạng chuỗi thập phân. Bản xuất dùng danh sách trường cho phép để bảo vệ mật khẩu và token. Dữ liệu quà giữ trên thiết bị.
+- Xóa GĐ1 chỉ hỗ trợ tài khoản có mật khẩu. Sai mật khẩu trả `WRONG_PASSWORD` và giữ phiên. Tài khoản không có mật khẩu trả `PASSWORD_NOT_AVAILABLE`. Tài khoản được xóa mềm, loại bỏ thông tin nhận dạng cá nhân và thu hồi phiên. Server giữ bản ghi `DELETED` cùng bản băm biên nhận. Mobile lưu secret trong SecureStore để đối soát khi mất phản hồi. Sau `204` hoặc `deleted: true`, mobile dọn riêng hồ sơ và lịch nhắc tương ứng. Logout thông thường giữ dữ liệu.
 
 - Đổi mật khẩu thành công thu hồi toàn bộ refresh token của tài khoản. Access token đã cấp còn hiệu lực đến hết hạn.

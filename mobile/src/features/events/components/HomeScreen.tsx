@@ -26,6 +26,7 @@ import { QuickAddSheet } from './QuickAddSheet';
 function NextEventCard({ data }: { data: HomeData }) {
   const next = data.next;
   if (!next) return null;
+
   const days = daysUntil(next.date, data.today);
   const total = next.openTaskCount + next.doneTaskCount;
   const percent = progressPercent(next.doneTaskCount, total);
@@ -104,11 +105,12 @@ function TodayTasks({ data, onToggle }: { data: HomeData; onToggle: (id: string)
   );
 }
 
-function BudgetCard({ data, isGuest }: { data: HomeData; isGuest: boolean }) {
+function BudgetCard({ data }: { data: HomeData }) {
+  const budget = data.budget;
   const year = parseYmd(data.today).year;
 
   function handlePress() {
-    if (isGuest) {
+    if (budget === null) {
       router.push('/(auth)/login');
       return;
     }
@@ -116,7 +118,7 @@ function BudgetCard({ data, isGuest }: { data: HomeData; isGuest: boolean }) {
     router.push('/(app)/budget');
   }
 
-  if (isGuest) {
+  if (budget === null) {
     return (
       <Pressable
         accessibilityRole="button"
@@ -137,8 +139,8 @@ function BudgetCard({ data, isGuest }: { data: HomeData; isGuest: boolean }) {
     );
   }
 
-  const { amount, spent } = data.budget;
-  const percent = amount ? progressPercent(spent, amount) : 0;
+  const percent = budget.percent ?? 0;
+  const spentLabel = formatMoney(budget.spent, budget.actualSpendX100);
 
   return (
     <Pressable
@@ -148,24 +150,25 @@ function BudgetCard({ data, isGuest }: { data: HomeData; isGuest: boolean }) {
     >
       <Card style={styles.sectionCard}>
         <View style={styles.progressLabels}>
-          <Text style={styles.cardTitle}>Ngân sách năm {year}</Text>
-          {amount ? <Text style={styles.progressValue}>{`${percent}%`}</Text> : null}
+          <Text style={styles.cardTitle}>{`Ngân sách năm ${year}`}</Text>
+          {budget.amount ? <Text style={styles.progressValue}>{`${percent}%`}</Text> : null}
         </View>
-        {amount ? (
+
+        {budget.amount ? (
           <>
             <ProgressBar
               percent={percent}
               label={`Đã chi ${percent}% ngân sách năm`}
-              tone={spent > amount ? 'danger' : 'primary'}
+              tone={budget.alert ? 'danger' : 'primary'}
             />
             <Text style={styles.muted}>
-              {`Đã chi ${formatMoney(spent)} / ${formatMoney(amount)}`}
+              {`Đã chi ${spentLabel} / ${formatMoney(budget.amount, budget.budgetAmountX100)}`}
             </Text>
           </>
         ) : (
           <Text style={styles.muted}>
-            {spent > 0
-              ? `Đã chi ${formatMoney(spent)}. Bạn chưa đặt ngân sách cho năm nay.`
+            {budget.spent > 0
+              ? `Đã chi ${spentLabel}. Bạn chưa đặt ngân sách cho năm nay.`
               : 'Bạn chưa đặt ngân sách cho năm nay.'}
           </Text>
         )}
@@ -176,8 +179,6 @@ function BudgetCard({ data, isGuest }: { data: HomeData; isGuest: boolean }) {
 
 export function HomeScreen() {
   const profile = useAuthStore((s) => s.profile);
-  const authStatus = useAuthStore((s) => s.status);
-  const isGuest = authStatus === 'guest';
 
   const { state, reload } = useHome();
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
@@ -219,7 +220,7 @@ export function HomeScreen() {
           />
         )}
 
-        <BudgetCard data={data} isGuest={isGuest} />
+        <BudgetCard data={data} />
 
         {hasNextEvent ? (
           <>

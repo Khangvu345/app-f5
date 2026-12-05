@@ -78,7 +78,7 @@ paths:
       operationId: loginUser
       summary: Đăng nhập bằng email/mật khẩu
       description: >
-        UC-01. Sai email hoặc sai mật khẩu trả 401 (không phân biệt lý do).
+        UC-01. Sai email hoặc sai mật khẩu trả cùng mã 401 INVALID_CREDENTIALS.
         Trả accessToken, refreshToken, tokenType, expiresIn và user.
       security: []
       requestBody:
@@ -105,7 +105,8 @@ paths:
       summary: Đăng nhập bằng tài khoản Google hoặc Apple
       description: >
         UC-01. Chỉ hỗ trợ GOOGLE và APPLE. Xác minh ID token với audience
-        đã cấu hình. Apple yêu cầu nonce gốc có SHA-256 hex khớp nonce claim.
+        đã cấu hình. ID token không hợp lệ trả 401 INVALID_ID_TOKEN.
+        Apple yêu cầu nonce gốc có SHA-256 hex khớp nonce claim.
         Provider không phân biệt chữ hoa thường. Email trùng tài khoản khác trả
         409 EMAIL_ALREADY_USED; không tự liên kết.
         Body chứa idToken do nhà cung cấp cấp. Lần đầu đăng nhập tạo user và
@@ -137,6 +138,16 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          description: Chưa cấu hình audience cho nhà cung cấp đăng nhập đã chọn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: OAUTH_NOT_CONFIGURED
+                message: Đăng nhập này chưa được cấu hình.
+                details: []
   /auth/refresh:
     post:
       tags: [Auth]
@@ -2182,7 +2193,16 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
     Unauthorized:
-      description: Chưa đăng nhập hoặc token hết hạn/sai
+      description: >
+        Thiếu Bearer token, token không hợp lệ hoặc hết hạn trả UNAUTHENTICATED
+        kèm header WWW-Authenticate. Tài khoản không hoạt động có thể trả
+        ACCOUNT_INACTIVE. Các mã xác thực khác được mô tả tại từng thao tác.
+      headers:
+        WWW-Authenticate:
+          description: Bearer challenge khi yêu cầu không xác thực được bằng access token.
+          schema:
+            type: string
+            example: Bearer
       content:
         application/json:
           schema:
@@ -2228,7 +2248,7 @@ components:
       properties:
         code:
           type: string
-          description: Mã lỗi, vd VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, AI_QUOTA_EXCEEDED, AI_NOT_IMPLEMENTED, EXPORT_FORMAT_NOT_SUPPORTED, RECIPIENT_LIMIT_REACHED
+          description: Mã lỗi, vd VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, AI_QUOTA_EXCEEDED, AI_NOT_IMPLEMENTED, EXPORT_FORMAT_NOT_SUPPORTED, RECIPIENT_LIMIT_REACHED
           example: VALIDATION_ERROR
         message:
           type: string
@@ -2249,10 +2269,20 @@ components:
     RegisterRequest:
       type: object
       required: [email, password]
-      description: Cần displayName hoặc alias tương thích fullName; ưu tiên displayName cho client mới.
-      anyOf:
-        - required: [displayName]
-        - required: [fullName]
+      description: >
+        Client mới gửi displayName. Server chỉ dùng fullName từ client cũ khi request
+        không có trường displayName. Nếu có displayName, server luôn dùng giá trị này
+        dù thứ tự các trường thay đổi. Giá trị null, rỗng hoặc chỉ có khoảng trắng trả 400 VALIDATION_ERROR.
+      if:
+        not:
+          required: [displayName]
+      then:
+        required: [fullName]
+        properties:
+          fullName:
+            minLength: 1
+            maxLength: 100
+            pattern: '[^ \t\r\n\f]'
       properties:
         email:
           type: string
@@ -2267,12 +2297,13 @@ components:
           description: Mật khẩu từ 8 đến 72 ký tự và tối đa 72 byte UTF-8.
         displayName:
           type: string
+          minLength: 1
           maxLength: 100
+          pattern: '[^ \t\r\n\f]'
           example: Khánh
         fullName:
           type: string
-          maxLength: 100
-          description: Alias tương thích cho displayName trong request cũ.
+          description: Tên tương thích cho request cũ khi không có displayName.
     LoginRequest:
       type: object
       required: [email, password]

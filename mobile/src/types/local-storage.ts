@@ -35,4 +35,6 @@ export interface ReminderScheduler {
   ensureScheduled(operationId: string, request: JsonValue): Promise<boolean>;
   /** True only after the OS schedule is known to be absent. */
   cancelScheduled(operationId: string): Promise<boolean>;
+  /** Finds schedules created for these profile files before SQLite recorded them. */
+  listProfileSchedules?(dbNames: readonly string[]): Promise<string[]>;
 }

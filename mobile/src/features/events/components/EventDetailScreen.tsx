@@ -82,7 +82,8 @@ function DetailBody({ data, onChanged }: { data: EventDetailData; onChanged: () 
     }
   }
 
-  const spentPercent = budget.planned ? progressPercent(budget.spent, budget.planned) : 0;
+  const spentPercent = budget?.percent ?? 0;
+  const spentLabel = budget && formatMoney(budget.spent, budget.actualSpendX100);
 
   return (
     <ScrollView
@@ -174,22 +175,26 @@ function DetailBody({ data, onChanged }: { data: EventDetailData; onChanged: () 
 
       <SectionHeader title="Ngân sách sự kiện" />
       <Card style={styles.card}>
-        {budget.planned ? (
+        {budget === null ? (
+          <Button title="Đăng nhập để xem ngân sách" onPress={() => router.push('/(auth)/login')} />
+        ) : budget.planned !== null ? (
           <>
             <View style={styles.rowBetween}>
-              <Text style={styles.muted}>{`Đã chi ${formatMoney(budget.spent)}`}</Text>
-              <Text style={styles.strong}>{formatMoney(budget.planned)}</Text>
+              <Text style={styles.muted}>{`Đã chi ${spentLabel}`}</Text>
+              <Text style={styles.strong}>
+                {formatMoney(budget.planned, budget.budgetAmountX100)}
+              </Text>
             </View>
             <ProgressBar
               percent={spentPercent}
               label={`Đã chi ${spentPercent}% ngân sách sự kiện`}
-              tone={budget.spent > budget.planned ? 'danger' : 'primary'}
+              tone={budget.alert ? 'danger' : 'primary'}
             />
           </>
         ) : (
           <Text style={styles.muted}>
             {budget.spent > 0
-              ? `Đã chi ${formatMoney(budget.spent)}. Chưa đặt ngân sách cho sự kiện này.`
+              ? `Đã chi ${spentLabel}. Chưa đặt ngân sách cho sự kiện này.`
               : 'Chưa đặt ngân sách cho sự kiện này.'}
           </Text>
         )}

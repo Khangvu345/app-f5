@@ -21,7 +21,7 @@ import type {
   OccurrenceStatus,
   RecurrenceRule,
 } from '../types/events.types';
-import { parseYmd, todayVn } from '../utils/dates';
+import { daysInMonth, formatYmd, parseYmd, todayVn } from '../utils/dates';
 import {
   hasErrors,
   isLeapDayRule,
@@ -52,6 +52,7 @@ interface EventRow {
   isLeapMonth: number;
   frequency: 'NONE' | 'ANNUAL';
   leapDayPolicy: 'FEB28' | 'MAR01' | 'SKIP' | null;
+  startDate: string | null;
   endDate: string | null;
   budgetX100: number | null;
   notes: string | null;
@@ -61,7 +62,8 @@ interface EventRow {
 const EVENT_SELECT = `SELECT CAST(local_id AS TEXT) AS id, title, event_type AS eventType,
     calendar_type AS calendarType, original_day AS day, original_month AS month,
     original_year AS year, is_lunar_leap_month AS isLeapMonth,
-    recurrence_frequency AS frequency, leap_day_policy AS leapDayPolicy, end_date AS endDate,
+    recurrence_frequency AS frequency, leap_day_policy AS leapDayPolicy,
+    start_date AS startDate, end_date AS endDate,
     default_budget_x100 AS budgetX100, notes, timezone FROM events`;
 
 function ruleFromRow(row: EventRow): RecurrenceRule {
@@ -112,7 +114,7 @@ export async function getEvent(profile: LocalProfile, id: string): Promise<Event
 
 /**
  * Thêm các lần diễn ra còn thiếu cho một sự kiện (kèm thành viên). Không thêm lại ngày đã bị
- * xóa mềm. Trả về các ngày đã thêm mới.
+ * xóa mềm hoặc bỏ qua.
  */
 async function insertMissingOccurrences(
   db: ProfileDb,
@@ -121,11 +123,13 @@ async function insertMissingOccurrences(
 ): Promise<void> {
   for (const date of dates) {
     const result = await db.runAsync(
-      `INSERT OR IGNORE INTO event_occurrences (event_id, anchor_recipient_id, nominal_date, local_date)
-       SELECT local_id, anchor_recipient_id, ?, ? FROM events WHERE local_id = ? AND deleted_at IS NULL`,
+      `INSERT INTO event_occurrences (event_id, anchor_recipient_id, nominal_date, local_date)
+       SELECT local_id, anchor_recipient_id, ?, ? FROM events WHERE local_id = ? AND deleted_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM event_occurrences WHERE event_id = events.local_id AND local_date = ?)`,
       date,
       date,
       eventId,
+      date,
     );
     if (result.changes === 0) continue;
     await db.runAsync(
@@ -139,21 +143,16 @@ async function insertMissingOccurrences(
   }
 }
 
-/** Đảm bảo mọi sự kiện đang hoạt động có đủ lần diễn ra cho năm nay và năm sau. */
-export async function ensureOccurrences(
-  profile: LocalProfile,
-  today: string = todayVn(),
-): Promise<void> {
-  const years = yearsToCover(today);
-  const events = await queryAll<EventRow>(
-    profile,
-    `${EVENT_SELECT} WHERE deleted_at IS NULL AND recurrence_frequency = 'ANNUAL'`,
-  );
-  if (events.length === 0) return;
+async function ensureOccurrenceYears(profile: LocalProfile, years: number[]): Promise<void> {
   await runInTransaction(profile, async (db) => {
+    const events = await db.getAllAsync<EventRow>(
+      `${EVENT_SELECT} WHERE deleted_at IS NULL AND recurrence_frequency = 'ANNUAL'`,
+    );
     for (const event of events) {
-      const dates = occurrenceDates(ruleFromRow(event), years);
-      await insertMissingOccurrences(db, toLocalId(event.id), dates);
+      const dates = occurrenceDates(ruleFromRow(event), years).filter(
+        (date) => !event.startDate || date >= event.startDate,
+      );
+      await insertMissingOccurrences(db, event.id, dates);
     }
   });
 }
@@ -197,7 +196,17 @@ export async function updateEvent(
     );
     if (!current) throw new Error('Không tìm thấy sự kiện');
     const rule = ruleFromDraft({ ...draft, endDate: draft.endDate ?? current.endDate });
-    const wanted = occurrenceDates(rule, yearsToCover(today)).filter(
+    const years = new Set(yearsToCover(today));
+    if (draft.isRecurring) {
+      const existingYears = await db.getAllAsync<{ year: number }>(
+        `SELECT DISTINCT CAST(substr(local_date, 1, 4) AS INTEGER) AS year
+         FROM event_occurrences WHERE event_id = ? AND local_date >= ? AND deleted_at IS NULL`,
+        eventId,
+        today,
+      );
+      for (const { year } of existingYears) years.add(year);
+    }
+    const wanted = occurrenceDates(rule, [...years]).filter(
       (date) => !current.startDate || date >= current.startDate,
     );
     if (!draft.isRecurring && wanted.length === 0) throw new Error('Ngày sự kiện không hợp lệ');
@@ -408,6 +417,11 @@ export async function listOccurrencesBetween(
   from: string,
   to: string,
 ): Promise<OccurrenceItem[]> {
+  if (from > to) return [];
+  const firstYear = parseYmd(from).year;
+  const lastYear = parseYmd(to).year;
+  const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index);
+  await ensureOccurrenceYears(profile, years);
   const rows = await queryAll<OccurrenceRow>(
     profile,
     `${OCCURRENCE_SELECT} AND o.local_date BETWEEN ? AND ? ORDER BY o.local_date, o.local_id`,
@@ -454,12 +468,15 @@ export async function countActiveEvents(profile: LocalProfile): Promise<number> 
   return row?.count ?? 0;
 }
 
-/** Số ngày có sự kiện trong tháng (dùng chấm trên lưới lịch). */
+/** Các lần diễn ra trong tháng (dùng chấm trên lưới lịch). */
 export async function listOccurrencesInMonth(
   profile: LocalProfile,
   year: number,
   month: number,
 ): Promise<OccurrenceItem[]> {
-  const mm = String(month).padStart(2, '0');
-  return listOccurrencesBetween(profile, `${year}-${mm}-01`, `${year}-${mm}-31`);
+  return listOccurrencesBetween(
+    profile,
+    formatYmd(year, month, 1),
+    formatYmd(year, month, daysInMonth(year, month)),
+  );
 }

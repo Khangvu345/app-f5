@@ -2,7 +2,8 @@ import type * as SQLite from 'expo-sqlite';
 
 import type { LocalProfile, SqlValue } from '@/types/local-storage';
 
-import { openProfileDatabase } from './profile-db';
+// import { openProfileDatabase } from './profile-db';
+import { isRetiredProfileFile } from './local-storage';
 
 /**
  * Truy cập SQLite của hồ sơ hiện tại cho các thao tác đọc và sửa/xóa.
@@ -15,8 +16,11 @@ export async function withProfileDb<T>(
   profile: LocalProfile,
   work: (db: ProfileDb) => Promise<T>,
 ): Promise<T> {
-  const db = await openProfileDatabase(profile.dbName, profile.serverUserId);
+  if (isRetiredProfileFile(profile.dbName)) throw new Error('Profile deletion is in progress');
+  const db = await SQLite.openDatabaseAsync(profile.dbName, { useNewConnection: true });
   try {
+    if (isRetiredProfileFile(profile.dbName)) throw new Error('Profile deletion is in progress');
+    await db.execAsync('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON');
     return await work(db);
   } finally {
     await db.closeAsync();

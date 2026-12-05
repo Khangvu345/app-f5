@@ -1,7 +1,13 @@
 /** @jest-environment node */
 import { spawnSync } from 'node:child_process';
 import { createHash as mockCreateHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import {
+  existsSync as mockExistsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync as mockRmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as mockJoin } from 'node:path';
 import { DatabaseSync as MockDatabaseSync } from 'node:sqlite';
@@ -11,13 +17,17 @@ import {
   createEvent,
   deleteEvent,
   listOccurrencesBetween,
+  listOccurrencesInMonth,
   updateEvent,
 } from '@/features/events/api/events.api';
 import type { EventDraft } from '@/features/events/types/events.types';
+import * as eventDates from '@/features/events/utils/dates';
 import { createGivenGift, transitionGift } from '@/features/gifts/api/gifts.api';
 import {
   refreshEventReminders,
+  refreshProfileReminders,
   saveReminderRules,
+  snoozeNextReminder,
 } from '@/features/notifications/api/reminders.api';
 import {
   createRecipient,
@@ -30,6 +40,8 @@ import {
   updateRecipient,
 } from '@/features/recipients/api/recipients.api';
 import type { ReminderScheduler } from '@/types/local-storage';
+import { listGivenGifts } from '@/features/recipients/api/recipients.api';
+import type { LocalProfile, ReminderScheduler } from '@/types/local-storage';
 
 import { event12Fixture } from './__fixtures__/event-12';
 import type { Idea, ExpenseInput, GiftStatus } from './gifts';
@@ -46,12 +58,18 @@ import {
   displayAmount,
   NEXT_STATUS,
 } from './gifts';
+import { queryFirst } from './local-db';
 import {
+  deleteLocalAccountProfile,
+  exportLocalProfile,
   getTrialUsage,
   guardedCreate,
+  guardedCreateEvent,
   linkGuestProfile,
   openGuestProfile,
   openAccountProfile,
+  readLocalAccountSettings,
+  saveLocalAccountSettings,
   scheduleReminder,
   reconcileReminders,
 } from './local-storage';
@@ -64,8 +82,19 @@ jest.mock('expo-crypto', () => ({
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('expo', () => ({ isRunningInExpoGo: () => false }));
 jest.mock('expo-notifications', () => ({ AndroidImportance: { DEFAULT: 3 } }));
-jest.mock('@/features/notifications/store/notification-prefs.store', () => ({
-  useNotificationPrefsStore: { getState: () => ({ isPrivate: true }) },
+jest.mock('expo-file-system', () => ({
+  File: class {
+    private path: string;
+    constructor(_directory: string, file: string) {
+      this.path = mockJoin(mockDirectory, file);
+    }
+    get exists() {
+      return mockExistsSync(this.path);
+    }
+    delete() {
+      mockRmSync(this.path);
+    }
+  },
 }));
 
 jest.setTimeout(30000);
@@ -73,12 +102,17 @@ jest.setTimeout(30000);
 // Jest permits mock-prefixed variables in the hoisted module factory.
 // eslint-disable-next-line @typescript-eslint/naming-convention
 let mockShouldFailMergeCommit = false;
+let mockFailDeletion: string | undefined;
 
 const mockDirectory = mkdtempSync(mockJoin(tmpdir(), 'giftmate-sqlite-'));
 
 jest.mock('expo-sqlite', () => ({
   get defaultDatabaseDirectory() {
     return mockDirectory;
+  },
+  deleteDatabaseAsync: async (name: string) => {
+    if (mockFailDeletion === name) throw new Error('injected file deletion failure');
+    mockRmSync(mockJoin(mockDirectory, name));
   },
   openDatabaseAsync: async (name: string) => {
     const worker = new MockWorker(
@@ -147,12 +181,13 @@ jest.mock('expo-sqlite', () => ({
 
 beforeEach(() => {
   mockShouldFailMergeCommit = false;
+  mockFailDeletion = undefined;
   for (const file of readdirSync(mockDirectory)) {
-    rmSync(mockJoin(mockDirectory, file), { force: true });
+    mockRmSync(mockJoin(mockDirectory, file), { force: true });
   }
 });
 
-afterAll(() => rmSync(mockDirectory, { recursive: true, force: true }));
+afterAll(() => mockRmSync(mockDirectory, { recursive: true, force: true }));
 
 const validRecipient = {
   name: 'Linh',
@@ -371,12 +406,22 @@ test('event, idea and reminder trial boundaries, races and compensation', async 
   for (const [n, days] of [
     [121, 14],
     [122, 3],
-    [123, 0],
   ]) {
     expect(await scheduleReminder(reminder(n, days), scheduler)).toBe('created');
   }
-  expect(await scheduleReminder(reminder(121, 14), scheduler)).toBe('already-created');
-  expect(await scheduleReminder(reminder(124, 1), scheduler)).toBe('limit-reached');
+  const contenders = [reminder(123, 0), reminder(124, 1)];
+  const ensureScheduled = jest.fn(scheduler.ensureScheduled);
+  const raceScheduler = { ...scheduler, ensureScheduled };
+  const results = await Promise.all(
+    contenders.map((input) => scheduleReminder(input, raceScheduler)),
+  );
+  expect([...results].sort()).toEqual(['created', 'limit-reached']);
+  const winner = contenders[results.indexOf('created')];
+  expect(await scheduleReminder(winner, raceScheduler)).toBe('already-created');
+  expect(ensureScheduled).toHaveBeenCalledTimes(1);
+  const profileDb = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  expect(profileDb.prepare('SELECT count(*) AS count FROM reminder_rules').get()?.count).toBe(3);
+  profileDb.close();
   expect(await getTrialUsage()).toEqual({ recipient: 0, event: 3, idea: 5, reminder: 3 });
 });
 
@@ -465,8 +510,30 @@ test('account A and B reopen separate profiles while installation usage persists
 
 test('colliding 64-bit IDs remap relationships and survive interrupted merge', async () => {
   const original = await openGuestProfile();
-  const seed = (file: string, person: string, osId: string) => {
-    const db = new MockDatabaseSync(mockJoin(mockDirectory, file));
+  const originalEventId = '9007199254740993';
+  const eventOperation = (profile: LocalProfile, person: string) => ({
+    profile,
+    operationId: `${person}-event`,
+    statements: [
+      {
+        sql: "INSERT INTO profile.events(local_id,anchor_recipient_id,title,event_type,original_day,original_month) VALUES(?,1,?,'BIRTHDAY',1,1)",
+        params: [originalEventId, `${person} event`],
+      },
+      {
+        sql: 'INSERT INTO profile.event_recipients(event_id,recipient_id) VALUES(?,1)',
+        params: [originalEventId],
+      },
+    ],
+  });
+  const seed = async (profile: LocalProfile, person: string, osId: string) => {
+    const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+    db.prepare("INSERT INTO recipients(local_id,name,relationship) VALUES(1,?,'FRIEND')").run(
+      person,
+    );
+    expect(await guardedCreateEvent(eventOperation(profile, person))).toEqual({
+      status: 'created',
+      localId: originalEventId,
+    });
     db.exec(`PRAGMA foreign_keys=ON; BEGIN;
       INSERT INTO recipients(local_id,name,relationship, birth_day, birth_month, birth_year) VALUES(1,'${person}','FRIEND', 20, 12, 2000);
       INSERT INTO recipient_occupations(recipient_id,value) VALUES(1,'${person} job');
@@ -485,10 +552,10 @@ test('colliding 64-bit IDs remap relationships and survive interrupted merge', a
       INSERT INTO occurrence_tasks(local_id,occurrence_id,gift_id,title) VALUES(9007199254740993,9007199254740993,9007199254740993,'${person} task'); COMMIT;`);
     db.close();
   };
-  seed(original.dbName, 'Account', 'os-account');
+  await seed(original, 'Account', 'os-account');
   const account = await linkGuestProfile('9007199254740993', original);
   const guest = await openGuestProfile();
-  seed(guest.dbName, 'Guest', 'os-guest');
+  await seed(guest, 'Guest', 'os-guest');
   const extra = new MockDatabaseSync(mockJoin(mockDirectory, guest.dbName));
   extra.exec(
     "INSERT INTO recipients(local_id,name,relationship, birth_day, birth_month, birth_year) VALUES(9007199254740995,'Large guest','FRIEND', 20, 12, 2000)",
@@ -572,6 +639,16 @@ test('colliding 64-bit IDs remap relationships and survive interrupted merge', a
   expect(rows[0].event_id).toBe('9007199254740993');
   expect(rows[0].recipient_id).not.toBe(rows[1].recipient_id);
   expect(rows[0].event_id).not.toBe(rows[1].event_id);
+  expect(await guardedCreateEvent(eventOperation(account, 'Account'))).toEqual({
+    status: 'already-created',
+    localId: originalEventId,
+  });
+  expect(await guardedCreateEvent(eventOperation(account, 'Guest'))).toEqual({
+    status: 'already-created',
+    localId: rows[1].event_id,
+  });
+  expect((await getTrialUsage()).event).toBe(2);
+  expect(db.prepare('SELECT count(*) AS count FROM events').get()?.count).toBe(2);
   expect(db.prepare('SELECT count(*) AS count FROM notification_schedules').get()?.count).toBe(2);
   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   db.close();
@@ -856,6 +933,55 @@ test('event created offline keeps all 64-bit links when changing the date and re
   db.close();
 }, 60000);
 
+test('a distant leap-day occurrence is generated once and retains its linked ID when moved', async () => {
+  const profile = await openGuestProfile();
+  const f = event12Fixture;
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  seedEventRecipients(db);
+  db.close();
+  const leapDraft: EventDraft = {
+    ...eventDraft,
+    day: 29,
+    month: 2,
+    year: null,
+    isRecurring: true,
+    leapDayPolicy: 'FEB28',
+  };
+  const today = jest.spyOn(eventDates, 'todayVn').mockReturnValueOnce('2026-12-01');
+  try {
+    await createEvent(profile, leapDraft, 'leap-day');
+  } finally {
+    today.mockRestore();
+  }
+
+  const calendar = await listOccurrencesInMonth(profile, 2028, 2);
+  expect(calendar).toHaveLength(1);
+  const [occurrence] = calendar;
+  expect(occurrence).toMatchObject({
+    eventId: f.event_id,
+    date: '2028-02-29',
+    timezone: f.timezone,
+  });
+  expect(occurrence.recipientNames).toEqual(expect.arrayContaining(['Linh', 'Ngọc']));
+
+  const reopened = await openGuestProfile();
+  expect(await listOccurrencesInMonth(reopened, 2028, 2)).toEqual(calendar);
+  expect(await listOccurrencesBetween(reopened, '2028-02-29', '2028-03-01')).toEqual(calendar);
+  const linked = new MockDatabaseSync(mockJoin(mockDirectory, reopened.dbName));
+  linked
+    .prepare("INSERT INTO gifts(recipient_id,occurrence_id,name) VALUES(?,?,'Quà mẫu')")
+    .run(f.recipient_id, occurrence.id);
+  linked.close();
+
+  await updateEvent(reopened, f.event_id, { ...leapDraft, day: 28 }, '2026-12-01');
+  expect(await listOccurrencesInMonth(reopened, 2028, 2)).toEqual([
+    expect.objectContaining({ id: occurrence.id, date: '2028-02-28' }),
+  ]);
+  await deleteEvent(reopened, f.event_id, 'THIS', occurrence.id);
+  expect(await listOccurrencesInMonth(reopened, 2028, 2)).toEqual([]);
+  expect((await getTrialUsage()).event).toBe(1);
+}, 60000);
+
 test('reminders charge on first OS acceptance, recover a pending result and cancel when the event moves', async () => {
   const profile = await openGuestProfile();
   const f = event12Fixture;
@@ -1014,5 +1140,226 @@ test('only-occurrence anchor is explained before deleting; birthday age changes 
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   } finally {
     db.close();
+test('reopening after the OS accepts a snooze recovers one alarm without charging another slot', async () => {
+  const profile = await openGuestProfile();
+  const f = event12Fixture;
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  seedEventRecipients(db);
+  db.close();
+  await createEvent(profile, eventDraft, 'snooze-event');
+  const os = new Map<string, string>();
+  let isInterrupted = false;
+  const scheduler: ReminderScheduler = {
+    async ensureScheduled(identifier, request) {
+      os.set(identifier, (request as { fireAt: string }).fireAt);
+      if (isInterrupted) throw new Error('OS accepted; app interrupted');
+      return true;
+    },
+    async cancelScheduled(identifier) {
+      os.delete(identifier);
+      return true;
+    },
+  };
+  const now = new Date('2026-12-20T16:50:00Z');
+  const rule = { daysBefore: 0 as const, reminderTime: '23:55', isEnabled: true };
+  await saveReminderRules(profile, f.event_id, [rule], { now, scheduler });
+  const [oldId] = os.keys();
+
+  isInterrupted = true;
+  await expect(snoozeNextReminder(profile, f.event_id, 'hour', { now, scheduler })).rejects.toThrow(
+    'app interrupted',
+  );
+  const newId = [...os.keys()].find((id) => id !== oldId);
+  expect(newId).toBeDefined();
+  expect(os.has(oldId)).toBe(false);
+  expect(os.size).toBe(1);
+
+  isInterrupted = false;
+  const reopened = await openGuestProfile();
+  const recovery = { now: new Date('2026-12-20T17:10:00Z'), scheduler };
+  await refreshProfileReminders(reopened, recovery);
+  await refreshProfileReminders(reopened, recovery);
+  expect([...os]).toEqual([[newId, '2026-12-20T17:50:00.000Z']]);
+  expect((await getTrialUsage()).reminder).toBe(1);
+
+  await saveReminderRules(reopened, f.event_id, [{ ...rule, isEnabled: false }], recovery);
+  expect(os.size).toBe(0);
+  expect((await getTrialUsage()).reminder).toBe(1);
+}, 60000);
+
+function addPortableData(profile: LocalProfile, recordName: string, notificationId: string) {
+  const key = '9007199254740993';
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  try {
+    db.exec(`PRAGMA foreign_keys=ON; BEGIN;
+      INSERT INTO recipients(local_id,name,relationship) VALUES (${key},'${recordName}','FRIEND');
+      INSERT INTO recipient_preferences(local_id,recipient_id,category,value,polarity)
+        VALUES (${key},${key},'Sở thích','Đọc sách','LIKE');
+      INSERT INTO events(local_id,anchor_recipient_id,title,event_type,original_day,original_month)
+        VALUES (${key},${key},'Sinh nhật','BIRTHDAY',20,12);
+      INSERT INTO event_recipients(event_id,recipient_id) VALUES (${key},${key});
+      INSERT INTO event_occurrences(local_id,event_id,anchor_recipient_id,local_date)
+        VALUES (${key},${key},${key},'2026-12-20');
+      INSERT INTO occurrence_recipients(occurrence_id,recipient_id) VALUES (${key},${key});
+      INSERT INTO reminder_rules(local_id,event_id,days_before) VALUES (${key},${key},1);
+      INSERT INTO notification_schedules(occurrence_id,days_before,event_id,scheduled_at,local_notification_id,status)
+        VALUES (${key},1,${key},'2026-12-19T09:00:00Z','${notificationId}','SCHEDULED');
+      INSERT INTO gifts(local_id,recipient_id,occurrence_id,suggestion_server_id,name)
+        VALUES (${key},${key},${key},'${key}','Sách');
+      INSERT INTO budgets(local_id,scope_type,occurrence_id,amount_x100)
+        VALUES (${key},'EVENT',${key},${key});
+      INSERT INTO expenses(local_id,gift_id,occurrence_id,expense_type,amount_x100,occurred_at)
+        VALUES (${key},${key},${key},'GIFT',${key},'2026-12-19');
+      INSERT INTO occurrence_tasks(local_id,occurrence_id,gift_id,title)
+        VALUES (${key},${key},${key},'Gói quà');
+      INSERT INTO draft_preferences(id,recipient_id,category,value,polarity)
+        VALUES (${key},${key},'Hobby','Đọc sách','LIKE');
+      INSERT INTO app_settings_local(key,value) VALUES ('refreshToken','sensitive-value');
+      COMMIT;`);
+  } finally {
+    db.close();
+  }
+}
+
+test('account export scopes settings and data to one owner and preserves 64-bit keys', async () => {
+  const accountA = await linkGuestProfile('9007199254740993');
+  const accountB = await linkGuestProfile('9007199254740995');
+  addPortableData(accountA, 'Account A', 'private-os-id-a');
+  addPortableData(accountB, 'Account B', 'private-os-id-b');
+  await saveLocalAccountSettings(accountA, {
+    timezone: 'Asia/Tokyo',
+    language: 'ja',
+    currency: 'JPY',
+    notificationPrivacy: false,
+  });
+
+  const exportedA = await exportLocalProfile(accountA);
+  expect(exportedA.settings).toEqual({
+    timezone: 'Asia/Tokyo',
+    language: 'ja',
+    currency: 'JPY',
+    notificationPrivacy: false,
+  });
+  const exactId = '9007199254740993';
+  for (const rows of Object.values(JSON.parse(JSON.stringify(exportedA.data))) as Record<
+    string,
+    unknown
+  >[][]) {
+    expect(rows).toHaveLength(1);
+    const identifiers = Object.entries(rows[0]).filter(
+      ([key]) => key === 'id' || key.endsWith('_id'),
+    );
+    expect(identifiers.length).toBeGreaterThan(0);
+    for (const [, value] of identifiers) {
+      if (value !== null) expect(value).toBe(exactId);
+    }
+  }
+  expect(exportedA.data.expenses[0]?.amount_x100).toBe(exactId);
+  expect(exportedA.data.recipients[0]?.name).toBe('Account A');
+  expect(JSON.stringify(exportedA)).not.toMatch(
+    /Account B|refreshToken|sensitive-value|private-os-id/,
+  );
+  expect((await exportLocalProfile(accountB)).data.recipients[0]?.name).toBe('Account B');
+  expect((await readLocalAccountSettings(accountB)).notificationPrivacy).toBe(true);
+  await expect(
+    exportLocalProfile({ ...accountA, serverUserId: accountB.serverUserId }),
+  ).rejects.toThrow('Profile is no longer active');
+});
+
+test('confirmed deletion retries only owner files and schedules and keeps installation quotas', async () => {
+  const guestA = await openGuestProfile();
+  const trialCreate = (profile: LocalProfile, operationId: string) =>
+    guardedCreate({
+      profile,
+      kind: 'recipient',
+      operationId,
+      statements: [recipient('1')],
+    });
+  await trialCreate(guestA, 'guest-a');
+  const ownerA = '9007199254740993';
+  const accountA = await linkGuestProfile(ownerA, guestA);
+  const ownerB = '9007199254740995';
+  const accountB = await linkGuestProfile(ownerB);
+  addPortableData(accountA, 'Account A', 'known-a');
+  addPortableData(accountB, 'Account B', 'known-b');
+
+  const backup = await openGuestProfile();
+  await trialCreate(backup, 'guest-import-a');
+  await saveLocalAccountSettings(accountA, { notificationPrivacy: false });
+  await saveLocalAccountSettings(backup, { notificationPrivacy: true });
+  expect(await linkGuestProfile(ownerA, backup)).toEqual(accountA);
+  expect((await readLocalAccountSettings(accountA)).notificationPrivacy).toBe(false);
+  const guest = await openGuestProfile();
+  await expect(
+    scheduleReminder(
+      {
+        profile: accountA,
+        operationId: 'pending-a',
+        request: null,
+        statements: [{ sql: 'INSERT INTO profile.reminder_rules(event_id) VALUES(1)' }],
+      },
+      {
+        ensureScheduled: async () => {
+          throw new Error('unknown OS outcome');
+        },
+        cancelScheduled: async () => false,
+      },
+    ),
+  ).rejects.toThrow('unknown OS outcome');
+
+  const activeSchedules = new Set(['known-a', 'pending-a', 'orphan-a', 'known-b']);
+  const cancelScheduled = jest.fn(async (id: string) => {
+    activeSchedules.delete(id);
+    return id !== 'known-a';
+  });
+  const scheduler = {
+    cancelScheduled,
+    listProfileSchedules: jest.fn(async () =>
+      activeSchedules.has('orphan-a') ? ['orphan-a'] : [],
+    ),
+  };
+  await expect(deleteLocalAccountProfile(ownerA, scheduler)).rejects.toThrow(
+    'Reminder cancellation is pending',
+  );
+  expect(mockExistsSync(mockJoin(mockDirectory, accountA.dbName))).toBe(true);
+  await expect(openAccountProfile(ownerA)).rejects.toThrow('deletion is in progress');
+  cancelScheduled.mockImplementation(async (id) => {
+    activeSchedules.delete(id);
+    return true;
+  });
+  mockFailDeletion = backup.dbName;
+  await expect(deleteLocalAccountProfile(ownerA, scheduler)).rejects.toThrow(
+    'injected file deletion failure',
+  );
+  expect(mockExistsSync(mockJoin(mockDirectory, accountA.dbName))).toBe(false);
+  expect(mockExistsSync(mockJoin(mockDirectory, backup.dbName))).toBe(true);
+  expect(scheduler.listProfileSchedules).toHaveBeenCalledWith([accountA.dbName, backup.dbName]);
+
+  mockFailDeletion = undefined;
+  await expect(deleteLocalAccountProfile(ownerA, scheduler)).resolves.toBeUndefined();
+  await expect(deleteLocalAccountProfile(ownerA, scheduler)).resolves.toBeUndefined();
+  await expect(openAccountProfile(ownerA)).rejects.toThrow('Account profile not found');
+  await expect(queryFirst(accountA, 'SELECT 1')).rejects.toThrow('deletion is in progress');
+  expect(mockExistsSync(mockJoin(mockDirectory, accountA.dbName))).toBe(false);
+  expect(mockExistsSync(mockJoin(mockDirectory, backup.dbName))).toBe(false);
+  expect(await openAccountProfile(ownerB)).toEqual(accountB);
+  expect((await exportLocalProfile(accountB)).data.recipients[0]?.name).toBe('Account B');
+  expect(await openGuestProfile()).toEqual(guest);
+  expect(activeSchedules).toEqual(new Set(['known-b']));
+  expect(cancelScheduled).not.toHaveBeenCalledWith('known-b');
+  expect((await getTrialUsage()).recipient).toBe(2);
+  expect(await trialCreate(guest, 'outside-quota')).toBe('limit-reached');
+  const registryDb = new MockDatabaseSync(mockJoin(mockDirectory, 'giftmate-installation.db'));
+  try {
+    expect(registryDb.prepare('SELECT owner FROM profiles ORDER BY id').all()).toEqual([
+      { owner: ownerB },
+      { owner: null },
+    ]);
+    expect(registryDb.prepare('SELECT operation_id FROM operations').all()).toEqual([]);
+    expect(registryDb.prepare('SELECT count(*) AS remaining FROM profile_deletions').get()).toEqual(
+      { remaining: 0 },
+    );
+  } finally {
+    registryDb.close();
   }
 });

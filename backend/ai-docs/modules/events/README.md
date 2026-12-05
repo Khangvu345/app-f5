@@ -6,12 +6,15 @@ Module quản lý sự kiện, người nhận của từng dịp, lịch tháng
 
 - `createEvent` gọi `guardedCreateEvent` để ghi sự kiện, ít nhất một người nhận gồm người nhận chính, và các lần diễn ra trong cùng giao dịch. Khách có 3 lượt tạo sự kiện thành công trên mỗi bản cài.
 - Lịch tháng và danh sách dịp sắp tới đọc `event_occurrences`. `local_date` là ngày dương lịch theo dạng `YYYY-MM-DD`. Quy tắc lịch hỗ trợ dịp một lần hoặc lặp hằng năm, ngày âm và ngày dương, cùng chính sách `FEB28`, `MAR01` hoặc `SKIP` cho ngày 29/2.
+- Khi truy vấn một khoảng ngày, tạo các lần diễn ra còn thiếu trong những năm dương lịch cần đọc, theo ngày bắt đầu và kết thúc của dịp. Mở lại cùng khoảng giữ nguyên bản ghi đã có và các lần đã bỏ qua.
 - Khi dời ngày hoặc xóa dịp, module yêu cầu [module nhắc nhở](../notifications/README.md) đối soát các lịch trên thiết bị.
+- Hôm nay lấy tổng VND theo năm kể cả khi lịch trống. Chi tiết sự kiện lấy tổng VND theo ID của lần diễn ra đang mở. Hai màn hình dùng trạng thái cảnh báo của dịch vụ ngân sách và mời Khách đăng nhập ở phần ngân sách. [Tích hợp ngân sách GĐ1](../../../../docs/api/ngan-sach.md#tích-hợp-gđ1)
 
 ## Quyết định dùng cho các issue sau
 
 - SQLite giữ ID dưới dạng số nguyên 64 bit. Biên TypeScript và JSON giữ nguyên ID dạng chuỗi thập phân. Khi người dùng chọn một lần diễn ra, truyền ID của lần đó cho quà, khoản chi và ngân sách.
 - Khi dời ngày của lần diễn ra có quà hoặc ngân sách, giữ `occurrence_id` để khóa ngoại vẫn trỏ đúng. Gọi lại thao tác tạo với cùng mã trả lại ID sự kiện đã tạo. Việc sinh các lần lặp hoặc sửa ngày giữ nguyên số lượt đã dùng.
+- Khi sửa quy tắc lặp, tính lại cả các năm tương lai đã có lần diễn ra để giữ đúng ID lúc dời ngày.
 - Bàn giao cho #14, #15 và #16 qua [fixture sự kiện](../../../../mobile/src/services/storage/__fixtures__/event-12.ts), gồm `event_id`, `occurrence_id`, `local_date` và `timezone`. Đối chiếu schema trong [README SQLite](../../../src/main/resources/db/setup/README-local.md) và cách dùng chung trong [tài liệu lưu trữ cục bộ](../../../../docs/api/local-storage.md).
 
 ## Kiểm chứng

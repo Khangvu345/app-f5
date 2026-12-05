@@ -80,11 +80,26 @@ export const notificationScheduler: ReminderScheduler = {
 
   async cancelScheduled(operationId) {
     try {
-      await Notifications.cancelScheduledNotificationAsync(operationId);
+      // A previous attempt may already have cancelled it before the app lost the response.
+      await Notifications.cancelScheduledNotificationAsync(operationId).catch(() => undefined);
       return !(await findScheduled(operationId));
     } catch {
       return false;
     }
+  },
+
+  async listProfileSchedules(dbNames) {
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    return scheduled
+      .map((item) => item.identifier)
+      .filter((id) =>
+        dbNames.some(
+          (name) =>
+            id.startsWith(`reminder-${name}-`) ||
+            id.startsWith(`giftmate-${name}-`) ||
+            (id.startsWith('snooze-') && id.includes(`-${name}-`)),
+        ),
+      );
   },
 };
 

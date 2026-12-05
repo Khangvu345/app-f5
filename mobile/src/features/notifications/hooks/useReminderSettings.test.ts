@@ -1,5 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 
+import { useAuthStore } from '@/store/auth.store';
+
 import {
   getNextReminderDays,
   getReminderEventInfo,
@@ -12,18 +14,17 @@ import {
 import { useReminderSettings } from './useReminderSettings';
 
 jest.mock('@/store/auth.store', () => {
-  const state = { profile: { dbName: 'guest.db', serverUserId: null } };
-  return { useAuthStore: (select: (value: typeof state) => unknown) => select(state) };
-});
-jest.mock('../store/notification-prefs.store', () => {
-  const state = { isPrivate: true, load: jest.fn() };
+  const getState = jest.fn();
   return {
-    useNotificationPrefsStore: Object.assign(
-      (select: (value: typeof state) => unknown) => select(state),
-      { getState: () => state },
-    ),
+    useAuthStore: Object.assign((select: (value: unknown) => unknown) => select(getState()), {
+      getState,
+    }),
   };
 });
+jest.mock('@/services/storage/local-storage', () => ({
+  readLocalAccountSettings: async () => ({ notificationPrivacy: true }),
+  saveLocalAccountSettings: jest.fn(),
+}));
 jest.mock('../api/notification.permission', () => ({ getNotificationPermission: jest.fn() }));
 jest.mock('../api/reminders.api', () => ({
   getNextReminderDays: jest.fn(),
@@ -37,6 +38,9 @@ jest.mock('../api/reminders.api', () => ({
 
 beforeEach(() => {
   jest.resetAllMocks();
+  jest.mocked(useAuthStore.getState).mockReturnValue({
+    profile: { dbName: 'guest.db', serverUserId: null },
+  } as ReturnType<typeof useAuthStore.getState>);
   jest.mocked(getReminderEventInfo).mockResolvedValue({
     eventId: '1',
     title: 'Sinh nhật Linh',
@@ -101,4 +105,25 @@ test('hết lượt vẫn lưu được khi đổi giờ của một mốc đã 
     [{ daysBefore: 0, reminderTime: '09:15', isEnabled: true }],
     { isPrivate: true },
   );
+});
+
+test('a reminder save from the previous profile cannot dismiss the current screen', async () => {
+  jest.mocked(getReminderTrialRemaining).mockResolvedValue(1);
+  jest.mocked(saveReminderRules).mockImplementation(async () => {
+    jest.mocked(useAuthStore.getState).mockReturnValue({
+      ...useAuthStore.getState(),
+      profile: { dbName: 'account.db', serverUserId: '1' },
+    });
+    return { outcome: 'saved' };
+  });
+
+  const { result } = await renderHook(() => useReminderSettings('1'));
+  await waitFor(() => expect(result.current.status).toBe('ready'));
+
+  await act(async () => {
+    await expect(result.current.save()).resolves.toBe(false);
+    await expect(result.current.save()).resolves.toBe(false);
+  });
+  expect(saveReminderRules).toHaveBeenCalledTimes(1);
+  expect(result.current.isSaved).toBe(false);
 });

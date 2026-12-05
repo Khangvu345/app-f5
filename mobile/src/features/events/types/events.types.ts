@@ -1,3 +1,5 @@
+import type { BudgetSummary } from '@/types/budget';
+
 export type EventType =
   'BIRTHDAY' | 'ANNIVERSARY' | 'WEDDING' | 'GRADUATION' | 'HOLIDAY' | 'CUSTOM';
 export type OccasionType = 'BIRTHDAY' | 'ANNIVERSARY' | 'HOLIDAY' | 'OTHER';
@@ -103,7 +105,9 @@ export interface GiftIdeaItem {
   recipientName: string;
 }
 
-export interface OccurrenceBudget {
+export interface OccurrenceBudget extends Partial<
+  Pick<BudgetSummary, 'budgetAmountX100' | 'actualSpendX100' | 'percent' | 'alert'>
+> {
   planned: number | null;
   spent: number;
 }

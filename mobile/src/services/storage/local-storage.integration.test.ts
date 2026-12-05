@@ -17,13 +17,17 @@ import {
   createEvent,
   deleteEvent,
   listOccurrencesBetween,
+  listOccurrencesInMonth,
   updateEvent,
 } from '@/features/events/api/events.api';
 import type { EventDraft } from '@/features/events/types/events.types';
+import * as eventDates from '@/features/events/utils/dates';
 import { createGivenGift, transitionGift } from '@/features/gifts/api/gifts.api';
 import {
   refreshEventReminders,
+  refreshProfileReminders,
   saveReminderRules,
+  snoozeNextReminder,
 } from '@/features/notifications/api/reminders.api';
 import { listGivenGifts } from '@/features/recipients/api/recipients.api';
 import type { LocalProfile, ReminderScheduler } from '@/types/local-storage';
@@ -892,6 +896,55 @@ test('event created offline keeps all 64-bit links when changing the date and re
   db.close();
 }, 60000);
 
+test('a distant leap-day occurrence is generated once and retains its linked ID when moved', async () => {
+  const profile = await openGuestProfile();
+  const f = event12Fixture;
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  seedEventRecipients(db);
+  db.close();
+  const leapDraft: EventDraft = {
+    ...eventDraft,
+    day: 29,
+    month: 2,
+    year: null,
+    isRecurring: true,
+    leapDayPolicy: 'FEB28',
+  };
+  const today = jest.spyOn(eventDates, 'todayVn').mockReturnValueOnce('2026-12-01');
+  try {
+    await createEvent(profile, leapDraft, 'leap-day');
+  } finally {
+    today.mockRestore();
+  }
+
+  const calendar = await listOccurrencesInMonth(profile, 2028, 2);
+  expect(calendar).toHaveLength(1);
+  const [occurrence] = calendar;
+  expect(occurrence).toMatchObject({
+    eventId: f.event_id,
+    date: '2028-02-29',
+    timezone: f.timezone,
+  });
+  expect(occurrence.recipientNames).toEqual(expect.arrayContaining(['Linh', 'Ngọc']));
+
+  const reopened = await openGuestProfile();
+  expect(await listOccurrencesInMonth(reopened, 2028, 2)).toEqual(calendar);
+  expect(await listOccurrencesBetween(reopened, '2028-02-29', '2028-03-01')).toEqual(calendar);
+  const linked = new MockDatabaseSync(mockJoin(mockDirectory, reopened.dbName));
+  linked
+    .prepare("INSERT INTO gifts(recipient_id,occurrence_id,name) VALUES(?,?,'Quà mẫu')")
+    .run(f.recipient_id, occurrence.id);
+  linked.close();
+
+  await updateEvent(reopened, f.event_id, { ...leapDraft, day: 28 }, '2026-12-01');
+  expect(await listOccurrencesInMonth(reopened, 2028, 2)).toEqual([
+    expect.objectContaining({ id: occurrence.id, date: '2028-02-28' }),
+  ]);
+  await deleteEvent(reopened, f.event_id, 'THIS', occurrence.id);
+  expect(await listOccurrencesInMonth(reopened, 2028, 2)).toEqual([]);
+  expect((await getTrialUsage()).event).toBe(1);
+}, 60000);
+
 test('reminders charge on first OS acceptance, recover a pending result and cancel when the event moves', async () => {
   const profile = await openGuestProfile();
   const f = event12Fixture;
@@ -939,6 +992,53 @@ test('reminders charge on first OS acceptance, recover a pending result and canc
   expect((await getTrialUsage()).reminder).toBe(1);
   await deleteEvent(profile, f.event_id, 'THIS', f.occurrence_id);
   await refreshEventReminders(profile, f.event_id, { now, scheduler });
+  expect(os.size).toBe(0);
+  expect((await getTrialUsage()).reminder).toBe(1);
+}, 60000);
+
+test('reopening after the OS accepts a snooze recovers one alarm without charging another slot', async () => {
+  const profile = await openGuestProfile();
+  const f = event12Fixture;
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  seedEventRecipients(db);
+  db.close();
+  await createEvent(profile, eventDraft, 'snooze-event');
+  const os = new Map<string, string>();
+  let isInterrupted = false;
+  const scheduler: ReminderScheduler = {
+    async ensureScheduled(identifier, request) {
+      os.set(identifier, (request as { fireAt: string }).fireAt);
+      if (isInterrupted) throw new Error('OS accepted; app interrupted');
+      return true;
+    },
+    async cancelScheduled(identifier) {
+      os.delete(identifier);
+      return true;
+    },
+  };
+  const now = new Date('2026-12-20T16:50:00Z');
+  const rule = { daysBefore: 0 as const, reminderTime: '23:55', isEnabled: true };
+  await saveReminderRules(profile, f.event_id, [rule], { now, scheduler });
+  const [oldId] = os.keys();
+
+  isInterrupted = true;
+  await expect(snoozeNextReminder(profile, f.event_id, 'hour', { now, scheduler })).rejects.toThrow(
+    'app interrupted',
+  );
+  const newId = [...os.keys()].find((id) => id !== oldId);
+  expect(newId).toBeDefined();
+  expect(os.has(oldId)).toBe(false);
+  expect(os.size).toBe(1);
+
+  isInterrupted = false;
+  const reopened = await openGuestProfile();
+  const recovery = { now: new Date('2026-12-20T17:10:00Z'), scheduler };
+  await refreshProfileReminders(reopened, recovery);
+  await refreshProfileReminders(reopened, recovery);
+  expect([...os]).toEqual([[newId, '2026-12-20T17:50:00.000Z']]);
+  expect((await getTrialUsage()).reminder).toBe(1);
+
+  await saveReminderRules(reopened, f.event_id, [{ ...rule, isEnabled: false }], recovery);
   expect(os.size).toBe(0);
   expect((await getTrialUsage()).reminder).toBe(1);
 }, 60000);

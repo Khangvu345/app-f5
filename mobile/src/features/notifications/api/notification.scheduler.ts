@@ -80,7 +80,8 @@ export const notificationScheduler: ReminderScheduler = {
 
   async cancelScheduled(operationId) {
     try {
-      await Notifications.cancelScheduledNotificationAsync(operationId);
+      // A previous attempt may already have cancelled it before the app lost the response.
+      await Notifications.cancelScheduledNotificationAsync(operationId).catch(() => undefined);
       return !(await findScheduled(operationId));
     } catch {
       return false;

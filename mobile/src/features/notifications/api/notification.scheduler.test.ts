@@ -136,6 +136,11 @@ describe('cancelScheduled', () => {
     mocked.cancelScheduledNotificationAsync.mockRejectedValue(new Error('os'));
     await expect(notificationScheduler.cancelScheduled('op-1')).resolves.toBe(false);
   });
+
+  it('true khi lần hủy báo lỗi nhưng lịch đã vắng mặt', async () => {
+    mocked.cancelScheduledNotificationAsync.mockRejectedValue(new Error('os'));
+    await expect(notificationScheduler.cancelScheduled('op-1')).resolves.toBe(true);
+  });
 });
 
 test('tìm lịch của đúng file hồ sơ kể cả lịch hoãn chưa lưu', async () => {

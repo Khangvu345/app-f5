@@ -22,6 +22,7 @@ export function useReminderReconcile(): void {
     if (!profile) return;
     const refresh = () => {
       void reconcileReminders(notificationScheduler)
+        .catch(() => undefined)
         .then(() => refreshProfileReminders(profile))
         .catch(() => {
           // Dữ liệu chờ được lưu để thử lại khi app hoạt động trở lại.

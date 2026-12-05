@@ -12,6 +12,7 @@ import type {
 import {
   LOCAL_MIGRATION_PREPARE_V1,
   LOCAL_MIGRATION_RESTORE_V2,
+  LOCAL_MIGRATION_SNOOZE_V3,
   LOCAL_SCHEMA,
 } from './local-schema';
 import {
@@ -68,36 +69,46 @@ async function initialize(
     await db.execAsync(
       'PRAGMA busy_timeout=10000; PRAGMA journal_mode=DELETE; PRAGMA foreign_keys=ON',
     );
-    const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (!allowExisting && version?.user_version !== 0) {
+    const readVersion = async () =>
+      (await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version;
+    const version = await readVersion();
+    if (version === undefined || version < 0 || version > 3) {
+      throw new Error('Unsupported profile schema');
+    }
+    if (!allowExisting && version !== 0) {
       throw new OccupiedProfileFileError('Profile file already exists without a registry entry');
     }
-    if (
-      expectedOwner !== undefined &&
-      (version?.user_version === 1 || version?.user_version === 2)
-    ) {
+    if (expectedOwner !== undefined && version !== 0) {
       const profile = await db.getFirstAsync<{ server_user_id: string | null }>(
         'SELECT server_user_id FROM local_profile WHERE slot=1',
       );
       if (!profile || profile.server_user_id !== expectedOwner) {
         throw new Error('Profile owner does not match registry');
       }
-    } else if (expectedOwner && version?.user_version === 0) {
+    } else if (expectedOwner && version === 0) {
       throw new Error('Account profile file is missing');
     }
-    if (version?.user_version === 0 || version?.user_version === 1) {
+    if (version < 2) {
       try {
-        if (version.user_version === 1) await db.execAsync(LOCAL_MIGRATION_PREPARE_V1);
+        if (version === 1) await db.execAsync(LOCAL_MIGRATION_PREPARE_V1);
         await db.execAsync(LOCAL_SCHEMA);
-        if (version.user_version === 1) await db.execAsync(LOCAL_MIGRATION_RESTORE_V2);
+        if (version === 1) await db.execAsync(LOCAL_MIGRATION_RESTORE_V2);
       } catch (error) {
         await db.execAsync('ROLLBACK').catch(() => undefined);
         await db.execAsync('PRAGMA foreign_keys=ON');
-        const current = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+        const current = await readVersion();
         // Another opener may have completed the same upgrade while this connection waited.
-        if (current?.user_version !== 2) throw error;
+        if (current !== 2 && current !== 3) throw error;
       }
-    } else if (version?.user_version !== 2) throw new Error('Unsupported profile schema');
+    }
+    if (version !== 3 && (await readVersion()) === 2) {
+      try {
+        await db.execAsync(LOCAL_MIGRATION_SNOOZE_V3);
+      } catch (error) {
+        await db.execAsync('ROLLBACK').catch(() => undefined);
+        if ((await readVersion()) !== 3) throw error;
+      }
+    }
   } finally {
     await db.closeAsync();
   }

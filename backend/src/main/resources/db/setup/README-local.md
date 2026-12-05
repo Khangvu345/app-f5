@@ -51,14 +51,14 @@ Hàm `openProfile` của tầng storage bật khóa ngoại và nâng phiên b�
 
 ## 4. Mở và nâng cấp file hồ sơ
 
-Mỗi kết nối bật `PRAGMA foreign_keys = ON`. Với file trống, khởi tạo từ `03-local.sql` hoặc bản mẫu v2. Với file v2, mở trực tiếp. Với file v1, chạy lần lượt ba script trên **cùng một kết nối riêng** trước khi cho phép CRUD. File có phiên bản mới hơn cần phiên bản ứng dụng tương thích.
+Mỗi kết nối bật `PRAGMA foreign_keys = ON`. File trống khởi tạo từ `03-local.sql` hoặc bản mẫu v2. File v1 nâng lên v2 qua ba script đầu trên **cùng một kết nối riêng**. Mọi file v2 chạy thêm `08-lich-hoan-v3.sql` trước khi app cho phép CRUD. File v3 mở trực tiếp. File có phiên bản mới hơn cần phiên bản ứng dụng tương thích.
 
 ```sh
 # Từ backend/src/main/resources/db/setup, trên file hồ sơ v1
-sqlite3 -bail "ho-so.sqlite" ".read 05-chuan-bi-v1.sql" ".read 03-local.sql" ".read 06-khoi-phuc-v2.sql" "PRAGMA user_version;" "PRAGMA foreign_key_check;"
+sqlite3 -bail "ho-so.sqlite" ".read 05-chuan-bi-v1.sql" ".read 03-local.sql" ".read 06-khoi-phuc-v2.sql" ".read 08-lich-hoan-v3.sql" "PRAGMA user_version;" "PRAGMA foreign_key_check;"
 ```
 
-Trong Expo, đọc `user_version` rồi thực thi nội dung SQL theo cùng thứ tự. Script đầu giữ khóa ghi bằng `BEGIN IMMEDIATE` và kiểm tra lại phiên bản. Script giữa dùng savepoint để tạo đúng schema như file mới. Script cuối kiểm tra khóa ngoại trước khi commit. Khi có lỗi, dừng chuỗi lệnh, rollback giao dịch còn mở, bật lại khóa ngoại và đọc lại phiên bản trước khi thử lại. Đóng kết nối giữa chừng cũng rollback toàn bộ. Kết quả thành công là phiên bản 2 và 0 dòng lỗi FK.
+Trong Expo, đọc `user_version` rồi áp dụng các bước còn thiếu. Ba script v1 → v2 kiểm tra khóa ngoại trước khi commit. Migration v2 → v3 thêm hai cột lưu mã và giờ lịch hoãn trong một giao dịch riêng. Nếu app bị ngắt, lần mở sau tiếp tục từ phiên bản đã commit. Kết quả thành công là phiên bản 3 và 0 dòng lỗi FK.
 
 Mỗi bảng có ánh xạ UUID cũ sang số nguyên dương riêng. Migration khôi phục cả hai bảng nối, người nhận chính, khóa ngoại tùy chọn, lịch hệ điều hành và lịch sử chi. `legacy_sync_outbox_v1` trên file nâng cấp giữ các snapshot v1 nguyên văn để đối chiếu. Bản ghi nguồn còn tồn tại có thêm `local_id_v2`. Hàng chờ v2 trống và `sync_enabled=0`. Các trường JSON của nháp/cache được bảo toàn nguyên văn. Ứng dụng dùng các cột FK đã chuyển đổi để ghép bản ghi.
 

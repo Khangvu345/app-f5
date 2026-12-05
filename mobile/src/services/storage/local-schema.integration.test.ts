@@ -7,6 +7,7 @@ import { DatabaseSync as MockDatabaseSync } from 'node:sqlite';
 import {
   LOCAL_MIGRATION_PREPARE_V1,
   LOCAL_MIGRATION_RESTORE_V2,
+  LOCAL_MIGRATION_SNOOZE_V3,
   LOCAL_SCHEMA,
 } from './local-schema';
 import { openAccountProfile, openGuestProfile } from './local-storage';
@@ -75,34 +76,46 @@ test('bundled SQL exactly matches canonical scripts', () => {
   expect(LOCAL_SCHEMA).toBe(canonicalSql('03-local.sql'));
   expect(LOCAL_MIGRATION_PREPARE_V1).toBe(canonicalSql('05-chuan-bi-v1.sql'));
   expect(LOCAL_MIGRATION_RESTORE_V2).toBe(canonicalSql('06-khoi-phuc-v2.sql'));
+  expect(LOCAL_MIGRATION_SNOOZE_V3).toBe(canonicalSql('08-lich-hoan-v3.sql'));
 });
 
-test('profile open upgrades a populated UUID file and preserves relationships and OS schedule', async () => {
-  const path = mockJoin(mockDirectory, 'giftmate-profile-1.db');
-  const old = new MockDatabaseSync(path);
-  seedV1(old);
-  old.exec("UPDATE local_profile SET server_user_id='9007199254740993'");
-  old.close();
-  registerProfile('9007199254740993');
-  await openAccountProfile('9007199254740993');
-  const db = new MockDatabaseSync(path);
-  expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2 });
-  expect(db.prepare('SELECT server_user_id FROM local_profile').get()).toEqual({
-    server_user_id: '9007199254740993',
-  });
-  expect(
-    db
-      .prepare(
-        `SELECT r.name,g.name AS gift,e.title,n.local_notification_id
+test.each([1, 2])(
+  'profile open upgrades a populated v%i file and preserves relationships and OS schedule',
+  async (version) => {
+    const path = mockJoin(mockDirectory, 'giftmate-profile-1.db');
+    const old = new MockDatabaseSync(path);
+    seedV1(old);
+    old.exec("UPDATE local_profile SET server_user_id='9007199254740993'");
+    if (version === 2) {
+      old.exec(LOCAL_MIGRATION_PREPARE_V1);
+      old.exec(LOCAL_SCHEMA);
+      old.exec(LOCAL_MIGRATION_RESTORE_V2);
+    }
+    old.close();
+    registerProfile('9007199254740993');
+    await openAccountProfile('9007199254740993');
+    const db = new MockDatabaseSync(path);
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+    expect(db.prepare('SELECT server_user_id FROM local_profile').get()).toEqual({
+      server_user_id: '9007199254740993',
+    });
+    expect(
+      db
+        .prepare(
+          `SELECT r.name,g.name AS gift,e.title,n.local_notification_id
     FROM recipients r JOIN gifts g ON g.recipient_id=r.local_id
     JOIN event_recipients er ON er.recipient_id=r.local_id JOIN events e ON e.local_id=er.event_id
     JOIN notification_schedules n ON n.event_id=e.local_id`,
-      )
-      .get(),
-  ).toEqual({ name: 'Ada', gift: 'Gift', title: 'Birthday', local_notification_id: 'os-123' });
-  expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
-  db.close();
-});
+        )
+        .get(),
+    ).toEqual({ name: 'Ada', gift: 'Gift', title: 'Birthday', local_notification_id: 'os-123' });
+    expect(
+      db.prepare('SELECT pending_snooze_id, pending_snooze_at FROM notification_schedules').get(),
+    ).toEqual({ pending_snooze_id: null, pending_snooze_at: null });
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    db.close();
+  },
+);
 
 test('interrupted upgrade rolls back and can be retried', async () => {
   const path = mockJoin(mockDirectory, 'giftmate-profile-1.db');
@@ -118,7 +131,7 @@ test('interrupted upgrade rolls back and can be retried', async () => {
   reopened.close();
   await openGuestProfile();
   const upgraded = new MockDatabaseSync(path);
-  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2 });
+  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
   expect(upgraded.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   upgraded.close();
 });
@@ -133,6 +146,7 @@ test('new and upgraded files have the same schema and preserve 64-bit IDs', asyn
   const upgraded = new MockDatabaseSync(path);
   const fresh = new MockDatabaseSync(':memory:');
   fresh.exec(LOCAL_SCHEMA);
+  fresh.exec(LOCAL_MIGRATION_SNOOZE_V3);
   const schema = (db: MockDatabaseSync) =>
     db
       .prepare(
@@ -167,7 +181,7 @@ test('a failed upgrade leaves the original file intact for a later retry', async
   failed.close();
   await openGuestProfile();
   const upgraded = new MockDatabaseSync(path);
-  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2 });
+  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
   expect(upgraded.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   upgraded.close();
 });

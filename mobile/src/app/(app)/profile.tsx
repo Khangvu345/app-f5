@@ -108,7 +108,17 @@ export default function ProfileScreen() {
           </View>
         ) : null}
         {user ? (
-          <Button title="Đăng xuất" variant="secondary" onPress={() => void handleLogout()} />
+          <>
+            <Link href="/(app)/account/edit" style={styles.link}>
+              Chỉnh sửa thông tin
+            </Link>
+
+            <Link href="/(app)/account/password" style={styles.link}>
+              Đổi mật khẩu
+            </Link>
+
+            <Button title="Đăng xuất" variant="secondary" onPress={() => void handleLogout()} />
+          </>
         ) : (
           <Link href="/(auth)/login" style={styles.link}>
             Đăng nhập hoặc đăng ký

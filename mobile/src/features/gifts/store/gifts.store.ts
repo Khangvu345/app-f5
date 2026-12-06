@@ -15,31 +15,43 @@ interface GiftsState {
   reset: () => void;
 }
 
+let latestRequest = 0;
+let profileName: string | null = null;
+
 export const useGiftsStore = create<GiftsState>((set, get) => ({
   gifts: [],
   isLoading: false,
   errorMessage: null,
 
   async load(profile) {
-    set({ isLoading: true, errorMessage: null });
+    const request = ++latestRequest;
+    if (profileName !== profile.dbName) {
+      profileName = profile.dbName;
+      set({ gifts: [], isLoading: true, errorMessage: null });
+    } else set({ isLoading: true, errorMessage: null });
     try {
-      set({ gifts: await listGifts(profile), isLoading: false });
+      const gifts = await listGifts(profile);
+      if (request === latestRequest) set({ gifts, isLoading: false });
     } catch {
-      set({ isLoading: false, errorMessage: 'Không tải được bộ sưu tập quà. Vui lòng thử lại.' });
+      if (request === latestRequest) {
+        set({ isLoading: false, errorMessage: 'Không tải được bộ sưu tập quà. Vui lòng thử lại.' });
+      }
     }
   },
 
   async transition(profile, id, input) {
     await transitionGift(profile, id, input);
-    await get().load(profile);
+    if (profileName === profile.dbName) await get().load(profile);
   },
 
   async remove(profile, id) {
     await deleteGift(profile, id);
-    await get().load(profile);
+    if (profileName === profile.dbName) await get().load(profile);
   },
 
   reset() {
+    latestRequest++;
+    profileName = null;
     set({ gifts: [], isLoading: false, errorMessage: null });
   },
 }));

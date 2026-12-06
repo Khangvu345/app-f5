@@ -11,5 +11,5 @@ export default function Index() {
     return null;
   }
 
-  return <Redirect href="/(app)" />;
+  return <Redirect href="/(app)/(tabs)" />;
 }

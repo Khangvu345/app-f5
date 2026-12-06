@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 
 import { newOperationId } from '@/services/storage/local-db';
 import { useAuthStore } from '@/store/auth.store';
@@ -19,7 +20,9 @@ type FormStatus = 'loading' | 'ready' | 'notFound' | 'error';
 
 export const EMPTY_FORM: RecipientFormValues = {
   name: '',
-  relationship: 'FAMILY',
+  relationship: null,
+  gender: '',
+  occupations: [],
   ageGroup: null,
   birthDay: '',
   birthMonth: '',
@@ -53,6 +56,7 @@ interface RecipientFormState {
 export function useRecipientForm(recipientId?: string): RecipientFormState {
   const profile = useAuthStore((state) => state.profile);
   const isEditing = recipientId !== undefined;
+  const originalBirth = useRef<string | undefined>(undefined);
   const [status, setStatus] = useState<FormStatus>(isEditing ? 'loading' : 'ready');
   const [values, setValues] = useState<RecipientFormValues>(EMPTY_FORM);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -75,8 +79,15 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
           setStatus('notFound');
           return;
         }
+        originalBirth.current = JSON.stringify([
+          detail.birthDay,
+          detail.birthMonth,
+          detail.birthYear,
+        ]);
         setValues({
           name: detail.name,
+          gender: detail.gender ?? '',
+          occupations: detail.occupations ?? [],
           relationship: detail.relationship,
           ageGroup: detail.ageGroup,
           birthDay: detail.birthDay === null ? '' : String(detail.birthDay),
@@ -107,12 +118,23 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
 
   const submit = useCallback(() => {
     if (!profile || isSaving) return;
-    const found = validateForm(values);
+    const found = validateForm(values, isEditing);
+    if (isEditing && originalBirth.current) {
+      const old = JSON.parse(originalBirth.current) as (number | null)[];
+      const next = [values.birthDay, values.birthMonth, values.birthYear];
+      if (old.some((part, index) => part !== null && !next[index].trim())) {
+        found.birth = 'Hãy giữ các phần ngày sinh đã biết.';
+      }
+    }
     setErrors(found);
     if (hasErrors(found)) return;
     setIsSaving(true);
     setSaveError(null);
-    void (async () => {
+    const save = async () => {
+      if (useAuthStore.getState().profile?.dbName !== profile.dbName) {
+        setIsSaving(false);
+        return;
+      }
       try {
         if (recipientId === undefined) {
           const outcome = await createRecipient(profile, values, operationId.current);
@@ -121,7 +143,7 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
             return;
           }
         } else {
-          await updateRecipient(profile, recipientId, values);
+          await updateRecipient(profile, recipientId, values, originalBirth.current);
         }
         router.back();
       } catch {
@@ -129,8 +151,23 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
       } finally {
         setIsSaving(false);
       }
-    })();
-  }, [profile, isSaving, values, recipientId]);
+    };
+    const nextBirth = JSON.stringify([
+      values.birthDay ? Number(values.birthDay) : null,
+      values.birthMonth ? Number(values.birthMonth) : null,
+      values.birthYear ? Number(values.birthYear) : null,
+    ]);
+    const old = originalBirth.current
+      ? (JSON.parse(originalBirth.current) as (number | null)[])
+      : [];
+    const next = JSON.parse(nextBirth) as (number | null)[];
+    if (isEditing && old.some((v, i) => v !== null && v !== next[i])) {
+      Alert.alert('Đổi ngày sinh?', 'Xác nhận thay đổi ngày sinh đã lưu.', [
+        { text: 'Giữ ngày cũ', style: 'cancel', onPress: () => setIsSaving(false) },
+        { text: 'Xác nhận', onPress: () => void save() },
+      ]);
+    } else void save();
+  }, [profile, isSaving, values, recipientId, isEditing]);
 
   const requestDelete = useCallback(() => {
     if (!profile || recipientId === undefined) return;

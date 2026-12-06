@@ -20,3 +20,7 @@ Khi hai file cùng có `recipients.local_id = 1`, mỗi hàng vẫn là một ng
 ## Dữ liệu sự kiện mẫu cho #12, #14, #15 và #16
 
 Dùng `event12Fixture` ở `mobile/src/services/storage/__fixtures__/event-12.ts`. ID người nhận, sự kiện, lần diễn ra và ngày lấy từ `04-kiem-tra-local.sql`; múi giờ là `Asia/Ho_Chi_Minh`. Mọi ID trong fixture là chuỗi thập phân. Khi dời ngày của một lần diễn ra, giữ ID đó để các khóa ngoại của quà và ngân sách tiếp tục trỏ đúng.
+
+## Người nhận với schema v4
+
+V4 nối sau v3 lịch hoãn. Dùng createRecipient(profile,values,operationId) để tên, ngày sinh và lượt Khách cùng được kiểm. Màn hình quà mở /recipients/new để dùng chung form. getRecipientDetail(profile,id) trả age, gender, likes, avoids, occupations. Ngày thiếu trả tuổi null. Danh sách nghề nghiệp không biểu thị ưu tiên. updateRecipient(profile,id,values,confirmedBirth?) ghi cùng giao dịch. Khi đổi phần ngày đã biết, confirmedBirth là JSON của mảng [ngày,tháng,năm] trước khi sửa sau khi người dùng xác nhận. ID tại biên TypeScript là chuỗi thập phân.

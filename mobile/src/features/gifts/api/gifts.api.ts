@@ -1,3 +1,4 @@
+import { findDuplicateGifts, type Duplicate } from '@/services/storage/gifts';
 import {
   newOperationId,
   queryAll,
@@ -7,7 +8,7 @@ import {
   toLocalId,
 } from '@/services/storage/local-db';
 import type { ProfileDb } from '@/services/storage/local-db';
-import { guardedCreate, requireAccount } from '@/services/storage/local-storage';
+import { guardedCreate, requireAccount, withActiveProfile } from '@/services/storage/local-storage';
 import type { LocalProfile } from '@/services/storage/local-storage';
 import type { LocalStatement } from '@/types/local-storage';
 
@@ -23,6 +24,12 @@ import type {
 import { getTransitionPath } from '../utils/giftStatus';
 
 /** Lớp truy cập SQLite cục bộ của feature quà tặng (không gọi backend). */
+
+export class DuplicateGiftError extends Error {
+  constructor(readonly matches: Duplicate[]) {
+    super('Đã từng tặng món này');
+  }
+}
 
 const NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
@@ -139,16 +146,35 @@ export async function createGivenGift(
   profile: LocalProfile,
   input: NewGivenGiftInput,
   operationId: string = newOperationId('idea'),
+  duplicateConfirmed = false,
 ): Promise<CreateGiftResult> {
   requireAccount(profile);
+  const replay = await withActiveProfile(profile, async (db, profileId) =>
+    db.getFirstAsync(
+      'SELECT 1 FROM operations WHERE operation_id=? AND profile_id=? AND kind=?',
+      operationId,
+      profileId,
+      'idea',
+    ),
+  );
+  if (!duplicateConfirmed && !replay) {
+    const matches = await findDuplicateGifts(
+      profile,
+      input.recipientId,
+      input.name,
+      input.category ?? '',
+    );
+    if (matches.length) throw new DuplicateGiftError(matches);
+  }
   const statements: LocalStatement[] = [
     {
-      sql: `INSERT INTO profile.gifts (recipient_id, occurrence_id, name, source, status, status_changed_at, purchased_on, given_on, reaction, note)
-        VALUES (?, ?, ?, 'MANUAL', 'GIVEN', ${NOW_SQL}, ?, ?, ?, ?)`,
+      sql: `INSERT INTO profile.gifts (recipient_id, occurrence_id, name, category, source, status, status_changed_at, purchased_on, given_on, reaction, note)
+        VALUES (?, ?, ?, ?, 'MANUAL', 'GIVEN', ${NOW_SQL}, ?, ?, ?, ?)`,
       params: [
         toLocalId(input.recipientId),
         input.occurrenceId ? toLocalId(input.occurrenceId) : null,
         input.name,
+        input.category ?? null,
         input.givenOn,
         input.givenOn,
         input.reaction,
@@ -176,6 +202,20 @@ export async function updateGift(
   input: GiftIdeaInput,
 ): Promise<void> {
   await runInTransaction(profile, async (db) => {
+    const old = await db.getFirstAsync<{ occurrenceId: string | null }>(
+      'SELECT CAST(occurrence_id AS TEXT) occurrenceId FROM gifts WHERE local_id=? AND deleted_at IS NULL',
+      toLocalId(id),
+    );
+    if (!old) throw new Error('Không tìm thấy món quà');
+    if (
+      old.occurrenceId !== input.occurrenceId &&
+      (await db.getFirstAsync(
+        'SELECT 1 FROM expenses WHERE gift_id=? AND deleted_at IS NULL',
+        toLocalId(id),
+      ))
+    ) {
+      throw new Error('Quà đã có khoản chi, vui lòng giữ nguyên dịp.');
+    }
     const result = await db.runAsync(
       `UPDATE gifts SET recipient_id = ?, occurrence_id = ?, name = ?, category = ?,
          estimated_amount_x100 = ?, product_url = ?, note = ?
@@ -232,13 +272,15 @@ async function upsertExpense(
 }
 
 interface StepRow {
+  recipient_id: string;
+  name: string;
+  category: string | null;
   status: GiftStatus;
   occurrence_id: string | null;
 }
 
 /**
- * Chuyển trạng thái quà theo đúng bảng chuyển hợp lệ. Có thể đi qua các bước trung gian
- * (vd IDEA -> SELECTED -> PURCHASED -> GIVEN). `status_changed_at` do trigger đặt;
+ * Chuyển đúng một bước theo bảng chuyển hợp lệ. `status_changed_at` do trigger đặt;
  * PURCHASED luôn có `purchased_on`, GIVEN luôn có `given_on`. Khoản chi thực tế được
  * ghi/cập nhật khi chuyển sang PURCHASED hoặc GIVEN.
  */
@@ -251,13 +293,25 @@ export async function transitionGift(
   const localId = toLocalId(id);
   await runInTransaction(profile, async (db) => {
     const gift = await db.getFirstAsync<StepRow>(
-      'SELECT status, CAST(occurrence_id AS TEXT) AS occurrence_id FROM gifts WHERE local_id = ? AND deleted_at IS NULL',
+      'SELECT CAST(recipient_id AS TEXT) recipient_id,name,category,status, CAST(occurrence_id AS TEXT) AS occurrence_id FROM gifts WHERE local_id = ? AND deleted_at IS NULL',
       localId,
     );
     if (!gift) throw new Error('Không tìm thấy món quà');
+    if (gift.status === input.to) return;
     const path = getTransitionPath(gift.status, input.to);
     if (!path || path.length === 0) throw new Error('Không thể chuyển sang trạng thái này');
 
+    if (input.to === 'GIVEN' && !input.duplicateConfirmed) {
+      const matches = await db.getAllAsync<Duplicate>(
+        "SELECT name,given_on givenOn FROM gifts WHERE recipient_id=? AND name_normalized=lower(trim(?)) AND status='GIVEN' AND deleted_at IS NULL AND local_id<>? AND (?='' OR lower(trim(category))=lower(trim(?)))",
+        gift.recipient_id,
+        gift.name,
+        localId,
+        gift.category ?? '',
+        gift.category ?? '',
+      );
+      if (matches.length) throw new DuplicateGiftError(matches);
+    }
     for (const step of path) {
       if (step === 'PURCHASED') {
         await db.runAsync(

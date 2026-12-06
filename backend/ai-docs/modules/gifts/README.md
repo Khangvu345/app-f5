@@ -41,3 +41,9 @@ Trên database SQLite thử trống, chạy [schema v2](../../../src/main/resour
 - `cd backend && ./gradlew generateMobileApi` — thành công; client sinh có tham số header `Idempotency-Key`.
 - `cd mobile && npm run check` đạt 42/42 test. Các test chạy dịch vụ trên SQLite thật, thử đủ 49 cặp trạng thái, hạn mức, liên kết hồ sơ, gửi lại giao dịch mua, sửa/xóa khoản chi, cảnh báo trùng và dữ liệu đối soát cho #16.
 - Expo đã xuất bundle Hermes cho Android. Chưa nghiệm thu thủ công trên điện thoại. Kiểm thử PostgreSQL cho phần cloud vẫn là bước chạy riêng.
+
+## Quy tắc mobile sau nghiệm thu issue #14
+
+Bộ sưu tập và Sổ quà áp dụng từng bước trạng thái trực tiếp. Một ý tưởng phải được chọn, mua rồi mới tặng. Ghi nhận một món đã tặng chưa lưu là thao tác tạo mới riêng, có dò trùng trước khi ghi. DuplicateGiftError yêu cầu form chờ xác nhận; operationId giữ nguyên khi thử lại. Hủy cảnh báo giữ nguyên dữ liệu.
+
+Quà đã có khoản chi giữ nguyên dịp khi sửa thông tin. Kết quả tải dữ liệu cũ bị bỏ qua khi chuyển hồ sơ. Form ghi nhận được khởi tạo lại khi đổi hồ sơ hoặc giftId. [Checklist và bằng chứng hiện tại](../../issues/14.md#nghiệm-thu-tay-sau-khi-sửa)

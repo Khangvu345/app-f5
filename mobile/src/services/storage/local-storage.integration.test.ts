@@ -22,14 +22,20 @@ import {
 } from '@/features/events/api/events.api';
 import type { EventDraft } from '@/features/events/types/events.types';
 import * as eventDates from '@/features/events/utils/dates';
-import { createGivenGift, transitionGift } from '@/features/gifts/api/gifts.api';
+import {
+  createIdea as createCollectionIdea,
+  createGivenGift,
+  DuplicateGiftError,
+  transitionGift,
+  updateGift,
+} from '@/features/gifts/api/gifts.api';
 import {
   refreshEventReminders,
   refreshProfileReminders,
   saveReminderRules,
   snoozeNextReminder,
 } from '@/features/notifications/api/reminders.api';
-import { listGivenGifts } from '@/features/recipients/api/recipients.api';
+import { createRecipient, listGivenGifts } from '@/features/recipients/api/recipients.api';
 import type { LocalProfile, ReminderScheduler } from '@/types/local-storage';
 
 import { event12Fixture } from './__fixtures__/event-12';
@@ -46,7 +52,6 @@ import {
   findDuplicateGifts,
   displayAmount,
   NEXT_STATUS,
-  createGiftRecipient,
 } from './gifts';
 import { queryFirst } from './local-db';
 import {
@@ -184,6 +189,101 @@ const recipient = (id: string) => ({
   params: [id, 'Friend'],
 });
 const id = (n: number) => String(n);
+
+test('collection blocks skipped states, duplicate writes and moving recorded expenses', async () => {
+  const account = await linkGuestProfile('114');
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, account.dbName));
+  try {
+    db.exec(
+      readFileSync(
+        mockJoin(
+          __dirname,
+          '../../../../backend/src/main/resources/db/test-data/14-chi-phi-local.sql',
+        ),
+        'utf8',
+      ),
+    );
+    const large = '9007199254740993';
+    const idea = {
+      recipientId: large,
+      occurrenceId: large,
+      name: 'Hoa',
+      category: 'Trang trí',
+      estimatedVnd: 100000,
+      productUrl: null,
+      note: null,
+    };
+    await createCollectionIdea(account, idea, 'blocked-idea');
+    const id = (
+      db
+        .prepare(
+          "SELECT CAST(local_id AS TEXT) id FROM gifts WHERE status='IDEA' AND deleted_at IS NULL",
+        )
+        .get() as { id: string }
+    ).id;
+    const snapshot = () =>
+      db
+        .prepare(
+          'SELECT status,purchased_on,given_on,(SELECT count(*) FROM expenses WHERE gift_id=gifts.local_id) costs FROM gifts WHERE local_id=?',
+        )
+        .get(id);
+    const before = snapshot();
+    await expect(
+      transitionGift(account, id, { to: 'GIVEN', date: '2027-01-01', amountVnd: 50000 }),
+    ).rejects.toThrow();
+    expect(snapshot()).toEqual(before);
+    await transitionGift(account, id, { to: 'SELECTED', date: '2027-01-01' });
+    const purchase = { to: 'PURCHASED' as const, date: '2027-01-01', amountVnd: 50000 };
+    await transitionGift(account, id, purchase);
+    await transitionGift(account, id, purchase);
+    expect(snapshot()).toMatchObject({ status: 'PURCHASED', costs: 1 });
+    await expect(updateGift(account, id, { ...idea, occurrenceId: null })).rejects.toThrow(
+      'giữ nguyên dịp',
+    );
+    expect(
+      db.prepare('SELECT CAST(occurrence_id AS TEXT) id FROM gifts WHERE local_id=?').get(id),
+    ).toEqual({ id: large });
+    await expect(
+      transitionGift(account, id, { to: 'GIVEN', date: '2027-01-01' }),
+    ).rejects.toBeInstanceOf(DuplicateGiftError);
+    expect(snapshot()).toMatchObject({ status: 'PURCHASED', given_on: null });
+    await transitionGift(account, id, {
+      to: 'GIVEN',
+      date: '2027-01-01',
+      duplicateConfirmed: true,
+    });
+    const given = {
+      recipientId: large,
+      occurrenceId: large,
+      name: ' HOA ',
+      category: 'Trang trí',
+      givenOn: '2027-01-01',
+      amountVnd: 10000,
+      extraVnd: null,
+      reaction: null,
+      note: null,
+    };
+    const count = () =>
+      db
+        .prepare(
+          'SELECT (SELECT count(*) FROM gifts) gifts,(SELECT count(*) FROM expenses) expenses',
+        )
+        .get();
+    const original = count();
+    await expect(createGivenGift(account, given, 'dup')).rejects.toBeInstanceOf(DuplicateGiftError);
+    expect(count()).toEqual(original);
+    await createGivenGift(account, given, 'dup', true);
+    const once = count();
+    await createGivenGift(account, given, 'dup');
+    expect(count()).toEqual(once);
+    await expect(
+      createGivenGift(account, { ...given, recipientId: '2', occurrenceId: null }, 'other'),
+    ).resolves.toBe('created');
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  } finally {
+    db.close();
+  }
+});
 
 test('quota, idempotence, rollback, and cross-file profile merge use real SQLite', async () => {
   const guest = await openGuestProfile();
@@ -635,7 +735,21 @@ const cost: ExpenseInput = {
 
 test('gift trial charges only new ideas and preserves them when the same device links to Free', async () => {
   const guest = await openGuestProfile();
-  await createGiftRecipient(guest, 'friend', 'Linh');
+  await createRecipient(
+    guest,
+    {
+      name: 'Linh',
+      relationship: 'OTHER',
+      ageGroup: null,
+      birthDay: '1',
+      birthMonth: '1',
+      birthYear: '2000',
+      likes: [],
+      avoids: [],
+      notes: '',
+    },
+    'friend',
+  );
   for (let n = 0; n < 5; n++) {
     expect(await createIdea(guest, 'idea' + n, { ...draft, name: 'Quà ' + n })).toBe('created');
   }
@@ -663,7 +777,21 @@ test('gift trial charges only new ideas and preserves them when the same device 
 
 test('collection recording requires an account and history uses actual gift prices per currency', async () => {
   const guest = await openGuestProfile();
-  await createGiftRecipient(guest, 'recipient', 'Linh');
+  await createRecipient(
+    guest,
+    {
+      name: 'Linh',
+      relationship: 'OTHER',
+      ageGroup: null,
+      birthDay: '1',
+      birthMonth: '1',
+      birthYear: '2000',
+      likes: [],
+      avoids: [],
+      notes: '',
+    },
+    'recipient',
+  );
   await createIdea(guest, 'idea', { ...draft, estimated: '100000' });
   const given = {
     recipientId: '1',
@@ -683,9 +811,12 @@ test('collection recording requires an account and history uses actual gift pric
 
   const account = await linkGuestProfile('109', guest);
   await saveExpense(account, '1', 'usd', cost);
+  await expect(transitionGift(account, '1', purchase)).rejects.toThrow();
+  await transitionGift(account, '1', { to: 'SELECTED', date: cost.date });
+  await transitionGift(account, '1', purchase);
   await transitionGift(account, '1', purchase);
   await transitionGift(account, '1', { to: 'GIVEN', date: cost.date });
-  await createGivenGift(account, { ...given, amountVnd: null }, 'no-price');
+  await createGivenGift(account, { ...given, amountVnd: null }, 'no-price', true);
   const history = await listGivenGifts(account, '1');
   expect(history).toMatchObject([
     { pricesByCurrency: {} },
@@ -793,7 +924,21 @@ test('purchase, retries, duplicate matches and expense edits agree with SQLite s
 
 test('local transition choices agree with every edge enforced by the SQLite trigger', async () => {
   const account = await linkGuestProfile('105');
-  await createGiftRecipient(account, 'recipient', 'Mai');
+  await createRecipient(
+    account,
+    {
+      name: 'Mai',
+      relationship: 'OTHER',
+      ageGroup: null,
+      birthDay: '1',
+      birthMonth: '1',
+      birthYear: '2000',
+      likes: [],
+      avoids: [],
+      notes: '',
+    },
+    'recipient',
+  );
   const db = new MockDatabaseSync(mockJoin(mockDirectory, account.dbName));
   try {
     const statuses = Object.keys(NEXT_STATUS) as GiftStatus[];

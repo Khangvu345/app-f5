@@ -93,7 +93,7 @@ export async function saveBudget(input: SaveBudgetInput): Promise<SaveBudgetResu
   try {
     await db.execAsync('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON;');
     const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    if (version?.user_version !== 2 && version?.user_version !== 3) {
+    if (version?.user_version !== 2 && version?.user_version !== 3 && version?.user_version !== 4) {
       throw new BudgetError('PROFILE_MISMATCH', 'Hồ sơ chưa được khởi tạo đúng phiên bản');
     }
     await db.execAsync('BEGIN IMMEDIATE');

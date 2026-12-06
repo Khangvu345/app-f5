@@ -27,3 +27,7 @@ Issue #11 ban đầu mô tả CRUD SQLite cục bộ và ghi nhận `/recipients
 
 - Khi trả ID bản ghi `BIGINT` qua API, dùng chuỗi thập phân trong DTO; chỉ parse thành `long` ở backend.
 - Không để lộ bản ghi của tài khoản khác: truy vấn theo `user_id` và dùng `404` khi không thuộc tài khoản hoặc đã xóa mềm.
+
+## SQLite trên thiết bị sau issue #11
+
+Schema v4 nối sau v3 lịch hoãn. `getRecipientDetail(profile,id)` trả tuổi theo sinh nhật, giới tính và toàn bộ nghề nghiệp cùng sở thích. `updateRecipient` nhận danh sách giá trị từ form. Khi đổi ngày sinh đã biết, truyền `confirmedBirth` là JSON của mảng ngày/tháng/năm trước khi sửa sau khi người dùng xác nhận. ID người nhận dùng chuỗi thập phân ở TypeScript. [Biên bản issue #11](../../issues/11.md)

@@ -80,3 +80,9 @@ Flyway V4 chuẩn bị đủ 19 bảng ERD PostgreSQL trong `appdb.public`. Sự
 - `id BIGINT IDENTITY` của thực thể trong ERD ánh xạ sang `local_id INTEGER PRIMARY KEY` trong bảng SQLite `STRICT`. SQLite tự cấp ID dương theo từng bảng và file. Khi ghép hai hồ sơ, TV1/TV2 ánh xạ từng khóa nguồn sang khóa đích, gồm cả các khóa trong bảng nối và lịch. Dùng mã thao tác ổn định để thử lại sau gián đoạn.
 - Ở biên SQLite/JavaScript và JSON xuất từ thiết bị, dùng chuỗi thập phân cho ID 64 bit. Ví dụ, đọc `CAST(local_id AS TEXT) AS local_id`, bind chuỗi ID vào truy vấn tham số. Khi tạo mới, dùng `INSERT ... RETURNING CAST(local_id AS TEXT) AS local_id`. Để SQLite tính số nguyên chính xác thay vì truyền qua JavaScript `Number`. ID tài khoản qua API cũng dùng chuỗi. ID hệ điều hành và mã thao tác là các giá trị độc lập với khóa nghiệp vụ.
 - `NUMERIC(18,2)` ánh xạ sang `INTEGER` với hậu tố `_x100`. Ví dụ 320.000 VND lưu bằng 32000000. Ngày dùng `TEXT` dạng YYYY-MM-DD, thời điểm dùng UTC ISO 8601, múi giờ lưu theo tên IANA. Boolean dùng `INTEGER` với `CHECK (... IN (0,1))`.
+
+## Schema người nhận v4
+
+Sau khi nâng lên v3 bằng các bước ở trên, chạy `09-nguoi-nhan-v4.sql` trên kết nối riêng. App hoàn tất migration trước khi cho đọc hoặc ghi. Nếu lỗi, rollback và bật lại foreign_keys. File mới cũng đi qua v2, v3 rồi v4. Script 03-local.sql tiếp tục là schema nền v2 của đường nâng cấp đã phát hành.
+
+Quan hệ có thể để NULL. `recipients.gender` lưu giới tính tùy chọn. `occupations_json` lưu mảng JSON nghề nghiệp. Các hàm tạo người nhận yêu cầu đủ ngày sinh. Hồ sơ cũ được giữ dữ liệu thiếu năm hoặc thiếu ngày/tháng.

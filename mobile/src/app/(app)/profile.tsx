@@ -81,6 +81,9 @@ export default function ProfileScreen() {
         <Link href="/(app)/gifts" style={styles.link}>
           Sổ quà
         </Link>
+        <Link href="/(app)/budget" style={styles.link}>
+          Quản lý ngân sách
+        </Link>
         {!user && usage ? (
           <Card>
             <Text style={styles.cardTitle}>Lượt dùng thử đã sử dụng</Text>

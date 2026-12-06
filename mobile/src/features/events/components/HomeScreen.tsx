@@ -26,10 +26,12 @@ import { QuickAddSheet } from './QuickAddSheet';
 function NextEventCard({ data }: { data: HomeData }) {
   const next = data.next;
   if (!next) return null;
+
   const days = daysUntil(next.date, data.today);
   const total = next.openTaskCount + next.doneTaskCount;
   const percent = progressPercent(next.doneTaskCount, total);
   const names = next.recipientNames.join(', ');
+
   return (
     <Pressable
       accessibilityRole="button"
@@ -75,6 +77,7 @@ function TodayTasks({ data, onToggle }: { data: HomeData; onToggle: (id: string)
       </Card>
     );
   }
+
   return (
     <Card style={styles.sectionCard}>
       {data.tasks.map((task) => (
@@ -103,39 +106,80 @@ function TodayTasks({ data, onToggle }: { data: HomeData; onToggle: (id: string)
 }
 
 function BudgetCard({ data }: { data: HomeData }) {
-  const { amount, spent } = data.budget;
+  const budget = data.budget;
   const year = parseYmd(data.today).year;
-  const percent = amount ? progressPercent(spent, amount) : 0;
+
+  function handlePress() {
+    if (budget === null) {
+      router.push('/(auth)/login');
+      return;
+    }
+
+    router.push('/(app)/budget');
+  }
+
+  if (budget === null) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Đăng nhập để sử dụng tính năng ngân sách"
+        onPress={handlePress}
+      >
+        <Card style={styles.sectionCard}>
+          <View style={styles.progressLabels}>
+            <Text style={styles.cardTitle}>Ngân sách năm {year}</Text>
+            <Icon name="chevron-forward" size={20} color={colors.primary} />
+          </View>
+          <Text style={styles.muted}>
+            Đăng nhập để thiết lập ngân sách và theo dõi chi tiêu của bạn.
+          </Text>
+          <Text style={styles.progressValue}>Đăng nhập ngay</Text>
+        </Card>
+      </Pressable>
+    );
+  }
+
+  const percent = budget.percent ?? 0;
+  const spentLabel = formatMoney(budget.spent, budget.actualSpendX100);
+
   return (
-    <Card style={styles.sectionCard}>
-      <View style={styles.progressLabels}>
-        <Text style={styles.cardTitle}>{`Ngân sách năm ${year}`}</Text>
-        {amount ? <Text style={styles.progressValue}>{`${percent}%`}</Text> : null}
-      </View>
-      {amount ? (
-        <>
-          <ProgressBar
-            percent={percent}
-            label={`Đã chi ${percent}% ngân sách năm`}
-            tone={spent > amount ? 'danger' : 'primary'}
-          />
-          <Text
-            style={styles.muted}
-          >{`Đã chi ${formatMoney(spent)} / ${formatMoney(amount)}`}</Text>
-        </>
-      ) : (
-        <Text style={styles.muted}>
-          {spent > 0
-            ? `Đã chi ${formatMoney(spent)}. Bạn chưa đặt ngân sách cho năm nay.`
-            : 'Bạn chưa đặt ngân sách cho năm nay.'}
-        </Text>
-      )}
-    </Card>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Mở quản lý ngân sách"
+      onPress={handlePress}
+    >
+      <Card style={styles.sectionCard}>
+        <View style={styles.progressLabels}>
+          <Text style={styles.cardTitle}>{`Ngân sách năm ${year}`}</Text>
+          {budget.amount ? <Text style={styles.progressValue}>{`${percent}%`}</Text> : null}
+        </View>
+
+        {budget.amount ? (
+          <>
+            <ProgressBar
+              percent={percent}
+              label={`Đã chi ${percent}% ngân sách năm`}
+              tone={budget.alert ? 'danger' : 'primary'}
+            />
+            <Text style={styles.muted}>
+              {`Đã chi ${spentLabel} / ${formatMoney(budget.amount, budget.budgetAmountX100)}`}
+            </Text>
+          </>
+        ) : (
+          <Text style={styles.muted}>
+            {budget.spent > 0
+              ? `Đã chi ${spentLabel}. Bạn chưa đặt ngân sách cho năm nay.`
+              : 'Bạn chưa đặt ngân sách cho năm nay.'}
+          </Text>
+        )}
+      </Card>
+    </Pressable>
   );
 }
 
 export function HomeScreen() {
   const profile = useAuthStore((s) => s.profile);
+
   const { state, reload } = useHome();
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
 
@@ -148,41 +192,52 @@ export function HomeScreen() {
   function renderBody() {
     if (!profile || state.status === 'loading') return <Loading />;
     if (state.status === 'error') return <ErrorState message={state.message} onRetry={reload} />;
+
     const data = state.data;
-    if (!data.hasEvents || !data.next) {
-      return (
-        <EmptyState
-          icon="calendar-outline"
-          title="Chưa có sự kiện sắp tới"
-          description="Thêm sinh nhật, kỷ niệm hay ngày lễ để GiftMate nhắc bạn chuẩn bị quà đúng lúc."
-          actionTitle="Thêm sự kiện"
-          onAction={() => router.push('/events/new')}
-        />
-      );
-    }
+    const hasNextEvent = data.hasEvents && data.next !== null;
+
     return (
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.sectionTitle}>Sự kiện gần nhất</Text>
-        <NextEventCard data={data} />
-        <Text style={styles.sectionTitle}>Việc hôm nay</Text>
-        <TodayTasks data={data} onToggle={(id) => void handleToggleTask(id)} />
-        <BudgetCard data={data} />
-        <Text style={styles.sectionTitle}>Trong 30 ngày tới</Text>
-        {data.upcoming.length === 0 ? (
-          <Card style={styles.sectionCard}>
-            <Text style={styles.muted}>Không có sự kiện nào khác trong 30 ngày tới.</Text>
-          </Card>
+        {hasNextEvent ? (
+          <>
+            <Text style={styles.sectionTitle}>Sự kiện gần nhất</Text>
+            <NextEventCard data={data} />
+
+            <Text style={styles.sectionTitle}>Việc hôm nay</Text>
+            <TodayTasks data={data} onToggle={(id) => void handleToggleTask(id)} />
+          </>
         ) : (
-          <View style={styles.list}>
-            {data.upcoming.map((item) => (
-              <OccurrenceRow key={item.id} item={item} today={data.today} />
-            ))}
-          </View>
+          <EmptyState
+            icon="calendar-outline"
+            title="Chưa có sự kiện sắp tới"
+            description="Thêm sinh nhật, kỷ niệm hay ngày lễ để GiftMate nhắc bạn chuẩn bị quà đúng lúc."
+            actionTitle="Thêm sự kiện"
+            onAction={() => router.push('/events/new')}
+          />
         )}
+
+        <BudgetCard data={data} />
+
+        {hasNextEvent ? (
+          <>
+            <Text style={styles.sectionTitle}>Trong 30 ngày tới</Text>
+            {data.upcoming.length === 0 ? (
+              <Card style={styles.sectionCard}>
+                <Text style={styles.muted}>Không có sự kiện nào khác trong 30 ngày tới.</Text>
+              </Card>
+            ) : (
+              <View style={styles.list}>
+                {data.upcoming.map((item) => (
+                  <OccurrenceRow key={item.id} item={item} today={data.today} />
+                ))}
+              </View>
+            )}
+          </>
+        ) : null}
       </ScrollView>
     );
   }
@@ -241,7 +296,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   nextText: { flex: 1, gap: 2 },
-  nextTitle: { fontFamily: fonts.bold, fontSize: fontSize.lg, color: colors.text },
+  nextTitle: {
+    fontFamily: fonts.bold,
+    fontSize: fontSize.lg,
+    color: colors.text,
+  },
   progress: { gap: spacing.sm },
   progressLabels: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   progressValue: { fontFamily: fonts.semiBold, fontSize: fontSize.sm, color: colors.text },

@@ -34,9 +34,9 @@ describe('gift status transitions', () => {
     }
   });
 
-  it('finds the shortest valid path to GIVEN', () => {
-    expect(getTransitionPath('IDEA', 'GIVEN')).toEqual(['SELECTED', 'PURCHASED', 'GIVEN']);
-    expect(getTransitionPath('CONSIDERING', 'PURCHASED')).toEqual(['SELECTED', 'PURCHASED']);
+  it('rejects implicit intermediate steps', () => {
+    expect(getTransitionPath('IDEA', 'GIVEN')).toBeNull();
+    expect(getTransitionPath('CONSIDERING', 'PURCHASED')).toBeNull();
     expect(getTransitionPath('PURCHASED', 'GIVEN')).toEqual(['GIVEN']);
   });
 

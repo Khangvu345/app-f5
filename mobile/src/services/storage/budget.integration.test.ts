@@ -2,13 +2,22 @@
 // Kiểm thử tích hợp Issue #16 trên SQLite thật: gọi saveBudget và
 // getBudgetSummary qua đúng giao diện FE sẽ sử dụng, trên file hồ sơ thật
 // do openGuestProfile / linkGuestProfile mở. Khoản chi và lần diễn ra được
-// seed trực tiếp bằng SQL qua fixture budget-16 vì #12/#14 chưa ghép;
-// khi #12/#14 xong, thay phần seed khoản chi bằng luồng tạo khoản thật.
+// seed qua fixture budget-16 hoặc tạo bằng luồng quà và ghi nhận thực chi thật.
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as mockJoin } from 'node:path';
 import { DatabaseSync as MockDatabaseSync } from 'node:sqlite';
 import { Worker as MockWorker } from 'node:worker_threads';
+
+import { getAnnualBudget } from '@/features/budget/api/budget.api';
+import { getOccurrenceBudget } from '@/features/events/api/event-detail.api';
+import { formatMoney } from '@/features/events/utils/format';
+import {
+  createGivenGift,
+  createIdea,
+  deleteGift,
+  transitionGift,
+} from '@/features/gifts/api/gifts.api';
 
 import { BudgetError } from '../../types/budget';
 import type { BudgetScope } from '../../types/budget';
@@ -39,6 +48,7 @@ jest.mock('@/store/auth.store', () => jest.requireActual('./__fixtures__/budget-
 jest.setTimeout(30000);
 
 const mockDirectory = mkdtempSync(mockJoin(tmpdir(), 'giftmate-budget-16-'));
+let mockAfterSpendRead: (() => void) | null = null;
 
 async function* mockEachRow(result: Promise<unknown>) {
   yield* (await result) as object[];
@@ -88,8 +98,11 @@ jest.mock('expo-sqlite', () => ({
     return {
       execAsync: (sql: string) => call('exec', sql),
       runAsync: (sql: string, ...params: (string | number | null)[]) => call('run', sql, params),
-      getFirstAsync: (sql: string, ...params: (string | number | null)[]) =>
-        call('first', sql, params),
+      getFirstAsync: async (sql: string, ...params: (string | number | null)[]) => {
+        const row = await call('first', sql, params);
+        if (/FROM v_(annual|occurrence)_spend/.test(sql)) mockAfterSpendRead?.();
+        return row;
+      },
       getAllAsync: (sql: string, ...params: (string | number | null)[]) => call('all', sql, params),
       getEachAsync: (sql: string, ...params: (string | number | null)[]) =>
         mockEachRow(call('all', sql, params)),
@@ -102,6 +115,7 @@ jest.mock('expo-sqlite', () => ({
 }));
 
 beforeEach(() => {
+  mockAfterSpendRead = null;
   setBudgetTestProfile(null);
   for (const file of readdirSync(mockDirectory)) {
     rmSync(mockJoin(mockDirectory, file), { force: true });
@@ -472,6 +486,226 @@ test('tham chiếu A cũ bị chặn sau khi chuyển sang B hoặc đăng xuấ
     const db = openProfileDb(profile);
     expect(countBudgets(db)).toBe(0);
     db.close();
+  }
+});
+
+test('Trang chủ và chi tiết dịp từ chối Khách và hồ sơ cũ, cách ly Free và Premium', async () => {
+  const a = await openSeededAccount('201');
+  const b = await openSeededAccount('202');
+  const guest = await openGuestProfile();
+  setBudgetTestProfile(guest);
+  await expect(getAnnualBudget(guest, 2026)).rejects.toMatchObject({ code: 'LOGIN_REQUIRED' });
+  await expect(getOccurrenceBudget(guest, OCCURRENCE_A_ID)).rejects.toMatchObject({
+    code: 'LOGIN_REQUIRED',
+  });
+
+  for (const { profile, plan, amount, spent } of [
+    { profile: a, plan: 'FREE', amount: 500000, spent: 300000 },
+    { profile: b, plan: 'PREMIUM', amount: 100000, spent: 60000 },
+  ] as const) {
+    setBudgetTestProfile(profile, plan);
+    for (const scope of [annual(2026), event(OCCURRENCE_A_ID)]) {
+      await saveBudget({ profile, scope, currency: 'VND', amountX100: String(amount * 100) });
+    }
+    const db = openProfileDb(profile);
+    addExpense(db, {
+      localId: '1',
+      occurrenceId: OCCURRENCE_A_ID,
+      amountX100: String(spent * 100),
+      occurredAt: '2026-12-20',
+    });
+    db.close();
+
+    await expect(getAnnualBudget(profile, 2026)).resolves.toEqual({
+      amount,
+      spent,
+      budgetAmountX100: String(amount * 100),
+      actualSpendX100: String(spent * 100),
+      percent: 60,
+      alert: false,
+    });
+    await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID, 123)).resolves.toEqual({
+      planned: amount,
+      spent,
+      budgetAmountX100: String(amount * 100),
+      actualSpendX100: String(spent * 100),
+      percent: 60,
+      alert: false,
+    });
+  }
+  await expect(getAnnualBudget(a, 2026)).rejects.toMatchObject({ code: 'PROFILE_MISMATCH' });
+  await expect(getOccurrenceBudget(a, OCCURRENCE_A_ID)).rejects.toMatchObject({
+    code: 'PROFILE_MISMATCH',
+  });
+});
+
+test('cả hai đường đọc từ chối kết quả SQLite nếu đổi tài khoản hoặc đăng xuất trong lúc đọc', async () => {
+  const a = await openSeededAccount('203');
+  const b = await openSeededAccount('204');
+  for (const read of [
+    () => getAnnualBudget(a, 2026),
+    () => getOccurrenceBudget(a, OCCURRENCE_A_ID),
+  ]) {
+    setBudgetTestProfile(a);
+    mockAfterSpendRead = () => setBudgetTestProfile(b, 'PREMIUM');
+    await expect(read()).rejects.toMatchObject({ code: 'PROFILE_MISMATCH' });
+
+    setBudgetTestProfile(a);
+    mockAfterSpendRead = () => setBudgetTestProfile(null);
+    await expect(read()).rejects.toMatchObject({ code: 'LOGIN_REQUIRED' });
+  }
+});
+
+test('đọc ngân sách ngay sau giao dịch quà thật, phân nhóm theo kỳ, dịp và đồng tiền', async () => {
+  const profile = await openSeededAccount('205');
+  await expect(getAnnualBudget(profile, 2028)).resolves.toEqual({
+    amount: null,
+    spent: 0,
+    budgetAmountX100: null,
+    actualSpendX100: '0',
+    percent: null,
+    alert: null,
+  });
+  for (const scope of [annual(2026), event(OCCURRENCE_A_ID)]) {
+    await saveBudget({ profile, scope, amountX100: AMOUNT_500_000_VND, currency: 'VND' });
+  }
+  await expect(getAnnualBudget(profile, 2026)).resolves.toMatchObject({
+    actualSpendX100: '0',
+    percent: 0,
+    alert: false,
+  });
+
+  const gift = {
+    recipientId: RECIPIENT_ID,
+    occurrenceId: OCCURRENCE_A_ID,
+    name: 'Quà thử ngân sách',
+    note: null,
+  };
+  await createIdea(profile, { ...gift, category: null, estimatedVnd: null, productUrl: null });
+  await transitionGift(profile, '1', { to: 'SELECTED', date: '2026-12-20' });
+  await transitionGift(profile, '1', { to: 'PURCHASED', date: '2026-12-20', amountVnd: 300000 });
+  async function expectBoth(spent: number, percent: number, isAlert: boolean) {
+    const expected = { actualSpendX100: String(spent * 100), percent, alert: isAlert };
+    await expect(getAnnualBudget(profile, 2026)).resolves.toMatchObject(expected);
+    await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toMatchObject(expected);
+  }
+  await expectBoth(300000, 60, false);
+  await transitionGift(profile, '1', { to: 'GIVEN', date: '2026-12-20', amountVnd: 399999 });
+  await expectBoth(399999, 79.9, false);
+
+  const givenGift = { ...gift, givenOn: '2026-12-20', extraVnd: null, reaction: null };
+  await createGivenGift(profile, { ...givenGift, amountVnd: 1 }, 'budget-given-1', true);
+  await expectBoth(400000, 80, true);
+  await createGivenGift(profile, { ...givenGift, amountVnd: 50000 }, 'budget-given-2', true);
+  await expectBoth(450000, 90, true);
+
+  await createGivenGift(
+    profile,
+    {
+      ...givenGift,
+      occurrenceId: OCCURRENCE_B_ID,
+      givenOn: '2027-01-10',
+      amountVnd: 200000,
+    },
+    'budget-given-3',
+    true,
+  );
+  await createGivenGift(
+    profile,
+    { ...givenGift, occurrenceId: null, amountVnd: 25000 },
+    'budget-given-4',
+    true,
+  );
+  const db = openProfileDb(profile);
+  // Màn hình quà ghi VND. Dùng SQLite tạo thêm khoản USD để kiểm tra cách ly đồng tiền.
+  addExpense(db, {
+    localId: '100',
+    occurrenceId: OCCURRENCE_A_ID,
+    amountX100: '1500',
+    currency: 'USD',
+    occurredAt: '2026-12-20',
+  });
+  db.close();
+
+  await expect(getAnnualBudget(profile, 2026)).resolves.toMatchObject({
+    actualSpendX100: '47500000',
+  });
+  await expect(getAnnualBudget(profile, 2027)).resolves.toEqual({
+    amount: null,
+    spent: 200000,
+    budgetAmountX100: null,
+    actualSpendX100: '20000000',
+    percent: null,
+    alert: null,
+  });
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_B_ID)).resolves.toEqual({
+    planned: null,
+    spent: 200000,
+    budgetAmountX100: null,
+    actualSpendX100: '20000000',
+    percent: null,
+    alert: null,
+  });
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_B_ID, 250000)).resolves.toEqual({
+    planned: 250000,
+    spent: 200000,
+    budgetAmountX100: null,
+    actualSpendX100: '20000000',
+    percent: null,
+    alert: null,
+  });
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toMatchObject({
+    actualSpendX100: '45000000',
+  });
+  for (const scope of [annual(2026), event(OCCURRENCE_A_ID)]) {
+    await expect(getBudgetSummary({ profile, scope, currency: 'USD' })).resolves.toMatchObject({
+      actualSpendX100: '1500',
+      budgetAmountX100: null,
+      percent: null,
+      alert: null,
+    });
+  }
+
+  await transitionGift(profile, '1', { to: 'RETURNED', date: '2026-12-20' });
+  await deleteGift(profile, '5');
+  const reopened = await openAccountProfile('205');
+  setBudgetTestProfile(reopened);
+  await expect(getAnnualBudget(reopened, 2026)).resolves.toMatchObject({
+    actualSpendX100: '5000100',
+    percent: 10,
+    alert: false,
+  });
+  await expect(getOccurrenceBudget(reopened, OCCURRENCE_A_ID)).resolves.toMatchObject({
+    actualSpendX100: '5000100',
+    percent: 10,
+    alert: false,
+  });
+});
+
+test('Trang chủ và chi tiết dịp giữ nguyên số tiền lớn rồi hiển thị chính xác theo VND', async () => {
+  const profile = await openSeededAccount('206');
+  const budgetAmountX100 = '900719925474099350';
+  const actualSpendX100 = '900719925474099349';
+  for (const scope of [annual(2026), event(OCCURRENCE_A_ID)]) {
+    await saveBudget({ profile, scope, amountX100: budgetAmountX100, currency: 'VND' });
+  }
+  const db = openProfileDb(profile);
+  addExpense(db, {
+    localId: '1',
+    occurrenceId: OCCURRENCE_A_ID,
+    amountX100: actualSpendX100,
+    occurredAt: '2026-12-20',
+  });
+  db.close();
+
+  const budgets = await Promise.all([
+    getAnnualBudget(profile, 2026),
+    getOccurrenceBudget(profile, OCCURRENCE_A_ID),
+  ]);
+  for (const budget of budgets) {
+    expect(budget).toMatchObject({ budgetAmountX100, actualSpendX100 });
+    expect(formatMoney(0, budget.budgetAmountX100)).toBe('9.007.199.254.740.994đ');
+    expect(formatMoney(budget.spent, budget.actualSpendX100)).toBe('9.007.199.254.740.993đ');
   }
 });
 

@@ -2,6 +2,8 @@ import * as SQLite from 'expo-sqlite';
 
 import type { LocalProfile, SqlValue } from '@/types/local-storage';
 
+import { initialize, isRetiredProfileFile } from './local-storage';
+
 /**
  * Truy cập SQLite của hồ sơ hiện tại cho các thao tác đọc và sửa/xóa.
  * Thao tác TẠO bản ghi người nhận, sự kiện, ý tưởng quà và mốc nhắc phải đi qua
@@ -13,9 +15,20 @@ export async function withProfileDb<T>(
   profile: LocalProfile,
   work: (db: ProfileDb) => Promise<T>,
 ): Promise<T> {
+  if (isRetiredProfileFile(profile.dbName)) throw new Error('Profile deletion is in progress');
+  const match = /^giftmate-profile-([1-9][0-9]*)\.db$/.exec(profile.dbName);
+  if (!match) throw new Error('Invalid profile');
+  await initialize(Number(match[1]), profile.serverUserId);
   const db = await SQLite.openDatabaseAsync(profile.dbName, { useNewConnection: true });
   try {
+    if (isRetiredProfileFile(profile.dbName)) throw new Error('Profile deletion is in progress');
     await db.execAsync('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON');
+    const owner = await db.getFirstAsync<{ server_user_id: string | null }>(
+      'SELECT server_user_id FROM local_profile WHERE slot=1',
+    );
+    if (!owner || owner.server_user_id !== profile.serverUserId) {
+      throw new Error('Profile owner changed');
+    }
     return await work(db);
   } finally {
     await db.closeAsync();

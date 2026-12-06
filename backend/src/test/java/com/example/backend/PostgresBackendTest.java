@@ -4,11 +4,13 @@ import static com.example.backend.gift.GiftDtos.*;
 import static com.example.backend.recipient.RecipientDtos.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.http.HttpHeaders.WWW_AUTHENTICATE;
 import static org.springframework.http.HttpMethod.DELETE;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
@@ -17,6 +19,7 @@ import java.util.function.Consumer;
 import com.example.backend.auth.AuthService;
 import com.example.backend.auth.dto.RegisterRequest;
 import com.example.backend.common.ApiException;
+import com.example.backend.config.JwtProperties;
 import com.example.backend.gift.GiftService;
 import com.example.backend.recipient.RecipientService;
 import com.example.backend.user.UserService;
@@ -31,6 +34,11 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
 
@@ -66,12 +74,49 @@ class PostgresBackendTest {
     }
 
     @Test
+    void rejectsMissingInvalidAndExpiredBearerTokensWithStructuredErrors() {
+        withDatabase("fresh", app -> {
+            RestTestClient http = httpClient(app);
+            Instant now = Instant.now();
+            JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+            JwtClaimsSet claims = JwtClaimsSet.builder()
+                    .issuer(app.getBean(JwtProperties.class).issuer())
+                    .subject("1")
+                    .issuedAt(now.minusSeconds(3600))
+                    .expiresAt(now.minusSeconds(120))
+                    .build();
+            String expired = app.getBean(JwtEncoder.class).encode(JwtEncoderParameters.from(header, claims))
+                    .getTokenValue();
+
+            String resourceMetadata = "resource_metadata=\".*/\\.well-known/oauth-protected-resource\"";
+            String invalidChallenge = "Bearer error=\"invalid_token\".*, " + resourceMetadata;
+            assertBearerRejection(http, null, "Bearer " + resourceMetadata);
+            assertBearerRejection(http, "wrong format", invalidChallenge);
+            assertBearerRejection(http, "not-a-jwt", invalidChallenge);
+            assertBearerRejection(http, expired, invalidChallenge);
+        });
+    }
+
+    private void assertBearerRejection(RestTestClient http, String bearer, String challenge) {
+        var request = http.get().uri("/users/me");
+        if (bearer != null) request.headers(headers -> headers.setBearerAuth(bearer));
+        JsonNode error = request.exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().valueMatches(WWW_AUTHENTICATE, challenge)
+                .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+                .returnResult(JsonNode.class).getResponseBody();
+        assertThat(error.path("code").asString()).isEqualTo("UNAUTHENTICATED");
+        assertThat(error.path("message").asString()).isNotBlank();
+        assertThat(error.path("details").isArray()).isTrue();
+        assertThat(error.path("details").size()).isZero();
+    }
+
+    @Test
     void servesAccountLifecycleOverHttpWithExactIdsAndIsolatedDeletion() {
         withDatabase("fresh", app -> {
             app.getBean(JdbcTemplate.class).execute(
                     "ALTER TABLE users ALTER COLUMN id RESTART WITH 9007199254740993");
-            String port = app.getEnvironment().getRequiredProperty("local.server.port");
-            RestTestClient http = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port + "/api/v1").build();
+            RestTestClient http = httpClient(app);
             String alicePassword = "account-test";
             var credentials = Map.of("email", "alice@example.invalid", "password", alicePassword);
             JsonNode alice = request(http, POST, "/auth/register", null, Map.of(
@@ -90,6 +135,11 @@ class PostgresBackendTest {
                     "id", "email", "displayName", "role", "status", "planType", "canDeleteWithPassword");
             assertThat(export.path("settings").propertyNames()).containsExactlyInAnyOrder("displayName", "planType");
             assertThat(export.at("/user/id")).isEqualTo(aliceId);
+            String bobAccess = bob.get("accessToken").asString();
+            JsonNode bobExport = request(http, GET, "/users/me/export?format=json", bobAccess, null, 200);
+            assertThat(bobExport.at("/user/id")).isEqualTo(bob.at("/user/id"));
+            assertThat(request(http, GET, "/users/me/settings", bobAccess, null, 200))
+                    .isEqualTo(bobExport.path("settings"));
 
             var original = Map.of("refreshToken", alice.get("refreshToken").asString());
             JsonNode refreshed = request(http, POST, "/auth/refresh", null, original, 200);
@@ -106,6 +156,7 @@ class PostgresBackendTest {
             String access = signedIn.get("accessToken").asString();
             String secret = "a".repeat(64);
             var receipt = Map.of("deletionSecret", secret);
+            var bobReceipt = Map.of("deletionSecret", "b".repeat(64));
             var rejected = Map.of("password", "wrong-password", "deletionSecret", secret);
             assertThat(request(http, DELETE, "/users/me", access, rejected, 401).path("code").asString())
                     .isEqualTo("WRONG_PASSWORD");
@@ -116,14 +167,21 @@ class PostgresBackendTest {
             request(http, DELETE, "/users/me", access, confirmed, 204);
             assertThat(request(http, POST, "/users/deletion-status", null, receipt, 200)
                     .get("deleted").booleanValue()).isTrue();
+            assertThat(request(http, POST, "/users/deletion-status", null, bobReceipt, 200)
+                    .get("deleted").booleanValue()).isFalse();
             assertThat(request(http, GET, "/users/me", access, null, 401).path("code").asString())
                     .isEqualTo("ACCOUNT_INACTIVE");
             var deletedSession = Map.of("refreshToken", signedIn.get("refreshToken").asString());
             assertThat(request(http, POST, "/auth/refresh", null, deletedSession, 401).path("code").asString())
                     .isEqualTo("INVALID_REFRESH_TOKEN");
-            JsonNode other = request(http, GET, "/users/me", bob.get("accessToken").asString(), null, 200);
+            JsonNode other = request(http, GET, "/users/me", bobAccess, null, 200);
             assertThat(other.path("id")).isEqualTo(bob.at("/user/id"));
         });
+    }
+
+    private RestTestClient httpClient(ConfigurableApplicationContext app) {
+        String port = app.getEnvironment().getRequiredProperty("local.server.port");
+        return RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port + "/api/v1").build();
     }
 
     private JsonNode request(RestTestClient client, HttpMethod method, String path, String bearer,

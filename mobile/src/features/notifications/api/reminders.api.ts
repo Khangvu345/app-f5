@@ -8,12 +8,13 @@ import {
 import {
   getTrialUsage,
   PendingReminderConflictError,
+  readLocalAccountSettings,
   reconcileReminders,
   scheduleReminder,
+  withActiveProfile,
 } from '@/services/storage/local-storage';
 import type { LocalProfile, ReminderScheduler } from '@/types/local-storage';
 
-import { useNotificationPrefsStore } from '../store/notification-prefs.store';
 import type {
   ReminderDays,
   ReminderEventInfo,
@@ -58,6 +59,7 @@ interface ScheduleRow {
   daysBefore: ReminderDays;
   notificationId: string | null;
   scheduledAt: string;
+  pendingSnoozeId: string | null;
   status: 'PENDING' | 'SCHEDULED' | 'CANCEL_PENDING';
 }
 
@@ -69,7 +71,8 @@ const RULE_SELECT = `SELECT CAST(local_id AS TEXT) AS id, CAST(event_id AS TEXT)
   FROM reminder_rules r WHERE r.event_id = ?`;
 
 const ACTIVE_SCHEDULE_SELECT = `SELECT CAST(occurrence_id AS TEXT) AS occurrenceId,
-    days_before AS daysBefore, local_notification_id AS notificationId, scheduled_at AS scheduledAt, status
+    days_before AS daysBefore, local_notification_id AS notificationId, scheduled_at AS scheduledAt,
+    pending_snooze_id AS pendingSnoozeId, status
   FROM notification_schedules
   WHERE event_id = ? AND status IN ('SCHEDULED', 'PENDING', 'CANCEL_PENDING')`;
 
@@ -120,8 +123,12 @@ export async function getReminderEventInfo(
     profile,
     `SELECT CAST(local_id AS TEXT) AS id, local_date AS date FROM event_occurrences
      WHERE event_id = ? AND deleted_at IS NULL AND status IN ('PLANNED', 'PREPARING', 'ACTIVE')
-       AND local_date >= ? ORDER BY local_date`,
-    [toLocalId(eventId), toDateKey(now, event.timezone)],
+       AND (local_date >= ? OR EXISTS (
+         SELECT 1 FROM notification_schedules s WHERE s.occurrence_id = event_occurrences.local_id
+           AND (s.pending_snooze_id IS NOT NULL OR (s.status = 'SCHEDULED'
+             AND s.local_notification_id LIKE 'snooze-%' AND julianday(s.scheduled_at) > julianday(?)))
+       )) ORDER BY local_date`,
+    [toLocalId(eventId), toDateKey(now, event.timezone), now.toISOString()],
   );
   return { eventId, title: event.title, timezone: event.timezone, upcoming };
 }
@@ -190,6 +197,7 @@ function desiredSchedules(
   info: ReminderEventInfo,
   input: ReminderRuleInput,
   now: Date,
+  schedules: readonly ScheduleRow[],
 ): DesiredSchedule[] {
   if (!input.isEnabled) return [];
   return info.upcoming.flatMap((occurrence) => {
@@ -199,22 +207,29 @@ function desiredSchedules(
       input.reminderTime,
       info.timezone,
     );
-    return fireAt && fireAt > now
-      ? [{ occurrenceId: occurrence.id, fireAt: fireAt.toISOString() }]
-      : [];
+    if (!fireAt) return [];
+    const slot = { occurrenceId: occurrence.id, fireAt: fireAt.toISOString() };
+    const isStillSnoozed = schedules.some(
+      (row) =>
+        row.daysBefore === input.daysBefore &&
+        row.status === 'SCHEDULED' &&
+        sameSchedule(row, slot) &&
+        Date.parse(row.scheduledAt) > now.getTime(),
+    );
+    return fireAt > now || isStillSnoozed ? [slot] : [];
   });
 }
 
-function makeContext(
+async function makeContext(
   profile: LocalProfile,
   eventId: string,
   options: ReminderApiOptions,
-): SaveContext {
+): Promise<SaveContext> {
   return {
     profile,
     eventId: toLocalId(eventId),
     scheduler: options.scheduler ?? notificationScheduler,
-    isPrivate: options.isPrivate ?? useNotificationPrefsStore.getState().isPrivate,
+    isPrivate: options.isPrivate ?? (await readLocalAccountSettings(profile)).notificationPrivacy,
     now: options.now ?? new Date(),
   };
 }
@@ -280,13 +295,13 @@ async function scheduleAdditional(
       );
     });
   }
-  const isAccepted = await context.scheduler.ensureScheduled(
-    identifier,
-    buildRequest(context, info, input.daysBefore, slot.fireAt),
-  );
-  await runInTransaction(context.profile, async (db) => {
+  return withActiveProfile(context.profile, async (db) => {
+    const isAccepted = await context.scheduler.ensureScheduled(
+      identifier,
+      buildRequest(context, info, input.daysBefore, slot.fireAt),
+    );
     await db.runAsync(
-      `UPDATE notification_schedules SET status = ?,
+      `UPDATE profile.notification_schedules SET status = ?,
         local_notification_id = CASE WHEN ? THEN local_notification_id ELSE NULL END
         WHERE event_id = ? AND occurrence_id = ? AND days_before = ? AND local_notification_id = ?`,
       isAccepted ? 'SCHEDULED' : 'FAILED',
@@ -296,8 +311,8 @@ async function scheduleAdditional(
       input.daysBefore,
       identifier,
     );
+    return isAccepted;
   });
-  return isAccepted;
 }
 
 async function confirmFirstSchedule(
@@ -344,9 +359,9 @@ async function applyReminderRules(
 ): Promise<SaveRemindersResult> {
   const info = await getReminderEventInfo(context.profile, context.eventId, context.now);
   const existing = await queryAll<RuleRow>(context.profile, RULE_SELECT, [context.eventId]);
-  const schedules = await queryAll<ScheduleRow>(context.profile, ACTIVE_SCHEDULE_SELECT, [
-    context.eventId,
-  ]);
+  const loadSchedules = () =>
+    queryAll<ScheduleRow>(context.profile, ACTIVE_SCHEDULE_SELECT, [context.eventId]);
+  let schedules = await loadSchedules();
   const byDays = new Map(existing.map((row) => [row.daysBefore, row]));
   const rules = new Map(
     (!info ? [] : (desired ?? existing.filter((row) => !row.deletedAt).map(toRule))).map((rule) => [
@@ -367,10 +382,27 @@ async function applyReminderRules(
     }
   }
 
+  const pendingSnoozes = schedules.filter((row) => row.pendingSnoozeId);
+  for (const row of pendingSnoozes) {
+    const input = rules.get(row.daysBefore);
+    const occurrence = info?.upcoming.find((item) => item.id === row.occurrenceId);
+    const nominal =
+      info &&
+      input?.isEnabled &&
+      occurrence &&
+      computeReminderDate(occurrence.date, row.daysBefore, input.reminderTime, info.timezone);
+    const isApplicable =
+      nominal && row.pendingSnoozeId?.startsWith(`snooze-${nominal.toISOString()}-`);
+    if ((await finishSnooze(context, row, isApplicable ? info : null)) === 'unavailable') {
+      throw new Error('Chưa đối soát được lịch hoãn, vui lòng thử lại');
+    }
+  }
+  if (pendingSnoozes.length) schedules = await loadSchedules();
+
   const slotsByDay = new Map(
     [...rules.values()].map((input) => [
       input.daysBefore,
-      info ? desiredSchedules(info, input, context.now) : [],
+      info ? desiredSchedules(info, input, context.now, schedules) : [],
     ]),
   );
   const blocked = new Set<ReminderDays>();
@@ -437,7 +469,7 @@ export async function saveReminderRules(
   rules: readonly ReminderRuleInput[],
   options: ReminderApiOptions = {},
 ): Promise<SaveRemindersResult> {
-  const context = makeContext(profile, eventId, options);
+  const context = await makeContext(profile, eventId, options);
   return serializeReminders(context, async () => {
     const apply = () =>
       applyReminderRules(context, rules).catch((error: unknown) => {
@@ -468,12 +500,15 @@ export async function refreshEventReminders(
   eventId: string,
   options: ReminderApiOptions = {},
 ): Promise<void> {
-  const context = makeContext(profile, eventId, options);
+  const context = await makeContext(profile, eventId, options);
   await serializeReminders(context, () => applyReminderRules(context, null));
 }
 
 /** Khôi phục lịch còn chờ cả khi app bị ngắt ngay sau giao dịch sửa/xóa sự kiện. */
-export async function refreshProfileReminders(profile: LocalProfile): Promise<void> {
+export async function refreshProfileReminders(
+  profile: LocalProfile,
+  options: ReminderApiOptions = {},
+): Promise<void> {
   const events = await queryAll<{ id: string }>(
     profile,
     `
@@ -483,7 +518,7 @@ export async function refreshProfileReminders(profile: LocalProfile): Promise<vo
       WHERE status IN ('PENDING', 'SCHEDULED', 'CANCEL_PENDING')`,
   );
   for (const { id } of events) {
-    await refreshEventReminders(profile, id).catch(() => undefined);
+    await refreshEventReminders(profile, id, options).catch(() => undefined);
   }
 }
 
@@ -503,57 +538,136 @@ export async function getNextReminderDays(
   return row ? row.daysBefore : null;
 }
 
-/** Hoãn lần nhắc kế tiếp: đặt lịch mới trước, chỉ hủy lịch cũ khi lịch mới đã được nhận. */
+type SnoozeSlot = Pick<ScheduleRow, 'occurrenceId' | 'daysBefore'>;
+
+/** Gọi lại với cùng mã lịch mới nếu lần trước dừng giữa SQLite và hệ điều hành. */
+async function finishSnooze(
+  context: SaveContext,
+  slot: SnoozeSlot,
+  info: ReminderEventInfo | null,
+): Promise<SnoozeResult> {
+  return withActiveProfile(context.profile, async (db) => {
+    const key = [context.eventId, slot.occurrenceId, slot.daysBefore];
+    const pending = await db.getFirstAsync<{
+      oldId: string;
+      oldTime: string;
+      newId: string;
+      newTime: string;
+    }>(
+      `SELECT local_notification_id AS oldId, scheduled_at AS oldTime,
+         pending_snooze_id AS newId, pending_snooze_at AS newTime
+       FROM profile.notification_schedules
+       WHERE event_id = ? AND occurrence_id = ? AND days_before = ? AND pending_snooze_id IS NOT NULL`,
+      ...key,
+    );
+    if (!pending) return 'nothing-to-snooze';
+
+    let notificationId: string | null = pending.oldId;
+    let scheduledAt = pending.oldTime;
+    let status = 'SCHEDULED';
+    let outcome: SnoozeResult = 'nothing-to-snooze';
+    if (!info) {
+      // Ngày hoặc quy tắc đã đổi. Xóa lịch hoãn trước khi đối soát lịch gốc.
+      if (!(await context.scheduler.cancelScheduled(pending.newId))) return 'unavailable';
+    } else {
+      // Hai mã đã ở trong SQLite. Hủy lịch cũ trước để hai thông báo không cùng chờ phát.
+      if (!(await context.scheduler.cancelScheduled(pending.oldId))) return 'unavailable';
+      const isFuture = Date.parse(pending.newTime) > context.now.getTime();
+      const isAccepted =
+        !isFuture ||
+        (await context.scheduler.ensureScheduled(
+          pending.newId,
+          buildRequest(context, info, slot.daysBefore, pending.newTime),
+        ));
+      if (isAccepted) {
+        if (!isFuture && !(await context.scheduler.cancelScheduled(pending.newId))) {
+          return 'unavailable';
+        }
+        notificationId = pending.newId;
+        scheduledAt = pending.newTime;
+        outcome = 'snoozed';
+      } else {
+        const isRestored =
+          Date.parse(pending.oldTime) > context.now.getTime() &&
+          (await context.scheduler.ensureScheduled(
+            pending.oldId,
+            buildRequest(context, info, slot.daysBefore, pending.oldTime),
+          ));
+        if (!isRestored) {
+          notificationId = null;
+          status = 'FAILED';
+        }
+        outcome = 'permission-denied';
+      }
+    }
+
+    await db.runAsync(
+      `UPDATE profile.notification_schedules SET pending_snooze_id = NULL, pending_snooze_at = NULL,
+         local_notification_id = ?, scheduled_at = ?, status = ?
+       WHERE event_id = ? AND occurrence_id = ? AND days_before = ?`,
+      notificationId,
+      scheduledAt,
+      status,
+      ...key,
+    );
+    return outcome;
+  });
+}
+
 export async function snoozeNextReminder(
   profile: LocalProfile,
   eventId: string,
   option: SnoozeOption,
   options: ReminderApiOptions = {},
 ): Promise<SnoozeResult> {
-  const now = options.now ?? new Date();
-  const scheduler = options.scheduler ?? notificationScheduler;
-  const next = await queryFirst<ScheduleRow & { reminderTime: string }>(
-    profile,
-    `SELECT CAST(s.occurrence_id AS TEXT) AS occurrenceId, s.days_before AS daysBefore,
-        s.local_notification_id AS notificationId, s.scheduled_at AS scheduledAt,
-        r.reminder_time AS reminderTime
-     FROM notification_schedules s
-     JOIN reminder_rules r ON r.event_id = s.event_id AND r.days_before = s.days_before
-     WHERE s.event_id = ? AND s.status = 'SCHEDULED' AND julianday(s.scheduled_at) > julianday(?) AND r.deleted_at IS NULL
-     ORDER BY s.scheduled_at LIMIT 1`,
-    [toLocalId(eventId), now.toISOString()],
-  );
-  if (!next || !next.notificationId) return 'nothing-to-snooze';
-  const info = await getReminderEventInfo(profile, eventId, now);
-  const snoozeAt = computeSnoozeDate(option, now, next.reminderTime);
-  if (!info || !snoozeAt) return 'unavailable';
+  const context = await makeContext(profile, eventId, options);
+  return serializeReminders(context, async (): Promise<SnoozeResult> => {
+    const info = await getReminderEventInfo(profile, context.eventId, context.now);
+    if (!info) return 'nothing-to-snooze';
 
-  const context = makeContext(profile, eventId, { ...options, now });
-  const occurrence = info.upcoming.find((item) => item.id === next.occurrenceId);
-  const original =
-    occurrence &&
-    computeReminderDate(occurrence.date, next.daysBefore, next.reminderTime, info.timezone);
-  const snoozeId = newOperationId(`snooze-${original?.toISOString() ?? next.scheduledAt}`);
-  const isAccepted = await scheduler.ensureScheduled(
-    snoozeId,
-    buildRequest(context, info, next.daysBefore, snoozeAt.toISOString()),
-  );
-  if (!isAccepted) return 'permission-denied';
-  if (!(await scheduler.cancelScheduled(next.notificationId))) {
-    await scheduler.cancelScheduled(snoozeId);
-    return 'unavailable';
-  }
-  await runInTransaction(profile, async (db) => {
-    await db.runAsync(
-      `UPDATE notification_schedules
-       SET local_notification_id = ?, scheduled_at = ?, status = 'SCHEDULED'
-       WHERE event_id = ? AND occurrence_id = ? AND days_before = ?`,
-      snoozeId,
-      snoozeAt.toISOString(),
-      toLocalId(eventId),
-      toLocalId(next.occurrenceId),
-      next.daysBefore,
-    );
+    // Giao dịch này phải commit trước khi finishSnooze thay đổi lịch trong hệ điều hành.
+    const slot = await withActiveProfile(profile, async (db) => {
+      const next = await db.getFirstAsync<
+        SnoozeSlot & { reminderTime: string; pendingSnoozeId: string | null }
+      >(
+        `SELECT CAST(s.occurrence_id AS TEXT) AS occurrenceId, s.days_before AS daysBefore,
+           s.pending_snooze_id AS pendingSnoozeId, r.reminder_time AS reminderTime
+         FROM profile.notification_schedules s JOIN profile.reminder_rules r
+           ON r.event_id = s.event_id AND r.days_before = s.days_before
+         WHERE s.event_id = ? AND s.status = 'SCHEDULED' AND r.enabled = 1 AND r.deleted_at IS NULL
+           AND (s.pending_snooze_id IS NOT NULL OR julianday(s.scheduled_at) > julianday(?))
+         ORDER BY (s.pending_snooze_id IS NOT NULL) DESC, s.scheduled_at LIMIT 1`,
+        context.eventId,
+        context.now.toISOString(),
+      );
+      if (!next) return 'nothing-to-snooze' as const;
+      const occurrence = info.upcoming.find((item) => item.id === next.occurrenceId);
+      const nominal =
+        occurrence &&
+        computeReminderDate(occurrence.date, next.daysBefore, next.reminderTime, info.timezone);
+      if (next.pendingSnoozeId) {
+        return {
+          ...next,
+          isApplicable:
+            !!nominal && next.pendingSnoozeId.startsWith(`snooze-${nominal.toISOString()}-`),
+        };
+      }
+      const target = computeSnoozeDate(option, context.now, next.reminderTime);
+      if (!nominal || !target) return 'unavailable' as const;
+      const newId = newOperationId(`snooze-${nominal.toISOString()}-${profile.dbName}`);
+      await db.runAsync(
+        `UPDATE profile.notification_schedules SET pending_snooze_id = ?, pending_snooze_at = ?
+         WHERE event_id = ? AND occurrence_id = ? AND days_before = ?`,
+        newId,
+        target.toISOString(),
+        context.eventId,
+        next.occurrenceId,
+        next.daysBefore,
+      );
+      return { ...next, isApplicable: true };
+    });
+    return typeof slot === 'string'
+      ? slot
+      : finishSnooze(context, slot, slot.isApplicable ? info : null);
   });
-  return 'snoozed';
 }

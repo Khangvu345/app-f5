@@ -78,7 +78,7 @@ paths:
       operationId: loginUser
       summary: Đăng nhập bằng email/mật khẩu
       description: >
-        UC-01. Sai email hoặc sai mật khẩu trả 401 (không phân biệt lý do).
+        UC-01. Sai email hoặc sai mật khẩu trả cùng mã 401 INVALID_CREDENTIALS.
         Trả accessToken, refreshToken, tokenType, expiresIn và user.
       security: []
       requestBody:
@@ -105,7 +105,8 @@ paths:
       summary: Đăng nhập bằng tài khoản Google hoặc Apple
       description: >
         UC-01. Chỉ hỗ trợ GOOGLE và APPLE. Xác minh ID token với audience
-        đã cấu hình. Apple yêu cầu nonce gốc có SHA-256 hex khớp nonce claim.
+        đã cấu hình. ID token không hợp lệ trả 401 INVALID_ID_TOKEN.
+        Apple yêu cầu nonce gốc có SHA-256 hex khớp nonce claim.
         Provider không phân biệt chữ hoa thường. Email trùng tài khoản khác trả
         409 EMAIL_ALREADY_USED; không tự liên kết.
         Body chứa idToken do nhà cung cấp cấp. Lần đầu đăng nhập tạo user và
@@ -2192,7 +2193,16 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
     Unauthorized:
-      description: Chưa đăng nhập hoặc token hết hạn/sai
+      description: >
+        Thiếu Bearer token, token không hợp lệ hoặc hết hạn trả UNAUTHENTICATED
+        kèm header WWW-Authenticate. Tài khoản không hoạt động có thể trả
+        ACCOUNT_INACTIVE. Các mã xác thực khác được mô tả tại từng thao tác.
+      headers:
+        WWW-Authenticate:
+          description: Bearer challenge khi yêu cầu không xác thực được bằng access token.
+          schema:
+            type: string
+            example: Bearer
       content:
         application/json:
           schema:
@@ -2238,7 +2248,7 @@ components:
       properties:
         code:
           type: string
-          description: Mã lỗi, vd VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, AI_QUOTA_EXCEEDED, AI_NOT_IMPLEMENTED, EXPORT_FORMAT_NOT_SUPPORTED, RECIPIENT_LIMIT_REACHED
+          description: Mã lỗi, vd VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, AI_QUOTA_EXCEEDED, AI_NOT_IMPLEMENTED, EXPORT_FORMAT_NOT_SUPPORTED, RECIPIENT_LIMIT_REACHED
           example: VALIDATION_ERROR
         message:
           type: string

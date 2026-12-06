@@ -27,7 +27,7 @@ import { buildCreateStatements, parseBirth } from '../utils/recipientForm';
 interface RecipientRow {
   id: string;
   name: string;
-  relationship: Relationship;
+  relationship: Relationship | null;
   birth_day: number | null;
   birth_month: number | null;
 }
@@ -128,6 +128,8 @@ export async function getRecipientSummary(
 }
 
 interface DetailRow extends RecipientRow {
+  gender: string | null;
+  occupations_json: string;
   age_group: AgeGroup | null;
   birth_year: number | null;
   notes: string | null;
@@ -162,7 +164,7 @@ export async function getRecipientDetail(
 ): Promise<RecipientDetail | null> {
   const row = await queryFirst<DetailRow>(
     profile,
-    `SELECT ${RECIPIENT_COLUMNS}, age_group, birth_year, notes FROM recipients
+    `SELECT ${RECIPIENT_COLUMNS}, gender, occupations_json, age_group, birth_year, notes FROM recipients
      WHERE local_id = ? AND deleted_at IS NULL`,
     [toLocalId(id)],
   );
@@ -178,6 +180,17 @@ export async function getRecipientDetail(
     id: row.id,
     name: row.name,
     relationship: row.relationship,
+    gender: row.gender ?? '',
+    occupations: JSON.parse(row.occupations_json ?? '[]') as string[],
+    age:
+      row.birth_year !== null && row.birth_month !== null && row.birth_day !== null
+        ? Number(today.slice(0, 4)) -
+          row.birth_year -
+          (today.slice(5) <
+          String(row.birth_month).padStart(2, '0') + '-' + String(row.birth_day).padStart(2, '0')
+            ? 1
+            : 0)
+        : null,
     ageGroup: row.age_group,
     birthDay: row.birth_day,
     birthMonth: row.birth_month,
@@ -258,11 +271,43 @@ export async function updateRecipient(
   profile: LocalProfile,
   id: string,
   values: RecipientFormValues,
+  confirmedBirth?: string,
 ): Promise<void> {
   const localId = toLocalId(id);
   const { parts } = parseBirth(values.birthDay, values.birthMonth, values.birthYear);
   const notes = values.notes.trim();
   await runInTransaction(profile, async (db) => {
+    const old = await db.getFirstAsync<{
+      birth_day: number | null;
+      birth_month: number | null;
+      birth_year: number | null;
+    }>(
+      'SELECT birth_day,birth_month,birth_year FROM recipients WHERE local_id=? AND deleted_at IS NULL',
+      localId,
+    );
+    if (!old) throw new Error('Không tìm thấy người nhận.');
+    if (
+      parseBirth(values.birthDay, values.birthMonth, values.birthYear).error ||
+      (old.birth_day !== null && parts.day === null) ||
+      (old.birth_month !== null && parts.month === null) ||
+      (old.birth_year !== null && parts.year === null)
+    ) {
+      throw new Error('Hãy giữ các phần ngày sinh đã biết và nhập ngày hợp lệ.');
+    }
+    const oldBirth = [old.birth_day, old.birth_month, old.birth_year];
+    const nextBirth = [parts.day, parts.month, parts.year];
+    if (
+      oldBirth.some((v, i) => v !== null && v !== nextBirth[i]) &&
+      confirmedBirth !== JSON.stringify(oldBirth)
+    ) {
+      throw new Error('Hãy xác nhận thay đổi ngày sinh.');
+    }
+    await db.runAsync(
+      'UPDATE recipients SET gender=coalesce(?,gender),occupations_json=coalesce(?,occupations_json) WHERE local_id=?',
+      values.gender ?? null,
+      values.occupations ? JSON.stringify(values.occupations) : null,
+      localId,
+    );
     // `local_rev` và `updated_at` do trigger `recipients_content_changed` cập nhật.
     await db.runAsync(
       `UPDATE recipients SET name = ?, relationship = ?, age_group = ?, birth_day = ?,
@@ -322,8 +367,8 @@ export async function getDeleteImpact(profile: LocalProfile, id: string): Promis
     profile,
     `SELECT count(DISTINCT er.event_id) AS count FROM event_recipients er
      JOIN events e ON e.local_id = er.event_id AND e.deleted_at IS NULL
-     WHERE er.recipient_id = ?`,
-    [localId],
+     WHERE er.recipient_id = ? OR er.event_id IN (SELECT event_id FROM event_occurrences WHERE anchor_recipient_id=? AND deleted_at IS NULL)`,
+    [localId, localId],
   );
   const gifts = await queryFirst<{ count: number }>(
     profile,

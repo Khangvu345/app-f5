@@ -48,27 +48,10 @@ export function canTransition(from: GiftStatus, to: GiftStatus): boolean {
   return GIFT_STATUS_TRANSITIONS[from].includes(to);
 }
 
-/**
- * Chuỗi trạng thái ngắn nhất cần đi qua (không gồm `from`) để tới `to`,
- * hoặc null nếu không thể. Dùng khi ghi nhận "đã tặng" cho món chưa được mua.
- */
+/** Chỉ trả bước chuyển trực tiếp được schema cho phép. */
 export function getTransitionPath(from: GiftStatus, to: GiftStatus): GiftStatus[] | null {
   if (from === to) return [];
-  const queue: GiftStatus[][] = [[from]];
-  const visited = new Set<GiftStatus>([from]);
-  while (queue.length > 0) {
-    const path = queue.shift();
-    if (!path) break;
-    const last = path[path.length - 1];
-    for (const next of GIFT_STATUS_TRANSITIONS[last]) {
-      if (visited.has(next)) continue;
-      const candidate = [...path, next];
-      if (next === to) return candidate.slice(1);
-      visited.add(next);
-      queue.push(candidate);
-    }
-  }
-  return null;
+  return canTransition(from, to) ? [to] : null;
 }
 
 export type GiftTab = 'IDEA' | 'SELECTED' | 'PURCHASED' | 'GIVEN';

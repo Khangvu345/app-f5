@@ -9,6 +9,7 @@ import {
   LOCAL_MIGRATION_RESTORE_V2,
   LOCAL_MIGRATION_SNOOZE_V3,
   LOCAL_SCHEMA,
+  LOCAL_MIGRATION_RECIPIENTS_V4,
 } from './local-schema';
 import { openAccountProfile, openGuestProfile } from './local-storage';
 
@@ -95,7 +96,7 @@ test.each([1, 2])(
     registerProfile('9007199254740993');
     await openAccountProfile('9007199254740993');
     const db = new MockDatabaseSync(path);
-    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
     expect(db.prepare('SELECT server_user_id FROM local_profile').get()).toEqual({
       server_user_id: '9007199254740993',
     });
@@ -131,7 +132,7 @@ test('interrupted upgrade rolls back and can be retried', async () => {
   reopened.close();
   await openGuestProfile();
   const upgraded = new MockDatabaseSync(path);
-  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
   expect(upgraded.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   upgraded.close();
 });
@@ -147,6 +148,7 @@ test('new and upgraded files have the same schema and preserve 64-bit IDs', asyn
   const fresh = new MockDatabaseSync(':memory:');
   fresh.exec(LOCAL_SCHEMA);
   fresh.exec(LOCAL_MIGRATION_SNOOZE_V3);
+  fresh.exec(LOCAL_MIGRATION_RECIPIENTS_V4);
   const schema = (db: MockDatabaseSync) =>
     db
       .prepare(
@@ -181,7 +183,7 @@ test('a failed upgrade leaves the original file intact for a later retry', async
   failed.close();
   await openGuestProfile();
   const upgraded = new MockDatabaseSync(path);
-  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
   expect(upgraded.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   upgraded.close();
 });
@@ -202,4 +204,38 @@ test('skips an orphan and refuses mismatched profile files without modifying the
   expect(unchanged.prepare('PRAGMA user_version').get()).toEqual({ user_version: 1 });
   expect(unchanged.prepare('SELECT local_id FROM recipients').get()).toEqual({ local_id: uid(1) });
   unchanged.close();
+});
+
+test('v4 migration rollback preserves old birthdays, exact IDs and pending snooze data', async () => {
+  const path = mockJoin(mockDirectory, 'giftmate-profile-1.db');
+  const old = new MockDatabaseSync(path);
+  old.exec(LOCAL_SCHEMA);
+  old.exec(LOCAL_MIGRATION_SNOOZE_V3);
+  old.exec(
+    "INSERT INTO recipients(local_id,name,relationship,birth_day,birth_month) VALUES(9007199254740993,'Legacy','FRIEND',20,12)",
+  );
+  old.exec(
+    LOCAL_MIGRATION_RECIPIENTS_V4.slice(0, LOCAL_MIGRATION_RECIPIENTS_V4.lastIndexOf('COMMIT;')),
+  );
+  old.close();
+  const reopened = new MockDatabaseSync(path);
+  expect(reopened.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+  reopened.close();
+  registerProfile();
+  await openGuestProfile();
+  const upgraded = new MockDatabaseSync(path);
+  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
+  expect(
+    upgraded
+      .prepare('SELECT CAST(local_id AS TEXT) id,birth_day,birth_month,birth_year FROM recipients')
+      .get(),
+  ).toEqual({ id: '9007199254740993', birth_day: 20, birth_month: 12, birth_year: null });
+  expect(upgraded.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+  expect(
+    upgraded
+      .prepare('PRAGMA table_info(notification_schedules)')
+      .all()
+      .map((r) => r.name),
+  ).toContain('pending_snooze_id');
+  upgraded.close();
 });

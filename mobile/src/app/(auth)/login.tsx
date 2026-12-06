@@ -26,7 +26,7 @@ export default function LoginScreen() {
     setIsLoading(true);
     try {
       await login({ email: email.trim(), password });
-      router.replace('/(app)');
+      router.replace('/(app)/(tabs)');
     } catch (e) {
       setError(toApiError(e).message);
     } finally {
@@ -56,7 +56,7 @@ export default function LoginScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Button title="Đăng nhập" onPress={onSubmit} loading={isLoading} />
         <ProviderLogin />
-        <Link href="/(app)">Quay lại dùng thử</Link>
+        <Link href="/(app)/(tabs)">Quay lại dùng thử</Link>
         <View style={styles.footer}>
           <Text style={styles.muted}>Chưa có tài khoản? </Text>
           <Link href="/register" style={styles.link}>

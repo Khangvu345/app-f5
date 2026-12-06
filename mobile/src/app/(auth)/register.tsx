@@ -30,7 +30,7 @@ export default function RegisterScreen() {
     setIsLoading(true);
     try {
       await register({ displayName: fullName.trim(), email: email.trim(), password });
-      router.replace('/(app)');
+      router.replace('/(app)/(tabs)');
     } catch (e) {
       setError(toApiError(e).message);
     } finally {

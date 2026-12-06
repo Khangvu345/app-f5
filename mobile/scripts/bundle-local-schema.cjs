@@ -6,6 +6,7 @@ const path = require('node:path');
 const prettier = require('prettier');
 const root = path.resolve(__dirname, '../../backend/src/main/resources/db/setup');
 const scripts = [
+  ['LOCAL_MIGRATION_RECIPIENTS_V4', '09-nguoi-nhan-v4.sql'],
   ['LOCAL_SCHEMA', '03-local.sql'],
   ['LOCAL_MIGRATION_PREPARE_V1', '05-chuan-bi-v1.sql'],
   ['LOCAL_MIGRATION_RESTORE_V2', '06-khoi-phuc-v2.sql'],

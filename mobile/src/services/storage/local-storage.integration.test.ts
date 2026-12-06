@@ -29,7 +29,7 @@ import {
   saveReminderRules,
   snoozeNextReminder,
 } from '@/features/notifications/api/reminders.api';
-import { listGivenGifts } from '@/features/recipients/api/recipients.api';
+import { createRecipient, listGivenGifts } from '@/features/recipients/api/recipients.api';
 import type { LocalProfile, ReminderScheduler } from '@/types/local-storage';
 
 import { event12Fixture } from './__fixtures__/event-12';
@@ -46,7 +46,6 @@ import {
   findDuplicateGifts,
   displayAmount,
   NEXT_STATUS,
-  createGiftRecipient,
 } from './gifts';
 import { queryFirst } from './local-db';
 import {
@@ -635,7 +634,21 @@ const cost: ExpenseInput = {
 
 test('gift trial charges only new ideas and preserves them when the same device links to Free', async () => {
   const guest = await openGuestProfile();
-  await createGiftRecipient(guest, 'friend', 'Linh');
+  await createRecipient(
+    guest,
+    {
+      name: 'Linh',
+      relationship: 'OTHER',
+      ageGroup: null,
+      birthDay: '1',
+      birthMonth: '1',
+      birthYear: '2000',
+      likes: [],
+      avoids: [],
+      notes: '',
+    },
+    'friend',
+  );
   for (let n = 0; n < 5; n++) {
     expect(await createIdea(guest, 'idea' + n, { ...draft, name: 'Quà ' + n })).toBe('created');
   }
@@ -663,7 +676,21 @@ test('gift trial charges only new ideas and preserves them when the same device 
 
 test('collection recording requires an account and history uses actual gift prices per currency', async () => {
   const guest = await openGuestProfile();
-  await createGiftRecipient(guest, 'recipient', 'Linh');
+  await createRecipient(
+    guest,
+    {
+      name: 'Linh',
+      relationship: 'OTHER',
+      ageGroup: null,
+      birthDay: '1',
+      birthMonth: '1',
+      birthYear: '2000',
+      likes: [],
+      avoids: [],
+      notes: '',
+    },
+    'recipient',
+  );
   await createIdea(guest, 'idea', { ...draft, estimated: '100000' });
   const given = {
     recipientId: '1',
@@ -793,7 +820,21 @@ test('purchase, retries, duplicate matches and expense edits agree with SQLite s
 
 test('local transition choices agree with every edge enforced by the SQLite trigger', async () => {
   const account = await linkGuestProfile('105');
-  await createGiftRecipient(account, 'recipient', 'Mai');
+  await createRecipient(
+    account,
+    {
+      name: 'Mai',
+      relationship: 'OTHER',
+      ageGroup: null,
+      birthDay: '1',
+      birthMonth: '1',
+      birthYear: '2000',
+      likes: [],
+      avoids: [],
+      notes: '',
+    },
+    'recipient',
+  );
   const db = new MockDatabaseSync(mockJoin(mockDirectory, account.dbName));
   try {
     const statuses = Object.keys(NEXT_STATUS) as GiftStatus[];

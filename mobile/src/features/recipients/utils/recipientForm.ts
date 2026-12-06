@@ -35,6 +35,15 @@ export function parseBirth(
   if (!dayText.trim() && !monthText.trim() && !yearText.trim()) {
     return { parts: empty, error: null };
   }
+  if (
+    !dayText.trim() &&
+    !monthText.trim() &&
+    /^[0-9]+$/.test(yearText.trim()) &&
+    Number(yearText) >= 1 &&
+    Number(yearText) <= 9999
+  ) {
+    return { parts: { day: null, month: null, year: Number(yearText) }, error: null };
+  }
   if (!dayText.trim() || !monthText.trim()) {
     return { parts: empty, error: 'Hãy nhập cả ngày và tháng sinh.' };
   }
@@ -61,13 +70,19 @@ export function parseBirth(
   return { parts: { day, month, year }, error: null };
 }
 
-export function validateForm(values: RecipientFormValues): FormErrors {
+export function validateForm(values: RecipientFormValues, editing = false): FormErrors {
   const errors: FormErrors = {};
   const name = values.name.trim();
   if (!name) errors.name = 'Hãy nhập tên hoặc cách gọi.';
   else if (name.length > NAME_MAX) errors.name = `Tên tối đa ${NAME_MAX} ký tự.`;
   const birthError = parseBirth(values.birthDay, values.birthMonth, values.birthYear).error;
   if (birthError) errors.birth = birthError;
+  else if (
+    !editing &&
+    (!values.birthDay.trim() || !values.birthMonth.trim() || !values.birthYear.trim())
+  ) {
+    errors.birth = 'Hãy nhập đủ ngày, tháng và năm sinh.';
+  }
   if (values.notes.length > NOTES_MAX) errors.notes = `Ghi chú tối đa ${NOTES_MAX} ký tự.`;
   return errors;
 }
@@ -98,11 +113,13 @@ const INSERT_PREFERENCE =
  * Mọi câu lệnh đều bắt đầu bằng `INSERT INTO profile.`.
  */
 export function buildCreateStatements(values: RecipientFormValues): LocalStatement[] {
+  const errors = validateForm(values);
+  if (hasErrors(errors)) throw new Error(Object.values(errors)[0]);
   const { parts } = parseBirth(values.birthDay, values.birthMonth, values.birthYear);
   const notes = values.notes.trim();
   const statements: LocalStatement[] = [
     {
-      sql: 'INSERT INTO profile.recipients (name, relationship, age_group, birth_day, birth_month, birth_year, notes) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      sql: 'INSERT INTO profile.recipients (name, relationship, age_group, birth_day, birth_month, birth_year, notes, gender, occupations_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       params: [
         values.name.trim(),
         values.relationship,
@@ -111,6 +128,8 @@ export function buildCreateStatements(values: RecipientFormValues): LocalStateme
         parts.month,
         parts.year,
         notes ? notes : null,
+        values.gender?.trim() || null,
+        JSON.stringify(normalizeTags(values.occupations ?? [])),
       ],
     },
   ];

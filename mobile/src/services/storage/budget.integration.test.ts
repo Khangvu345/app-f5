@@ -582,6 +582,7 @@ test('đọc ngân sách ngay sau giao dịch quà thật, phân nhóm theo kỳ
     note: null,
   };
   await createIdea(profile, { ...gift, category: null, estimatedVnd: null, productUrl: null });
+  await transitionGift(profile, '1', { to: 'SELECTED', date: '2026-12-20' });
   await transitionGift(profile, '1', { to: 'PURCHASED', date: '2026-12-20', amountVnd: 300000 });
   async function expectBoth(spent: number, percent: number, isAlert: boolean) {
     const expected = { actualSpendX100: String(spent * 100), percent, alert: isAlert };
@@ -593,18 +594,28 @@ test('đọc ngân sách ngay sau giao dịch quà thật, phân nhóm theo kỳ
   await expectBoth(399999, 79.9, false);
 
   const givenGift = { ...gift, givenOn: '2026-12-20', extraVnd: null, reaction: null };
-  await createGivenGift(profile, { ...givenGift, amountVnd: 1 });
+  await createGivenGift(profile, { ...givenGift, amountVnd: 1 }, 'budget-given-1', true);
   await expectBoth(400000, 80, true);
-  await createGivenGift(profile, { ...givenGift, amountVnd: 50000 });
+  await createGivenGift(profile, { ...givenGift, amountVnd: 50000 }, 'budget-given-2', true);
   await expectBoth(450000, 90, true);
 
-  await createGivenGift(profile, {
-    ...givenGift,
-    occurrenceId: OCCURRENCE_B_ID,
-    givenOn: '2027-01-10',
-    amountVnd: 200000,
-  });
-  await createGivenGift(profile, { ...givenGift, occurrenceId: null, amountVnd: 25000 });
+  await createGivenGift(
+    profile,
+    {
+      ...givenGift,
+      occurrenceId: OCCURRENCE_B_ID,
+      givenOn: '2027-01-10',
+      amountVnd: 200000,
+    },
+    'budget-given-3',
+    true,
+  );
+  await createGivenGift(
+    profile,
+    { ...givenGift, occurrenceId: null, amountVnd: 25000 },
+    'budget-given-4',
+    true,
+  );
   const db = openProfileDb(profile);
   // Màn hình quà ghi VND. Dùng SQLite tạo thêm khoản USD để kiểm tra cách ly đồng tiền.
   addExpense(db, {

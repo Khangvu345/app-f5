@@ -2,6 +2,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { confirmDuplicates } from '@/components/gifts/gift-controls';
 import {
   Button,
   Card,
@@ -17,7 +18,7 @@ import type { LocalProfile } from '@/services/storage/local-storage';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, spacing } from '@/theme';
 
-import { createGivenGift } from '../api/gifts.api';
+import { createGivenGift, DuplicateGiftError } from '../api/gifts.api';
 import { useGift } from '../hooks/useGift';
 import { useGiftFormOptions } from '../hooks/useGiftFormOptions';
 import { useGiftsStore } from '../store/gifts.store';
@@ -60,7 +61,13 @@ export function GivenGiftScreen() {
       );
     }
   }
-  return <GivenGiftForm profile={profile} gift={gift} />;
+  return (
+    <GivenGiftForm
+      key={profile.dbName + '/' + (giftId ?? 'new')}
+      profile={profile}
+      gift={giftId ? gift : null}
+    />
+  );
 }
 
 interface FormProps {
@@ -79,6 +86,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
   const [recipientId, setRecipientId] = useState(params.recipientId ?? '');
   const [occurrenceId, setOccurrenceId] = useState(params.occurrenceId ?? '');
   const [name, setName] = useState('');
+  const [category, setCategory] = useState('');
   const [dateText, setDateText] = useState(isoToDisplay(todayIso()));
   const [amountText, setAmountText] = useState('');
   const [extraText, setExtraText] = useState('');
@@ -106,7 +114,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
   const dateLabel = isGiven ? 'Ngày tặng' : 'Ngày mua';
   const saveTitle = isGiven ? 'Lưu – đánh dấu đã tặng' : 'Lưu – đánh dấu đã mua';
 
-  async function handleSave() {
+  async function handleSave(duplicateConfirmed = false) {
     const errors: Record<string, string> = {};
     const date = displayToIso(dateText);
     if (!date) errors.date = 'Ngày chưa hợp lệ. Hãy nhập theo dạng 03/11/2026.';
@@ -129,6 +137,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
     try {
       if (gift) {
         await transition(profile, gift.id, {
+          duplicateConfirmed,
           to: mode,
           date,
           amountVnd,
@@ -143,6 +152,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
             recipientId,
             occurrenceId: occurrenceId || null,
             name: trimmedName,
+            category: category.trim() || null,
             givenOn: date,
             amountVnd,
             extraVnd,
@@ -150,10 +160,16 @@ function GivenGiftForm({ profile, gift }: FormProps) {
             note: note.trim() || null,
           },
           operationId.current,
+          duplicateConfirmed,
         );
       }
       router.back();
-    } catch {
+    } catch (error) {
+      if (error instanceof DuplicateGiftError) {
+        if (await confirmDuplicates(error.matches)) await handleSave(true);
+        else setIsSaving(false);
+        return;
+      }
       setSubmitError('Không thể lưu. Vui lòng thử lại.');
       setIsSaving(false);
     }
@@ -212,6 +228,12 @@ function GivenGiftForm({ profile, gift }: FormProps) {
                 placeholder="Ví dụ: Bộ ấm trà gốm men lam"
                 maxLength={200}
                 error={fieldErrors.name}
+              />
+              <TextField
+                label="Danh mục"
+                value={category}
+                onChangeText={setCategory}
+                maxLength={80}
               />
             </>
           )}

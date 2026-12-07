@@ -356,6 +356,7 @@ function serializeReminders<T>(context: SaveContext, work: () => Promise<T>): Pr
 async function applyReminderRules(
   context: SaveContext,
   desired: readonly ReminderRuleInput[] | null,
+  restoreScheduled = false,
 ): Promise<SaveRemindersResult> {
   const info = await getReminderEventInfo(context.profile, context.eventId, context.now);
   const existing = await queryAll<RuleRow>(context.profile, RULE_SELECT, [context.eventId]);
@@ -453,7 +454,21 @@ async function applyReminderRules(
       const previous = retained.find(
         (row) => row.daysBefore === input.daysBefore && sameSchedule(row, slot),
       );
-      if (previous?.status === 'SCHEDULED') continue;
+      if (previous?.status === 'SCHEDULED') {
+        const { notificationId, scheduledAt } = previous;
+        if (
+          restoreScheduled &&
+          context.scheduler.restoreScheduled &&
+          notificationId &&
+          Date.parse(scheduledAt) > context.now.getTime()
+        ) {
+          const request = buildRequest(context, info, input.daysBefore, scheduledAt);
+          await withActiveProfile(context.profile, async () => {
+            await context.scheduler.restoreScheduled?.(notificationId, request);
+          }).catch(() => undefined);
+        }
+        continue;
+      }
       if (!(await scheduleAdditional(context, info, input, slot, previous))) isDenied = true;
     }
   }
@@ -498,13 +513,15 @@ export async function saveReminderRules(
 export async function refreshEventReminders(
   profile: LocalProfile,
   eventId: string,
-  options: ReminderApiOptions = {},
+  options: ReminderApiOptions & { restoreScheduled?: boolean } = {},
 ): Promise<void> {
   const context = await makeContext(profile, eventId, options);
-  await serializeReminders(context, () => applyReminderRules(context, null));
+  await serializeReminders(context, () =>
+    applyReminderRules(context, null, options.restoreScheduled),
+  );
 }
 
-/** Khôi phục lịch còn chờ cả khi app bị ngắt ngay sau giao dịch sửa/xóa sự kiện. */
+/** Đối soát lịch chờ và đăng ký lại các lịch đã xác nhận khi Android mở lại. */
 export async function refreshProfileReminders(
   profile: LocalProfile,
   options: ReminderApiOptions = {},
@@ -518,7 +535,9 @@ export async function refreshProfileReminders(
       WHERE status IN ('PENDING', 'SCHEDULED', 'CANCEL_PENDING')`,
   );
   for (const { id } of events) {
-    await refreshEventReminders(profile, id, options).catch(() => undefined);
+    await refreshEventReminders(profile, id, { ...options, restoreScheduled: true }).catch(
+      () => undefined,
+    );
   }
 }
 

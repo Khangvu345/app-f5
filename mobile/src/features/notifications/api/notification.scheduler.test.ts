@@ -124,6 +124,35 @@ describe('ensureScheduled', () => {
   });
 });
 
+describe('restoreScheduled', () => {
+  it('đăng ký lại cùng mã trên Android dù Expo vẫn lưu mã lịch', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    mocked.getAllScheduledNotificationsAsync.mockResolvedValue([{ identifier: 'op-1' } as never]);
+
+    await notificationScheduler.restoreScheduled?.('op-1', request(futureFireAt()));
+
+    expect(mocked.getAllScheduledNotificationsAsync).not.toHaveBeenCalled();
+    expect(mocked.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(mocked.scheduleNotificationAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        identifier: 'op-1',
+        trigger: expect.objectContaining({ type: 'date' }),
+      }),
+    );
+  });
+
+  it('bỏ qua lịch đã qua và không đặt khi Android chưa cấp quyền', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    mocked.getPermissionsAsync.mockResolvedValue({ granted: false } as never);
+
+    await notificationScheduler.restoreScheduled?.('op-1', request('2020-01-01T08:00'));
+    await notificationScheduler.restoreScheduled?.('op-1', request(futureFireAt()));
+
+    expect(mocked.getPermissionsAsync).toHaveBeenCalledTimes(1);
+    expect(mocked.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+});
+
 describe('cancelScheduled', () => {
   it('true khi lịch đã vắng mặt', async () => {
     await expect(notificationScheduler.cancelScheduled('op-1')).resolves.toBe(true);

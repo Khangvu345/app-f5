@@ -33,6 +33,8 @@ export interface ReminderWrite {
  * OS definitively rejected the schedule; throw when the outcome is unknown. */
 export interface ReminderScheduler {
   ensureScheduled(operationId: string, request: JsonValue): Promise<boolean>;
+  /** Re-registers a confirmed future alarm with the same ID when the OS may have lost it. */
+  restoreScheduled?(operationId: string, request: JsonValue): Promise<void>;
   /** True only after the OS schedule is known to be absent. */
   cancelScheduled(operationId: string): Promise<boolean>;
   /** Finds schedules created for these profile files before SQLite recorded them. */

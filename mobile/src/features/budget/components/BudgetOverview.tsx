@@ -13,28 +13,21 @@ import { BudgetStatus } from './BudgetStatus';
 
 interface Props {
   summary: BudgetSummary;
-  year: number;
   onCreateBudget?: () => void;
   onEditBudget?: () => void;
 }
 
-export function BudgetOverview({ summary, year, onCreateBudget, onEditBudget }: Props) {
+export function BudgetOverview({ summary, onCreateBudget, onEditBudget }: Props) {
   if (summary.budgetAmountX100 === null) {
     return (
-      <BudgetEmptyState
-        year={year}
-        actualSpendX100={summary.actualSpendX100}
-        onCreateBudget={onCreateBudget}
-      />
+      <BudgetEmptyState actualSpendX100={summary.actualSpendX100} onCreateBudget={onCreateBudget} />
     );
   }
 
   const remaining = (BigInt(summary.budgetAmountX100) - BigInt(summary.actualSpendX100)).toString();
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Ngân sách năm {year}</Text>
-
+    <View>
       <Card style={styles.card}>
         <Text style={styles.label}>Tổng ngân sách</Text>
         <Text style={styles.total}>{formatMoneyX100(summary.budgetAmountX100)}</Text>
@@ -70,17 +63,9 @@ export function BudgetOverview({ summary, year, onCreateBudget, onEditBudget }: 
 }
 
 const styles = StyleSheet.create({
-  container: {
-    gap: spacing.md,
-  },
   card: {
     padding: spacing.md,
     gap: spacing.md,
-  },
-  title: {
-    fontFamily: fonts.bold,
-    fontSize: fontSize.xl,
-    color: colors.text,
   },
   label: {
     fontFamily: fonts.medium,

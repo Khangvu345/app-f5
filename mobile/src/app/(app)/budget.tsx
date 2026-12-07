@@ -1,6 +1,6 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -13,9 +13,25 @@ import { getBudgetSummary } from '@/services/storage/budget-read';
 import { saveBudget } from '@/services/storage/budget-write';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, spacing } from '@/theme';
-import { BudgetError, type BudgetSummary } from '@/types/budget';
+import { BudgetError, type BudgetScope, type BudgetSummary } from '@/types/budget';
 
 export default function BudgetScreen() {
+  const { occurrence } = useLocalSearchParams<{ occurrence?: string }>();
+  const profileKey = useAuthStore((state) => state.profile?.dbName);
+  const year = new Date().getFullYear();
+  const scope = useMemo<BudgetScope>(
+    () =>
+      occurrence === undefined
+        ? { type: 'ANNUAL', scopeYear: year }
+        : { type: 'EVENT', occurrenceId: typeof occurrence === 'string' ? occurrence : '' },
+    [occurrence, year],
+  );
+  const scopeKey = scope.type === 'EVENT' ? `event:${scope.occurrenceId}` : `year:${year}`;
+
+  return <ScopedBudget key={`${profileKey}:${scopeKey}`} scope={scope} />;
+}
+
+function ScopedBudget({ scope }: { scope: BudgetScope }) {
   const profile = useAuthStore((state) => state.profile);
   const status = useAuthStore((state) => state.status);
   const hydrate = useAuthStore((state) => state.hydrate);
@@ -28,7 +44,8 @@ export default function BudgetScreen() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const year = new Date().getFullYear();
+  const title =
+    scope.type === 'EVENT' ? 'Ngân sách lần diễn ra' : `Ngân sách năm ${scope.scopeYear}`;
 
   const loadSummary = useCallback(
     async (isActive: () => boolean = () => true) => {
@@ -41,10 +58,7 @@ export default function BudgetScreen() {
       try {
         const result = await getBudgetSummary({
           profile,
-          scope: {
-            type: 'ANNUAL',
-            scopeYear: year,
-          },
+          scope,
           currency: 'VND',
         });
 
@@ -65,7 +79,7 @@ export default function BudgetScreen() {
         }
       }
     },
-    [profile, year],
+    [profile, scope],
   );
 
   useFocusEffect(
@@ -103,10 +117,7 @@ export default function BudgetScreen() {
     try {
       await saveBudget({
         profile,
-        scope: {
-          type: 'ANNUAL',
-          scopeYear: year,
-        },
+        scope,
         amountX100,
         currency: 'VND',
         alertThresholdPercent,
@@ -187,11 +198,9 @@ export default function BudgetScreen() {
 
   return (
     <Screen isFlush edges={['left', 'right']}>
-      <Header variant="bar" title="Ngân sách" />
+      <Header variant="bar" title={title} />
 
-      <View style={styles.content}>
-        <Text style={styles.title}>Ngân sách năm {year}</Text>
-
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {isFormVisible ? (
           <View style={styles.formContainer}>
             {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
@@ -211,19 +220,17 @@ export default function BudgetScreen() {
         ) : (
           <BudgetOverview
             summary={summary}
-            year={year}
             onCreateBudget={handleCreateBudget}
             onEditBudget={handleEditBudget}
           />
         )}
-      </View>
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   content: {
-    flex: 1,
     padding: spacing.screen,
     gap: spacing.md,
   },

@@ -7,23 +7,18 @@ import { colors, fonts, fontSize, spacing } from '@/theme';
 import { formatMoneyX100 } from '../ultils/format-budget';
 
 interface Props {
-  year: number;
   actualSpendX100: string;
   onCreateBudget?: () => void;
 }
 
-export function BudgetEmptyState({ year, actualSpendX100, onCreateBudget }: Props) {
+export function BudgetEmptyState({ actualSpendX100, onCreateBudget }: Props) {
   return (
     <Card style={styles.card}>
       <View style={styles.iconContainer}>
         <Text style={styles.icon}>₫</Text>
       </View>
 
-      <Text style={styles.title}>Chưa có ngân sách năm {year}</Text>
-
-      <Text style={styles.description}>
-        Thiết lập ngân sách để theo dõi khoản chi và kiểm soát chi tiêu trong năm.
-      </Text>
+      <Text style={styles.title}>Chưa đặt ngân sách</Text>
 
       <View style={styles.divider} />
 
@@ -58,12 +53,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: fontSize.lg,
     color: colors.text,
-    textAlign: 'center',
-  },
-  description: {
-    fontFamily: fonts.regular,
-    fontSize: fontSize.sm,
-    color: colors.textMuted,
     textAlign: 'center',
   },
   divider: {

@@ -99,7 +99,13 @@ test('xóa tài khoản xác nhận mật khẩu và cho kiểm tra yêu cầu �
   await render(<ProfileDataActions profile={profile} user={user} logout={logout} />);
 
   await fireEvent.press(screen.getByRole('button', { name: 'Xóa tài khoản' }));
+  await fireEvent.changeText(screen.getByLabelText('Mật khẩu hiện tại'), 'nhap-roi-huy');
+  await fireEvent.press(screen.getByRole('button', { name: 'Hủy' }));
+  expect(screen.queryByLabelText('Mật khẩu hiện tại')).toBeNull();
   expect(requestAccountDeletion).not.toHaveBeenCalled();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Xóa tài khoản' }));
+  expect(screen.getByLabelText('Mật khẩu hiện tại')).toHaveDisplayValue('');
   await fireEvent.changeText(screen.getByLabelText('Mật khẩu hiện tại'), 'sai');
   await fireEvent.press(screen.getByRole('button', { name: 'Xác nhận xóa' }));
   expect(await screen.findByText('Mật khẩu không đúng.')).toBeOnTheScreen();

@@ -173,7 +173,19 @@ function DetailBody({ data, onChanged }: { data: EventDetailData; onChanged: () 
         ) : null}
       </Card>
 
-      <SectionHeader title="Ngân sách sự kiện" />
+      <SectionHeader
+        title="Ngân sách sự kiện"
+        actionLabel={budget?.planned ? 'Chỉnh sửa' : 'Đặt ngân sách'}
+        onAction={
+          occurrence && budget
+            ? () =>
+                router.push({
+                  pathname: '/(app)/budget',
+                  params: { occurrence: occurrence.id },
+                })
+            : undefined
+        }
+      />
       <Card style={styles.card}>
         {budget === null ? (
           <Button title="Đăng nhập để xem ngân sách" onPress={() => router.push('/(auth)/login')} />

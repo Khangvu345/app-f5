@@ -1156,6 +1156,9 @@ test('reopening after the OS accepts a snooze recovers one alarm without chargin
       if (isInterrupted) throw new Error('OS accepted; app interrupted');
       return true;
     },
+    async restoreScheduled(identifier, request) {
+      os.set(identifier, (request as { fireAt: string }).fireAt);
+    },
     async cancelScheduled(identifier) {
       os.delete(identifier);
       return true;
@@ -1178,6 +1181,11 @@ test('reopening after the OS accepts a snooze recovers one alarm without chargin
   isInterrupted = false;
   const reopened = await openGuestProfile();
   const recovery = { now: new Date('2026-12-20T17:10:00Z'), scheduler };
+  await refreshProfileReminders(reopened, recovery);
+  expect([...os]).toEqual([[newId, '2026-12-20T17:50:00.000Z']]);
+
+  // Android clears AlarmManager on force-stop while SQLite retains the confirmed snooze.
+  os.clear();
   await refreshProfileReminders(reopened, recovery);
   await refreshProfileReminders(reopened, recovery);
   expect([...os]).toEqual([[newId, '2026-12-20T17:50:00.000Z']]);

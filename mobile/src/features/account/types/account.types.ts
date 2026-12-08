@@ -1,8 +1,1 @@
-export interface UpdateProfilePayload {
-  displayName: string;
-}
-
-export interface ChangePasswordPayload {
-  currentPassword: string;
-  newPassword: string;
-}
+export type { ChangePasswordPayload } from '@/types/account';

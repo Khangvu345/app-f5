@@ -17,7 +17,10 @@ interface Props {
 function toDisplayAmount(value?: string | null): string {
   if (!value) return '';
 
-  return (BigInt(value) / 100n).toString();
+  const amountX100 = BigInt(value);
+  const whole = amountX100 / 100n;
+  const fraction = amountX100 % 100n;
+  return fraction === 0n ? String(whole) : `${whole},${String(fraction).padStart(2, '0')}`;
 }
 
 export function BudgetForm({
@@ -32,10 +35,18 @@ export function BudgetForm({
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = () => {
-    const normalizedAmount = amount.replace(/\D/g, '');
+    const enteredAmount = amount.trim();
     const normalizedThreshold = Number(threshold);
 
-    if (!normalizedAmount || BigInt(normalizedAmount) <= 0n) {
+    const parts = /^(\d+|\d{1,3}(?:[. ]\d{3})+)(?:,(\d{1,2}))?$/.exec(enteredAmount);
+    if (!parts) {
+      setError('Vui lòng nhập ngân sách lớn hơn 0.');
+      return;
+    }
+
+    const [, whole, fraction = ''] = parts;
+    const amountX100 = BigInt(whole.replace(/[. ]/g, '')) * 100n + BigInt(fraction.padEnd(2, '0'));
+    if (amountX100 <= 0n) {
       setError('Vui lòng nhập ngân sách lớn hơn 0.');
       return;
     }
@@ -51,7 +62,7 @@ export function BudgetForm({
 
     setError(null);
 
-    onSubmit((BigInt(normalizedAmount) * 100n).toString(), normalizedThreshold);
+    onSubmit(amountX100.toString(), normalizedThreshold);
   };
 
   return (
@@ -60,17 +71,16 @@ export function BudgetForm({
         {initialAmountX100 ? 'Chỉnh sửa ngân sách' : 'Thiết lập ngân sách'}
       </Text>
 
-      <Text style={styles.description}>Nhập số tiền bạn dự định sử dụng trong năm.</Text>
-
       <TextField
         label="Ngân sách (VNĐ)"
         value={amount}
         onChangeText={(value) => {
-          setAmount(value.replace(/\D/g, ''));
+          setAmount(value);
           setError(null);
         }}
         placeholder="Ví dụ: 12000000"
         keyboardType="number-pad"
+        editable={!isSaving}
         isRequired
       />
 
@@ -83,6 +93,7 @@ export function BudgetForm({
         }}
         placeholder="80"
         keyboardType="number-pad"
+        editable={!isSaving}
         hint="Khi chi tiêu đạt ngưỡng này, ứng dụng sẽ cảnh báo."
         isRequired
       />
@@ -114,11 +125,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontSize: fontSize.lg,
     color: colors.text,
-  },
-  description: {
-    fontFamily: fonts.regular,
-    fontSize: fontSize.sm,
-    color: colors.textMuted,
   },
   error: {
     fontFamily: fonts.regular,

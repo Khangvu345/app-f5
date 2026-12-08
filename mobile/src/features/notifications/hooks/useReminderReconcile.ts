@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 
-import { reconcileReminders } from '@/services/storage/local-storage';
+import { listReminderProfiles, reconcileReminders } from '@/services/storage/local-storage';
 import { useAuthStore } from '@/store/auth.store';
 
 import { configureNotificationHandler, notificationScheduler } from '../api/notification.scheduler';
@@ -13,6 +13,7 @@ import { refreshProfileReminders } from '../api/reminders.api';
  */
 export function useReminderReconcile(): void {
   const profile = useAuthStore((state) => state.profile);
+  const restoredOtherProfiles = useRef(false);
 
   useEffect(() => {
     configureNotificationHandler();
@@ -20,17 +21,25 @@ export function useReminderReconcile(): void {
 
   useEffect(() => {
     if (!profile) return;
-    const refresh = () => {
-      void reconcileReminders(notificationScheduler)
-        .catch(() => undefined)
-        .then(() => refreshProfileReminders(profile))
-        .catch(() => {
-          // Dữ liệu chờ được lưu để thử lại khi app hoạt động trở lại.
-        });
+    const refresh = async () => {
+      await reconcileReminders(notificationScheduler).catch(() => undefined);
+      await refreshProfileReminders(profile).catch(() => undefined);
+      if (Platform.OS !== 'android' || restoredOtherProfiles.current) return;
+
+      // Android can clear alarms for every profile when the app is force-stopped.
+      const profiles = await listReminderProfiles();
+      if (restoredOtherProfiles.current) return;
+      restoredOtherProfiles.current = true;
+      for (const other of profiles) {
+        if (other.dbName !== profile.dbName) {
+          await refreshProfileReminders(other).catch(() => undefined);
+        }
+      }
     };
-    refresh();
+    const run = () => void refresh().catch(() => undefined);
+    run();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refresh();
+      if (state === 'active') run();
     });
     return () => subscription.remove();
   }, [profile]);

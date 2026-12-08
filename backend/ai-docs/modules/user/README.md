@@ -20,3 +20,4 @@ Ghi quyết định đã được xác nhận tại đây khi phát sinh, kèm l
 - Xóa GĐ1 chỉ hỗ trợ tài khoản có mật khẩu. Sai mật khẩu trả `WRONG_PASSWORD` và giữ phiên. Tài khoản không có mật khẩu trả `PASSWORD_NOT_AVAILABLE`. Tài khoản được xóa mềm, loại bỏ thông tin nhận dạng cá nhân và thu hồi phiên. Server giữ bản ghi `DELETED` cùng bản băm biên nhận. Mobile lưu secret trong SecureStore để đối soát khi mất phản hồi. Sau `204` hoặc `deleted: true`, mobile dọn riêng hồ sơ và lịch nhắc tương ứng. Logout thông thường giữ dữ liệu.
 
 - Đổi mật khẩu thành công thu hồi toàn bộ refresh token của tài khoản. Access token đã cấp còn hiệu lực đến hết hạn.
+- Màn hình Cá nhân nối thao tác tùy chọn, xuất JSON và xóa với hồ sơ đang mở. Với yêu cầu xóa đang chờ, người dùng có thể kiểm tra lại từ màn hình này. [Hồ sơ issue #13](../../issues/13.md)

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 
+import { changeAccountPassword } from '@/store/account-actions';
+import { useAuthStore } from '@/store/auth.store';
 import { toApiError } from '@/utils/api-error';
 
-import { accountApi } from '../api/account.api';
 import { hasPasswordErrors, validatePassword } from '../utils/accountValidation';
 
 export function useChangePassword() {
+  const profile = useAuthStore((state) => state.profile);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -30,7 +32,8 @@ export function useChangePassword() {
     setIsSaving(true);
 
     try {
-      await accountApi.changePassword({ currentPassword, newPassword });
+      if (!profile) throw new Error('Vui lòng đăng nhập lại để đổi mật khẩu.');
+      await changeAccountPassword(profile, { currentPassword, newPassword });
 
       setCurrentPassword('');
       setNewPassword('');

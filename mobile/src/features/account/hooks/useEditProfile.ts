@@ -1,13 +1,14 @@
 import { useState } from 'react';
 
+import { updateDisplayName } from '@/store/account-actions';
 import { useAuthStore } from '@/store/auth.store';
 import { toApiError } from '@/utils/api-error';
 
-import { accountApi } from '../api/account.api';
 import { validateDisplayName } from '../utils/accountValidation';
 
 export function useEditProfile() {
   const user = useAuthStore((state) => state.user);
+  const profile = useAuthStore((state) => state.profile);
 
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -27,18 +28,8 @@ export function useEditProfile() {
     setIsSuccess(false);
 
     try {
-      const newName = displayName.trim();
-
-      await accountApi.updateProfile({ displayName: newName });
-
-      const currentUser = useAuthStore.getState().user;
-
-      if (currentUser) {
-        useAuthStore.setState({
-          user: { ...currentUser, displayName: newName },
-        });
-      }
-
+      if (!profile) throw new Error('Vui lòng đăng nhập lại để sửa hồ sơ.');
+      await updateDisplayName(profile, displayName.trim());
       setIsSuccess(true);
       return true;
     } catch (e) {

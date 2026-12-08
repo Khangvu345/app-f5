@@ -358,6 +358,21 @@ export async function exportLocalProfile(profile: LocalProfile) {
   return withActiveProfile(profile, readProfileExport);
 }
 
+/** Profiles whose reminders may still be active on this installation. */
+export async function listReminderProfiles(): Promise<LocalProfile[]> {
+  const db = await registry();
+  try {
+    const rows = await db.getAllAsync<{ id: number; owner: string | null }>(`
+      SELECT id, owner FROM profiles p
+      WHERE (p.is_guest = 1 OR p.owner IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM profile_deletions d WHERE d.owner = p.owner)
+    `);
+    return rows.map(({ id, owner }) => ({ dbName: name(id), serverUserId: owner }));
+  } finally {
+    await db.closeAsync();
+  }
+}
+
 // Lock the registry and profile together so linking cannot invalidate a handle mid-operation.
 export async function withActiveProfile<T>(
   active: LocalProfile,

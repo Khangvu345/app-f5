@@ -41,7 +41,7 @@ Ví dụ gửi `POST http://127.0.0.1:4010/auth/login` với JSON `{"email":"kha
 
 ## Xác thực và hồ sơ tài khoản
 
-`POST /auth/register` trả `201`. `POST /auth/login`, `POST /auth/oauth/{provider}` và `POST /auth/refresh` thành công trả `200` cùng cấu trúc sau. `expiresIn` tính bằng giây. `GET /users/me` với Bearer access token trả trực tiếp đối tượng `user`.
+`POST /auth/register` trả `201`. `POST /auth/login`, `POST /auth/oauth/google` và `POST /auth/refresh` thành công trả `200` cùng cấu trúc sau. `expiresIn` tính bằng giây. `GET /users/me` với Bearer access token trả trực tiếp đối tượng `user`.
 
 ```json
 {
@@ -86,22 +86,27 @@ signup '{"fullName":"Tên cũ","email":"auth-'"$signup_run"'-c@example.com","pas
 
 ### Kiểm tra cấu hình OAuth
 
-Google và Apple dùng `idToken` do provider cấp. Backend xác minh audience theo `GOOGLE_CLIENT_ID` (Web OAuth client ID) hoặc `APPLE_CLIENT_ID` (bundle identifier đối với luồng native iOS). Apple cần thêm `nonce` gốc đã dùng khi yêu cầu token. Nếu email trùng tài khoản khác, API trả `409 EMAIL_ALREADY_USED` và người dùng cần đăng nhập bằng phương thức ban đầu. [Cấu hình bản mobile](../../mobile/README.md#thử-đăng-nhập-google-và-apple)
+Hai API sau không cần Bearer token. [Android USB và bản native](../../mobile/README.md#đăng-nhập-google-trên-android) · [iPhone dùng Expo Go cùng Wi-Fi](../../mobile/README.md#expo-go-trên-iphone-cùng-wi-fi).
 
-Để kiểm lỗi thiếu cấu hình trên backend local, khởi động backend khi hai biến client ID để trống rồi gửi request có `idToken` mẫu. Để kiểm phản hồi mẫu theo hợp đồng trên Prism, dùng cùng request và chọn mã lỗi bằng `Prefer: code=503`.
+1. `GET /auth/oauth/google/config` trả `200 {"webClientId":"123456789-example.apps.googleusercontent.com"}` khi cấu hình đúng định dạng. Chỉ giá trị Web client ID công khai được trả về. Đường dẫn này không xác nhận package/SHA-1 đã được Google cấp quyền. Nếu mobile đã có Web client ID trùng máy chủ thì bỏ qua bước này.
+2. `POST /auth/oauth/google` nhận `{"idToken":"<ID token Google>"}`. Backend xác minh chữ ký, issuer, audience, hạn và subject. Thành công trả `200 AuthResponse`. Đăng nhập lại dùng cùng `user.id` theo Google subject. Token sai trả `401 INVALID_ID_TOKEN`. Nếu email đã xác minh trùng tài khoản khác, trả `409 EMAIL_ALREADY_USED`, không gộp tự động.
+3. Để trống hoặc đặt sai định dạng `GOOGLE_CLIENT_ID` thì cả hai API trả `503 OAUTH_NOT_CONFIGURED` với request đúng cấu trúc. Apple đã tạm dừng. Nút Apple bị khóa và không phát sinh request. Nếu client cũ vẫn gửi `POST /auth/oauth/apple` với `idToken`, trả `503 OAUTH_NOT_CONFIGURED` ngay cả khi cấu hình Google hợp lệ. Không xóa tài khoản cũ.
+
+Chạy thử trên backend local với dữ liệu giả. Khi Google đã cấu hình, POST Google dưới đây phải trả 401 vì token mẫu không hợp lệ. Nếu dùng Prism, đổi tiền tố thành `http://127.0.0.1:4010` và thêm header `Prefer: code=503` để xem mẫu lỗi.
 
 ```sh
+base=http://127.0.0.1:8080/api/v1
+curl -sS -i "$base/auth/oauth/google/config"
 for provider in google apple; do
-  curl -sS -i "http://127.0.0.1:8080/api/v1/auth/oauth/$provider" \
-    -H 'Content-Type: application/json' \
-    -d '{"idToken":"token-mau","nonce":"nonce-mau"}'
-  curl -sS -i "http://127.0.0.1:4010/auth/oauth/$provider" \
-    -H 'Content-Type: application/json' -H 'Prefer: code=503' \
-    -d '{"idToken":"token-mau","nonce":"nonce-mau"}'
+  curl -sS -i "$base/auth/oauth/$provider" -H 'Content-Type: application/json' -d '{"idToken":"token-mau"}'
 done
 ```
 
-Kỳ vọng HTTP `503` với JSON `{"code":"OAUTH_NOT_CONFIGURED","message":"Đăng nhập này chưa được cấu hình.","details":[]}`. Nghiệm thu đăng nhập thành công cần bản ký staging và cấu hình thật. Đăng nhập hai lần bằng cùng danh tính trên từng provider và đối chiếu `user.id` dạng chuỗi. Ghi riêng kết quả của Google và Apple.
+**Nghiệm thu #10 và #13 trên thiết bị**
+
+- Android native có Google Play Services. Tạo dữ liệu Khách, hủy chọn tài khoản rồi thử lại. Chỉ lần thành công mới mở Free và gộp dữ liệu trên máy. Vào từ cả Đăng nhập và Tạo tài khoản. Đăng xuất và vào lại cùng Google phải giữ ID chuỗi, đúng hồ sơ và không nhân đôi quà.
+- Làm mới phiên, thử lại refresh token cũ, đăng xuất và xác minh refresh token vừa thu hồi bị từ chối. Tài khoản B không đọc được dữ liệu của A. Tài khoản Google có `canDeleteWithPassword=false`. Không mở thao tác đổi hoặc xóa bằng mật khẩu.
+- Với iPhone cùng Wi-Fi, chạy `npm run ios:go` trong `mobile`, quét QR và cấp quyền Mạng cục bộ. Kiểm tra URL cấu hình trên Safari. HTTP 200 hoặc 503 với `OAUTH_NOT_CONFIGURED` cho thấy đã tới server. Expo Go hiển thị lý do khóa Google. Thử email từ cả hai màn. Apple hiện nhưng bị khóa trong cả hai môi trường. Ghi phiên bản app, thiết bị, trạng thái và mã lỗi đã loại thông tin cá nhân. Không ghi token.
 
 ## Gọi API cloud người nhận và quà
 
@@ -130,7 +135,8 @@ Các đường dẫn trong bảng dùng tiền tố `/api/v1`. Endpoint ghi **Be
 | --- | --- | --- |
 | `POST /auth/register` | `{ email, password, displayName }`, còn hỗ trợ alias `fullName` | `201`, `AuthResponse` |
 | `POST /auth/login` | `{ email, password }` | `200`, `AuthResponse` |
-| `POST /auth/oauth/{provider}` | `{ idToken }` với `google`, `{ idToken, nonce }` với `apple` | `200`, `AuthResponse` |
+| `GET /auth/oauth/google/config` | Không | `200`, `{ webClientId }` |
+| `POST /auth/oauth/google` | `{ idToken }` | `200`, `AuthResponse` |
 | `POST /auth/refresh` | `{ refreshToken }` | `200`, `AuthResponse` với cặp token mới |
 | `POST /auth/logout` | Bearer, `{ refreshToken }` để thu hồi token tương ứng | `204` |
 | `GET /users/me` | Bearer | `200`, `UserProfile` |

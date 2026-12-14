@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import com.example.backend.auth.AuthService;
+import com.example.backend.auth.GoogleTestKeys;
 import com.example.backend.auth.dto.RegisterRequest;
 import com.example.backend.common.ApiException;
 import com.example.backend.config.JwtProperties;
@@ -112,6 +113,54 @@ class PostgresBackendTest {
     }
 
     @Test
+    void googleSignInReusesTheSameAccountAndSupportsRefreshAndLogout() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var jdbc = app.getBean(JdbcTemplate.class);
+            var keys = app.getBean(GoogleTestKeys.class);
+            String route = "/auth/oauth/google";
+            var config = request(http, GET, route + "/config", null, null, 200);
+            assertThat(config.propertyNames()).containsExactly("webClientId");
+            assertThat(config.path("webClientId").asString()).isEqualTo(GoogleTestKeys.CLIENT_ID);
+            var token = Map.of("idToken", keys.idToken("subject-1"));
+            assertThat(request(http, POST, "/auth/oauth/apple", null, token, 503).path("code").asString())
+                    .isEqualTo("OAUTH_NOT_CONFIGURED");
+            assertThat(request(http, POST, route, null, Map.of("idToken", "invalid"), 401).path("code").asString())
+                    .isEqualTo("INVALID_ID_TOKEN");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Long.class)).isZero();
+
+            jdbc.execute("ALTER TABLE users ALTER COLUMN id RESTART WITH 9007199254740993");
+            var signedIn = request(http, POST, route, null, token, 200);
+            var user = signedIn.path("user");
+            assertThat(user.path("id").stringValue()).isEqualTo("9007199254740993");
+            assertThat(user.path("email").asString()).isEqualTo("lan@example.invalid");
+            assertThat(user.path("planType").asString()).isEqualTo("FREE");
+            assertThat(user.get("canDeleteWithPassword").booleanValue()).isFalse();
+            String access = signedIn.get("accessToken").asString();
+            assertThat(request(http, GET, "/users/me", access, null, 200)).isEqualTo(user);
+            var deletion = Map.of("password", "not-available", "deletionSecret", "a".repeat(64));
+            assertThat(request(http, DELETE, "/users/me", access, deletion, 409).path("code").asString())
+                    .isEqualTo("PASSWORD_NOT_AVAILABLE");
+
+            var original = Map.of("refreshToken", signedIn.get("refreshToken").asString());
+            var refreshed = request(http, POST, "/auth/refresh", null, original, 200);
+            assertThat(refreshed.path("user")).isEqualTo(user);
+            request(http, POST, "/auth/refresh", null, original, 401);
+            var rotated = Map.of("refreshToken", refreshed.get("refreshToken").asString());
+            request(http, POST, "/auth/logout", refreshed.get("accessToken").asString(), rotated, 204);
+            request(http, POST, "/auth/refresh", null, rotated, 401);
+
+            var again = request(http, POST, route, null, Map.of("idToken", keys.idToken("subject-1")), 200);
+            assertThat(again.path("user")).isEqualTo(user);
+            var other = Map.of("idToken", keys.idToken("other-subject-same-email"));
+            assertThat(request(http, POST, route, null, other, 409).path("code").asString())
+                    .isEqualTo("EMAIL_ALREADY_USED");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Long.class)).isOne();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM oauth_identities", Long.class)).isOne();
+        }, GoogleTestKeys.class);
+    }
+
+    @Test
     void servesAccountLifecycleOverHttpWithExactIdsAndIsolatedDeletion() {
         withDatabase("fresh", app -> {
             app.getBean(JdbcTemplate.class).execute(
@@ -192,7 +241,7 @@ class PostgresBackendTest {
         return request.exchange().expectStatus().isEqualTo(status).returnResult(JsonNode.class).getResponseBody();
     }
 
-    private void withDatabase(String history, Consumer<ConfigurableApplicationContext> verify) {
+    private void withDatabase(String history, Consumer<ConfigurableApplicationContext> verify, Class<?>... testConfig) {
         String database = "giftmate_test_" + UUID.randomUUID().toString().replace("-", "");
         JdbcTemplate admin = jdbc("postgres");
         admin.execute("CREATE DATABASE " + database);
@@ -200,7 +249,8 @@ class PostgresBackendTest {
             if (!history.equals("fresh")) {
                 seedExistingAccount(database, history);
             }
-            try (var app = new SpringApplicationBuilder(BackendApplication.class).run(
+            try (var app = new SpringApplicationBuilder(BackendApplication.class).sources(testConfig).run(
+                    "--app.oauth.google-client-id=" + GoogleTestKeys.CLIENT_ID,
                     "--server.port=0", "--spring.datasource.url=" + baseUrl + database,
                     "--spring.datasource.username=postgres", "--spring.datasource.password=" + password,
                     "--app.jwt.secret=giftmate-integration-test-signing-secret")) {

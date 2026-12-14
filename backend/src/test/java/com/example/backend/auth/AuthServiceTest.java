@@ -32,9 +32,9 @@ class AuthServiceTest {
     void verifiedEmailCollisionRequiresOriginalLogin() {
         Jwt jwt = Jwt.withTokenValue("token").header("alg", "RS256").subject("provider-subject")
                 .claim("email", "TEST@example.com").claim("email_verified", true).build();
-        when(verifier.verify("GOOGLE", "token", null)).thenReturn(jwt);
+        when(verifier.verify("GOOGLE", "token")).thenReturn(jwt);
         when(users.existsByEmail("test@example.com")).thenReturn(true);
-        ApiException error = assertThrows(ApiException.class, () -> service.oauth("GOOGLE", "token", null));
+        ApiException error = assertThrows(ApiException.class, () -> service.oauth("GOOGLE", "token"));
         assertEquals("EMAIL_ALREADY_USED", error.getCode());
         assertTrue(error.getMessage().contains("phương thức ban đầu"));
         verify(users, never()).saveAndFlush(any());

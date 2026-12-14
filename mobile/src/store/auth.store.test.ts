@@ -17,7 +17,7 @@ jest.mock('@/services/api/auth.api', () => ({
   authApi: {
     login: jest.fn(),
     register: jest.fn(),
-    provider: jest.fn(),
+    google: jest.fn(),
     me: jest.fn(),
     refresh: jest.fn(),
     logout: jest.fn(),

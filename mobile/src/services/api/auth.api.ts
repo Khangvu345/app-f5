@@ -9,14 +9,16 @@ export const authApi = {
   register: async (payload: RegisterPayload) =>
     (await apiClient.post<AuthResponse>('/auth/register', payload, { skipSession: true })).data,
 
-  provider: async (provider: 'google' | 'apple', idToken: string, nonce?: string) =>
+  googleConfig: async () =>
     (
-      await apiClient.post<AuthResponse>(
-        `/auth/oauth/${provider}`,
-        { idToken, ...(nonce ? { nonce } : {}) },
-        { skipSession: true },
-      )
+      await apiClient.get<{ webClientId: string }>('/auth/oauth/google/config', {
+        skipSession: true,
+      })
     ).data,
+
+  google: async (idToken: string) =>
+    (await apiClient.post<AuthResponse>('/auth/oauth/google', { idToken }, { skipSession: true }))
+      .data,
 
   me: async (expectedUserId: string, expectedSession: number) =>
     (await apiClient.get<User>('/users/me', { expectedUserId, expectedSession })).data,

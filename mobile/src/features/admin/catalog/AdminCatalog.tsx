@@ -10,8 +10,8 @@ import { formatVnd } from '@/features/gifts/utils/formatVnd';
 import { adminApi } from '@/services/api/admin.api';
 import type { AccountRequest } from '@/types/account';
 
-import { AdminScreen, adminStyles, Pagination, QueryState } from './AdminScreen';
-import { useAdminQuery } from './use-admin-query';
+import { AdminScreen, adminStyles, Pagination, QueryState } from '../shared/AdminScreen';
+import { useAdminQuery } from '../shared/use-admin-query';
 
 const PRODUCT_STATES = [
   { value: 'active', label: 'Đang bán' },

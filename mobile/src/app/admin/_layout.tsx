@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 
-import { useAdminSession } from '@/features/admin/use-admin-query';
+import { useAdminSession } from '@/features/admin/shared/use-admin-query';
 
 export default function AdminLayout() {
   const session = useAdminSession();

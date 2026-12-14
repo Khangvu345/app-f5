@@ -10,9 +10,10 @@ import { useAuthStore } from '@/store/auth.store';
 import type { AccountRequest } from '@/types/account';
 import { toApiError } from '@/utils/api-error';
 
+import { AdminScreen, adminStyles, QueryState } from '../shared/AdminScreen';
+import { useAdminQuery } from '../shared/use-admin-query';
+
 import { validatePeriod, vietnamDay } from './admin-dates';
-import { AdminScreen, adminStyles, QueryState } from './AdminScreen';
-import { useAdminQuery } from './use-admin-query';
 
 export function AdminDashboard() {
   const [filter, setFilter] = useState(() => {

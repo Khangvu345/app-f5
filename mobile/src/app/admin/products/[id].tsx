@@ -1,1 +1,1 @@
-export { AdminProductEditor as default } from '@/features/admin/AdminProductEditor';
+export { AdminProductEditor as default } from '@/features/admin/catalog/AdminProductEditor';

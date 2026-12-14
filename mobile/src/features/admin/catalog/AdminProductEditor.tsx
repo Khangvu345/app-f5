@@ -10,9 +10,10 @@ import type { AccountRequest } from '@/types/account';
 import type { Product } from '@/types/admin';
 import { ApiError, toApiError } from '@/utils/api-error';
 
+import { AdminScreen, adminStyles, QueryState } from '../shared/AdminScreen';
+import { useAdminQuery, useAdminSession } from '../shared/use-admin-query';
+
 import { PRODUCT_FIELDS, productDraft, productInput, productPatch } from './admin-product';
-import { AdminScreen, adminStyles, QueryState } from './AdminScreen';
-import { useAdminQuery, useAdminSession } from './use-admin-query';
 
 interface Props {
   product: Product | null;

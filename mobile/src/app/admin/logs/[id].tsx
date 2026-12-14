@@ -1,1 +1,1 @@
-export { AdminLogDetail as default } from '@/features/admin/AdminLogDetail';
+export { AdminLogDetail as default } from '@/features/admin/operations/AdminLogDetail';

@@ -8,8 +8,8 @@ import { Card } from '@/components/ui/Card';
 import { adminApi } from '@/services/api/admin.api';
 import type { AccountRequest } from '@/types/account';
 
-import { AdminScreen, adminStyles, QueryState } from './AdminScreen';
-import { useAdminQuery } from './use-admin-query';
+import { AdminScreen, adminStyles, QueryState } from '../shared/AdminScreen';
+import { useAdminQuery } from '../shared/use-admin-query';
 
 export function AdminLogDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();

@@ -10,8 +10,8 @@ import type { LimitKey, PlanLimit } from '@/types/admin';
 import type { User } from '@/types/auth';
 import { toApiError } from '@/utils/api-error';
 
-import { AdminScreen, adminStyles, QueryState } from './AdminScreen';
-import { useAdminQuery, useAdminSession } from './use-admin-query';
+import { AdminScreen, adminStyles, QueryState } from '../shared/AdminScreen';
+import { useAdminQuery, useAdminSession } from '../shared/use-admin-query';
 
 function valueFor(limits: PlanLimit[], plan: User['planType'], key: LimitKey) {
   return limits.find((limit) => limit.planType === plan && limit.limitKey === key)?.limitValue;

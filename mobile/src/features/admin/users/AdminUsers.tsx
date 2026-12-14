@@ -9,8 +9,8 @@ import type { AccountRequest } from '@/types/account';
 import type { AdminUser } from '@/types/admin';
 import { toApiError } from '@/utils/api-error';
 
-import { AdminScreen, adminStyles, Pagination, QueryState } from './AdminScreen';
-import { useAdminQuery, useAdminSession } from './use-admin-query';
+import { AdminScreen, adminStyles, Pagination, QueryState } from '../shared/AdminScreen';
+import { useAdminQuery, useAdminSession } from '../shared/use-admin-query';
 
 export function AdminUsers() {
   const session = useAdminSession();

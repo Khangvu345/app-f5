@@ -1,1 +1,1 @@
-export { AdminDashboard as default } from '@/features/admin/AdminDashboard';
+export { AdminDashboard as default } from '@/features/admin/operations/AdminDashboard';

@@ -12,6 +12,7 @@ import { toApiError } from '@/utils/api-error';
 
 export default function LoginScreen() {
   const login = useAuthStore((state) => state.login);
+  const isLocked = useAuthStore((state) => state.status === 'locked');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +27,7 @@ export default function LoginScreen() {
     setIsLoading(true);
     try {
       await login({ email: email.trim(), password });
-      router.replace('/(app)/(tabs)');
+      router.replace(useAuthStore.getState().user?.role === 'ADMIN' ? '/admin' : '/(app)/(tabs)');
     } catch (e) {
       setError(toApiError(e).message);
     } finally {
@@ -57,13 +58,17 @@ export default function LoginScreen() {
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Button title="Đăng nhập" onPress={onSubmit} loading={isLoading} />
           <ProviderLogin />
-          <Link href="/(app)/(tabs)">Quay lại dùng thử</Link>
-          <View style={styles.footer}>
-            <Text style={styles.muted}>Chưa có tài khoản? </Text>
-            <Link href="/register" style={styles.link}>
-              Đăng ký
-            </Link>
-          </View>
+          {!isLocked ? (
+            <>
+              <Link href="/(app)/(tabs)">Quay lại dùng thử</Link>
+              <View style={styles.footer}>
+                <Text style={styles.muted}>Chưa có tài khoản? </Text>
+                <Link href="/register" style={styles.link}>
+                  Đăng ký
+                </Link>
+              </View>
+            </>
+          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

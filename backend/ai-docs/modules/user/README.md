@@ -8,7 +8,7 @@ Module quản lý dữ liệu tài khoản và cung cấp thông tin người d�
 - Schema được quản lý qua [migration Flyway](../../../src/main/resources/db/migration/). Quy ước DTO và migration nằm trong [CONVENTIONS.md](../../../CONVENTIONS.md).
 
 ## Quyết định dùng cho các issue sau
-Ghi quyết định đã được xác nhận tại đây khi phát sinh, kèm lý do và issue nguồn.
+Từ [#19](../../issues/19.md), `PATCH /admin/users/{id}/plan` chỉ nhận `planType` của USER. Việc đổi gói khóa dòng tài khoản và cập nhật `user_settings`. Giữ số lượt dùng trong ngày. Dùng [hướng dẫn ghép dịch vụ tính lượt](../../../../docs/api/gd2.md) khi triển khai yêu cầu gợi ý.
 
 ## Quyết định từ issue #10
 - Biên API dùng ID tài khoản là chuỗi thập phân, cùng `displayName`, `role`, `status` và `planType`. Không chuyển ID qua kiểu số JavaScript. Role, status và planType được lưu cho từng tài khoản, giá trị mặc định lần lượt là USER, ACTIVE và FREE; tài khoản không ACTIVE nhận 401.

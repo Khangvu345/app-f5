@@ -91,6 +91,36 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+test.each(['FREE', 'PREMIUM'] as const)(
+  'isolates %s admin login, restore and logout from SQLite',
+  async (planType) => {
+    const admin = { ...user, role: 'ADMIN' as const, planType };
+    useAuthStore.setState({ status: 'guest', profile: guest });
+    api.login.mockResolvedValue({ ...rotated, user: admin });
+    await useAuthStore.getState().login({ email: 'admin@example.invalid', password: 'test-only' });
+    expect(storage.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user: admin,
+        pendingSource: null,
+        pendingLink: false,
+      }),
+    );
+    await useAuthStore.getState().hydrate();
+    expect(useAuthStore.getState()).toMatchObject({
+      status: 'authenticated',
+      user: admin,
+      profile: null,
+    });
+    expect(useAuthStore.getState().getSessionIdentity()).toBeDefined();
+    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState()).toMatchObject({ status: 'locked', user: null, profile: null });
+    expect(api.me).not.toHaveBeenCalled();
+    expect(openGuestProfile).not.toHaveBeenCalled();
+    expect(openAccountProfile).not.toHaveBeenCalled();
+    expect(linkGuestProfile).not.toHaveBeenCalled();
+  },
+);
+
 test('opens a guest profile on first launch without network', async () => {
   storage.get.mockResolvedValue(null);
   await useAuthStore.getState().hydrate();

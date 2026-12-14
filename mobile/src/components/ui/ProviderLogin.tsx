@@ -9,7 +9,7 @@ import { toApiError } from '@/utils/api-error';
 
 import { Button } from './Button';
 
-export function ProviderLogin() {
+export function ProviderLogin({ needsConsent = false }: { needsConsent?: boolean }) {
   const googleLogin = useAuthStore((state) => state.googleLogin);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -19,7 +19,9 @@ export function ProviderLogin() {
     setError(null);
     setIsLoading(true);
     try {
-      if (await googleLogin()) router.replace('/(app)/(tabs)');
+      if (await googleLogin()) {
+        router.replace(useAuthStore.getState().user?.role === 'ADMIN' ? '/admin' : '/(app)/(tabs)');
+      }
     } catch (e) {
       const failure = toApiError(e);
       setError(
@@ -37,11 +39,14 @@ export function ProviderLogin() {
       <Button
         title="Tiếp tục với Google"
         variant="secondary"
-        disabled={!!unavailable}
+        disabled={!!unavailable || needsConsent}
         loading={isLoading}
         onPress={handlePress}
       />
       {unavailable ? <Text style={styles.hint}>{unavailable}</Text> : null}
+      {!unavailable && needsConsent ? (
+        <Text style={styles.hint}>Đồng ý với Điều khoản sử dụng để tiếp tục với Google.</Text>
+      ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Button
         title="Tiếp tục với Apple (chưa hỗ trợ)"

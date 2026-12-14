@@ -15,6 +15,7 @@ import { ApiError } from '@/utils/api-error';
 
 import { ProviderLogin } from './ProviderLogin';
 
+jest.mock('./Icon', () => ({ ['Icon']: () => null }));
 jest.mock('expo', () => ({ ...jest.requireActual('expo'), isRunningInExpoGo: jest.fn() }));
 jest.mock('expo-router', () => ({
   ['Link']: jest.requireActual('react-native').Text,
@@ -119,6 +120,10 @@ test.each([LoginScreen, RegisterScreen])(
     expect(apiClient.get).not.toHaveBeenCalled();
     expect(apiClient.post).not.toHaveBeenCalled();
 
+    if (Screen === RegisterScreen) {
+      expect(screen.getByRole('button', { name: /Google/ })).toBeDisabled();
+      await fireEvent.press(screen.getByRole('checkbox'));
+    }
     await pressGoogle();
 
     expect(apiClient.get).toHaveBeenCalledWith('/auth/oauth/google/config', { skipSession: true });
@@ -198,6 +203,12 @@ test.each(
     if (displayName) await fireEvent.changeText(displayName, user.displayName);
     await fireEvent.changeText(screen.getByLabelText('Email'), user.email);
     await fireEvent.changeText(screen.getByLabelText('Mật khẩu'), 'password123');
+    if (displayName) {
+      await fireEvent.press(screen.getByRole('button', { name: screenName }));
+      expect(apiClient.post).not.toHaveBeenCalled();
+      expect(screen.getByText(/Vui lòng đồng ý/)).toBeOnTheScreen();
+      await fireEvent.press(screen.getByRole('checkbox'));
+    }
     await fireEvent.press(screen.getByRole('button', { name: screenName }));
     expect(apiClient.post).toHaveBeenCalledTimes(1);
     expect(apiClient.post).toHaveBeenCalledWith(

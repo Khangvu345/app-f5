@@ -9,7 +9,7 @@ Module xử lý đăng ký, đăng nhập và cấp access token. Bắt đầu t
 - API bảo vệ trả `401 UNAUTHENTICATED` cùng `WWW-Authenticate` khi Bearer token bị từ chối. `ACCOUNT_INACTIVE`, `INVALID_REFRESH_TOKEN` và `WRONG_PASSWORD` có cách xử lý riêng trong mobile. [Các mã lỗi tài khoản](../../../../docs/api/README.md#bàn-giao-fe-tài-khoản-và-dữ-liệu-trên-máy)
 
 ## Quyết định dùng cho các issue sau
-Ghi quyết định đã được xác nhận tại đây khi phát sinh, kèm lý do và issue nguồn.
+Từ [#19](../../issues/19.md), Bearer JWT cấp ID tài khoản. SecurityConfig đọc vai trò và trạng thái ACTIVE hiện tại trong PostgreSQL cho từng yêu cầu. ADMIN chỉ dùng UC-16 và xác thực phiên. USER không thể gọi `/admin/**` dù dùng PREMIUM. Mọi API cá nhân mới đặt dưới `/api/v1` sẽ yêu cầu USER theo mặc định. Mobile chuyển ADMIN vào `/admin` và bỏ qua việc gộp, mở hồ sơ SQLite và gọi `/users/me`.
 
 ## Quyết định từ issue #10
 - Đăng ký dùng và kiểm tra `displayName` khi trường này có mặt trong JSON, bất kể thứ tự của hai trường. Nếu chỉ gửi `fullName`, backend dùng tên đó để tương thích với client cũ. Auth trả `accessToken`, `refreshToken`, `tokenType`, `expiresIn` (giây) và `user`. Các trường của `user` là `id` (chuỗi thập phân), `email`, `displayName`, `role`, `status`, `planType` và `canDeleteWithPassword`. Xem [ví dụ API](../../../../docs/api/README.md#xác-thực-và-hồ-sơ-tài-khoản).

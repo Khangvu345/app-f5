@@ -2,7 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [dev, nghiem-thu-gd1]
+    branches: [dev, nghiem-thu-gd1, nghiem-thu-gd2]
+  push:
+    branches: [nghiem-thu-gd2]
 
 permissions:
   contents: read
@@ -63,6 +65,7 @@ jobs:
         run: ./gradlew openApiValidate generateMobileApi test --no-daemon
   
   commit-check:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
 
     env:

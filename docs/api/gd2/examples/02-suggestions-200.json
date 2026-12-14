@@ -1,0 +1,28 @@
+{
+  "requestId": "9007199254740993",
+  "status": "PARTIAL",
+  "catalogVersion": "2026-12-14",
+  "createdAt": "2026-12-14T09:10:00+07:00",
+  "completedAt": "2026-12-14T09:10:03+07:00",
+  "quota": {
+    "planType": "FREE",
+    "requestsUsedToday": 2,
+    "requestsPerDay": 2,
+    "requestsRemainingToday": 0,
+    "suggestionsPerRequest": 3,
+    "quotaDate": "2026-12-14"
+  },
+  "suggestions": [
+    {
+      "productId": "9007199254740995",
+      "title": "Đèn đọc sách kẹp bàn",
+      "purchaseUrl": "https://example.com/products/9007199254740995",
+      "priceVnd": 450000,
+      "productVersion": 1,
+      "suggestionId": "9007199254740997",
+      "requestId": "9007199254740993",
+      "position": 1,
+      "reason": "Đèn kẹp bàn giúp đọc sách buổi tối trong góc nhỏ."
+    }
+  ]
+}

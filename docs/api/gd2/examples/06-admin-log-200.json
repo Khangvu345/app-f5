@@ -1,0 +1,20 @@
+{
+  "operation": "AI_REQUEST",
+  "outcome": "SUCCESS",
+  "fallbackUsed": false,
+  "requestId": "9007199254740993",
+  "status": "PARTIAL",
+  "catalogVersion": "2026-12-14",
+  "createdAt": "2026-12-14T09:10:00+07:00",
+  "completedAt": "2026-12-14T09:10:03+07:00",
+  "id": "301",
+  "productId": "9007199254740995",
+  "buildSha": "891bc94",
+  "model": "mock-v1",
+  "tokenInput": 380,
+  "tokenOutput": 90,
+  "costCents": 1,
+  "planType": "FREE",
+  "requestsPerDay": 2,
+  "suggestionsPerRequest": 3
+}

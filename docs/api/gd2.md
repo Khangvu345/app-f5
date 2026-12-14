@@ -1,0 +1,88 @@
+# GiftMate GĐ2 · Quyền theo use case và hướng dẫn FE
+
+[OpenAPI v2](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml) có phiên bản tài liệu `2.0.0`. Giữ tiền tố HTTP `/api/v1`. Các thao tác AI và quản trị có `x-giftmate-implementation: planned` là thiết kế để ghép FE và BE. Đợt bàn giao hợp đồng chưa triển khai controller, migration hay giao diện cho các thao tác đó. Xem [phạm vi đã chạy trong GĐ1](README.md#phạm-vi-http-và-sqlite-trong-gđ1).
+
+## Quyền của người dùng
+
+Khách chưa đăng nhập. FREE và PREMIUM là hai gói của tài khoản thường (`role=USER`). **ADMIN chỉ có UC-16, bất kể `planType`.** Đây là quy tắc thiết kế của v2, cần kiểm thử trên bản triển khai.
+
+Sau khi đăng nhập hoặc làm mới phiên, FE đọc `AuthResponse.user.role` trước khi xét gói. Với ADMIN, đăng nhập, làm mới phiên và đăng xuất chỉ phục vụ việc vào, duy trì và thoát trang quản trị. Phiên quản trị dùng `POST /auth/login` hoặc `POST /auth/oauth/google`, `POST /auth/refresh` và `POST /auth/logout`. Không gọi `GET /users/me` hay `POST /auth/sync` cho ADMIN. Không mở màn hình giới thiệu, đăng ký, dùng thử hay menu cá nhân. Không mở hoặc gộp hồ sơ SQLite. ADMIN không dùng hồ sơ cá nhân, xuất JSON, xóa tài khoản, quản lý quà hay xin gợi ý AI. API nghiệp vụ người dùng phải trả `403` khi ADMIN gọi trực tiếp.
+
+| Use case | Khách | FREE | PREMIUM | ADMIN |
+| --- | --- | --- | --- | --- |
+| UC-01 · Dùng thử và xác thực | Dùng thử, đăng ký, đăng nhập | Đăng nhập, duy trì phiên | Đăng nhập, duy trì phiên | Không |
+| UC-02 · Sửa hồ sơ tài khoản, đăng xuất | Không | Có | Có | Không |
+| UC-03 · Xuất JSON, xóa tài khoản | Không | Xuất, xóa có điều kiện | Xuất, xóa có điều kiện | Không |
+| UC-04 · Quản lý người nhận | Tạo 2, xem, sửa, xóa | Có | Có | Không |
+| UC-05 · Tìm và lọc người nhận | Có | Có | Có | Không |
+| UC-06 · Sự kiện và lặp lại | Tạo 3 sự kiện | Có | Có | Không |
+| UC-07 · Lịch tháng, sự kiện sắp tới | Có | Có | Có | Không |
+| UC-08 · Đặt, bật và tắt nhắc | Đặt 3 mốc | Có | Có | Không |
+| UC-09 · Đặt ngân sách | Không | Có | Có | Không |
+| UC-10 · Tổng chi và cảnh báo | Không | Có | Có | Không |
+| UC-11 · Ý tưởng quà thủ công | Lưu 5 ý tưởng | Có | Có | Không |
+| UC-12 · Ghi mua, tặng, thực chi và lịch sử | Không | Có | Có | Không |
+| UC-13 · Cảnh báo quà trùng | Không | Có | Có | Không |
+| UC-14 · Gợi ý sản phẩm từ biểu mẫu | Không | 2 lượt/ngày, tối đa 3 món/lượt | Mặc định 10 lượt/ngày, tối đa 5 món/lượt | Không |
+| UC-15 · Xem lại, yêu thích, lưu ý tưởng và phản hồi | Không | Có | Có | Không |
+| UC-16 · Danh mục, nhật ký AI, thống kê, gói và hạn mức | Không | Không | Không | Có |
+
+**Tài khoản và thiết bị.** Email dùng được trên cả hai nền tảng. Google cần bản native, Expo Go khóa Google và Apple đang tạm dừng trên mọi bản. Theo [#13](../../backend/ai-docs/issues/13.md), người dùng có `role=USER` và phiên hợp lệ được xuất JSON của chính mình ở cả hai gói. Chỉ mở xóa tài khoản email khi `canDeleteWithPassword=true` và yêu cầu xác nhận bằng mật khẩu hiện tại. Tài khoản chỉ dùng Google hoặc Apple chưa được hỗ trợ xóa.
+
+Theo [#14](../../backend/ai-docs/issues/14.md) và [#16](../../backend/ai-docs/issues/16.md), Khách chỉ dùng ý tưởng thủ công trong phần quà và cần đăng nhập để ghi chi, kiểm tra trùng hoặc dùng ngân sách.
+
+Bốn bộ đếm Khách độc lập, cộng dồn theo bản cài, dùng chung giữa các hồ sơ. Tạo thành công mới tính lượt. Các lần lặp dùng chung sự kiện gốc. Mốc nhắc tính khi hệ điều hành nhận lịch lần đầu. Xem, sửa, xóa, hẹn lại, đăng xuất và mở lại app giữ nguyên lượt. Hết một loại chỉ chặn tạo mới loại đó. Khi tài khoản thường đăng nhập, app gộp hồ sơ Khách trên máy một lần. UC-04 đến UC-13 dùng SQLite của hồ sơ đang mở, kể cả ngoại tuyến khi phiên còn hạn. CRUD cloud yêu cầu xác thực riêng.
+
+## Ghép màn hình với API v2
+
+Tra đường dẫn trong `paths`, xem `operationId`, `parameters`, `requestBody` và từng mã trong `responses`. Theo `$ref` tới schema hoặc ví dụ. Xem [ví dụ JSON GĐ2](gd2/examples/). Các URL mẫu chỉ dùng để ghép FE và BE, không dùng làm bằng chứng về liên kết mua hàng thật. Dùng [Prism và bộ sinh TypeScript](README.md) để thử trước khi có backend. Gửi Bearer access token cho các API dưới đây. Giữ ID dạng chuỗi thập phân.
+
+### UC-14 · Biểu mẫu và hạn mức
+
+GĐ2 đã chọn Gemini nhưng chưa tích hợp dịch vụ. Backend cấu hình model và phiên bản, giữ kín khóa API và ghi tên model thực tế vào nhật ký khi gọi. FE không nhận khóa và không gửi khóa hay tên model. Phản hồi mô phỏng không xác nhận đã gọi Gemini.
+
+1. Đọc `GET /ai/quota` để hiện gói, số món tối đa và `requestsRemainingToday`. Backend tính theo tài khoản, làm mới lúc 00:00 theo `Asia/Ho_Chi_Minh`. Hết lượt vẫn đọc được số dư 0. Thiếu cấu hình trả `503 AI_QUOTA_NOT_CONFIGURED`, dừng trước khi gọi mô hình.
+2. Gửi `POST /ai/suggestions` với `AiSuggestionRequest` và một UUID mới cho mỗi lần chủ động xin danh sách, ví dụ `Idempotency-Key: 7b308b98-6ad8-4671-b151-9fb136849aa8`. Lọc cả hai biên ngân sách và kiểm tra nơi mua hợp lệ, kể cả khi dùng phương án dự phòng. Backend giữ lượt khi nhận yêu cầu để tránh hai lần dùng lượt cuối. Chỉ tính một lượt khi `GENERATED` hoặc `PARTIAL` có sản phẩm hợp lệ. `EMPTY` hoặc lỗi nhả lượt.
+3. Nếu mất phản hồi, gửi lại cùng khóa, cùng nội dung trong cùng tài khoản để nhận lại cùng `requestId`, kể cả khi đã hết lượt. Với `409 REQUEST_IN_PROGRESS`, chờ rồi thử lại cùng khóa. Với `409 IDEMPOTENCY_CONFLICT`, kiểm tra nội dung đã gửi. **Danh sách mới** dùng khóa mới và xét lượt mới. Khi gặp `429`, cập nhật hạn mức và dừng gửi.
+4. Để thay món trùng, lấy `nextCursor` làm `cursor` cho `GET /ai/requests/{id}/candidates` theo `requestId`. Dừng khi hết con trỏ hoặc đủ `suggestionsPerRequest` thẻ. Cùng con trỏ trả cùng trang, không gọi lại mô hình hay tính thêm lượt. Con trỏ sai trả `400`.
+
+### UC-15 · Lịch sử, lưu quà và phản hồi
+
+- `GET /ai/requests` và `GET /ai/requests/{id}` trả lịch sử dịch vụ và kết quả ban đầu theo phiên bản sản phẩm lúc gợi ý. SQLite lưu riêng thẻ thực sự đã xem, yêu thích và ý tưởng `IDEA` theo hồ sơ, người nhận và dịp. Lưu ý tưởng chưa phát sinh thực chi. Bỏ qua `POST /ai/suggestions/{id}/save` vì lưu cloud nằm ngoài GĐ2.
+- Cho phép hoàn tác ẩn trước khi gửi `POST /ai/suggestions/{id}/feedback` với **suggestionId**. Có thể gửi `{}` khi bỏ qua lý do. Lần đầu trả `201`, gửi lại cùng nội dung trả `200` với cùng ID, thay nội dung trả `409 FEEDBACK_CONFLICT`.
+- Khi đổi tài khoản, bỏ kết quả đang tải của phiên trước. Truy cập yêu cầu hoặc gợi ý của người khác trả `404` như khi ID không tồn tại.
+
+### UC-16 · Quản trị
+
+Kiểm tra từng API bằng cả phiên thường và phiên Admin. Thiếu xác thực trả `401`. Tài khoản thường kể cả PREMIUM nhận `403`. Admin chỉ xem dữ liệu vận hành đã lọc, không được đọc hồ sơ người nhận hay lịch sử quà của bất kỳ tài khoản nào.
+
+| Màn hình | API và hành vi |
+| --- | --- |
+| Thống kê và nhật ký | Từ `GET /admin/ai/stats` mở `GET /admin/ai/logs`, lọc theo thời gian, mã lỗi và sản phẩm. Xem `GET /admin/ai/logs/{id}` để đối chiếu mã yêu cầu. |
+| Danh mục RAG | `GET` và `POST /admin/products`. Dùng `GET`, `PATCH`, `DELETE` trên `/admin/products/{id}`. Gửi `expectedVersion` trong thân PATCH hoặc query DELETE. Khi gặp `409 VERSION_CONFLICT`, đọc lại trước khi sửa. Ngừng sản phẩm vẫn giữ lịch sử. |
+| Hạn mức | `GET` và `PATCH /admin/plan-limits`. Giữ FREE ở 2 lượt và 3 món. PREMIUM cho chỉnh lượt/ngày và 1–10 món/lượt. Ngoài phạm vi trả `400`. |
+| Gói tài khoản | `GET /admin/users` và `PATCH /admin/users/{id}/plan`. Chỉ đổi gói cho USER, giữ nguyên vai trò. Chọn tài khoản đích ADMIN trả `400`. Gói và hạn mức mới áp dụng từ yêu cầu tiếp theo, giữ số lượt đã dùng trong ngày. |
+
+## Đối chiếu khi ghép
+
+Theo [#20](https://github.com/Khangvu345/app-f5/issues/20), thử tranh lượt cuối, qua ngày mới, mất phản hồi, danh sách rỗng và đổi gói. Đối chiếu cùng mã yêu cầu giữa màn hình, lịch sử, số lượt và nhật ký. Kiểm tra bốn bộ đếm trên máy vẫn giữ nguyên. Dùng dữ liệu thử, che thông tin cá nhân và token.
+
+## Số migration dự kiến theo use case
+
+Đây là kế hoạch, chưa áp dụng DDL. Giữ nguyên Flyway V1–V7. Kiểm tra số phiên bản còn trống trước khi gộp và ghép các migration PostgreSQL theo thứ tự tăng dần. SQLite trên thiết bị có dãy phiên bản riêng.
+
+| Số | UC | Mục đích |
+| --- | --- | --- |
+| V8 | UC-14, UC-16 | Khởi tạo hai khóa AI trong `plan_limits` cho lượt/ngày và số món tối đa/lượt. FREE 2 × 3, PREMIUM 10 × 5. |
+| V9 | UC-14, UC-16 | Lưu danh mục sản phẩm có phiên bản. |
+| V10 | UC-14, UC-15 | Bổ sung ID bản chụp sản phẩm và trạng thái `EMPTY` cho luồng `ai_requests`, `ai_suggestions`. Giới hạn `position` từ 1 đến 10. Phân trang ứng viên thay thế riêng để tránh trùng `(request_id, position)`. |
+| V11 | UC-14 | Giữ, trừ và nhả lượt. Chống xử lý trùng theo tài khoản và `Idempotency-Key`. |
+| V12 | UC-16 | Lưu nhật ký vận hành và tạo chỉ mục lọc theo thời gian, mã lỗi và sản phẩm. |
+| V13 | UC-15 | Chỉ tạo khi cần nâng cấp phản hồi hoặc lịch sử. Tận dụng ràng buộc `UNIQUE` hiện có cho phản hồi. |
+| SQLite v5 | UC-15 | Lưu lịch sử thẻ đã xem, yêu thích và liên kết ý tưởng quà với gợi ý trên thiết bị. |
+
+## Phần trình bày khi vấn đáp
+
+- Lan Anh · [#17](https://github.com/Khangvu345/app-f5/issues/17) · UC-14, biểu mẫu, truy xuất danh mục RAG và gợi ý AI.
+- Khánh · [#18](https://github.com/Khangvu345/app-f5/issues/18) · UC-15, lịch sử, lưu quà và phản hồi.
+- Khang · [#19](../../backend/ai-docs/issues/19.md) · UC-01, UC-16 và cách tính hạn mức UC-14.

@@ -2199,9 +2199,9 @@ paths:
       summary: Xem hạn mức AI hiện tại
       x-giftmate-use-case: UC-14
       x-giftmate-access: SELF
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
-        UC-14. Đọc gói từ tài khoản trong JWT. Tính lại lúc 00:00 Asia/Ho_Chi_Minh.
+        UC-14. Dùng ID từ JWT để đọc gói hiện tại trong PostgreSQL. Tính lại lúc 00:00 Asia/Ho_Chi_Minh.
         Thiếu cấu hình lượt hoặc số món trả 503 AI_QUOTA_NOT_CONFIGURED và chặn gọi AI.
         Hết lượt vẫn xem được hạn mức với requestsRemainingToday bằng 0.
       responses:
@@ -2294,7 +2294,7 @@ paths:
       summary: Tổng hợp trạng thái, token và chi phí theo ngày và model
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. Khoảng ngày from đến to tính cả hai biên theo Asia/Ho_Chi_Minh.
         Tách số lượt tiêu hạn mức khỏi số lần lỗi, rỗng và tổng chi phí thực phát sinh.
@@ -2333,7 +2333,7 @@ paths:
       summary: Tra cứu nhật ký vận hành
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. Lọc kết hợp theo thời gian [from, to), model, trạng thái,
         loại lỗi, mã sản phẩm hoặc mã yêu cầu. Trả bản ghi mới nhất trước.
@@ -2389,7 +2389,7 @@ paths:
       summary: Tra chi tiết một bản ghi vận hành
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. id là mã log. Dùng requestId để đối chiếu các bước của cùng yêu cầu.
         Chỉ trả các trường vận hành cho phép, kể cả khi dịch vụ gặp lỗi.
@@ -2417,7 +2417,7 @@ paths:
       summary: Tìm sản phẩm trong danh mục RAG
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. Mặc định trả sản phẩm đang hoạt động.
       parameters:
@@ -2450,7 +2450,7 @@ paths:
       summary: Thêm sản phẩm và khởi tạo phiên bản
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. Cần tên, giá VND và ít nhất một nơi mua hợp lệ.
         Server cấp productId ổn định và lưu phiên bản đầu tiên.
@@ -2482,7 +2482,7 @@ paths:
       summary: Xem chi tiết sản phẩm
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. Tra theo productId, bao gồm sản phẩm đã ngừng sử dụng.
       parameters:
@@ -2508,7 +2508,7 @@ paths:
       summary: Sửa sản phẩm có kiểm tra phiên bản
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. Kiểm tra expectedVersion trước khi ghi. Bản cũ trả 409 VERSION_CONFLICT.
         Chỉ thay trường được gửi. Sau khi ghép phải còn nơi mua hợp lệ. Tăng phiên bản và dùng
@@ -2544,7 +2544,7 @@ paths:
       summary: Ngừng đưa sản phẩm vào gợi ý mới
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. Xóa mềm, giữ phiên bản cũ cho lịch sử. Sai phiên bản trả 409 VERSION_CONFLICT.
       parameters:
@@ -2573,7 +2573,7 @@ paths:
       summary: Xem hạn mức đã cấu hình
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. Giá trị null là chưa cấu hình. Hạn mức Khách tính trên máy.
       responses:
@@ -2595,7 +2595,7 @@ paths:
       summary: Cập nhật hạn mức của gói
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. Áp dụng nguyên tử, mỗi khóa xuất hiện tối đa một lần. Giữ Free ở mức 2 lượt
         và 3 món. Premium khởi tạo 10 lượt/ngày và 5 món/lượt, cho phép chỉnh số món từ 1 đến 10.
@@ -2626,7 +2626,7 @@ paths:
       tags: [Admin]
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       operationId: getAdminUsers
       summary: Liệt kê tài khoản người dùng
       description: >
@@ -2675,7 +2675,7 @@ paths:
       tags: [Admin]
       x-giftmate-use-case: UC-16
       x-giftmate-access: ADMIN
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       operationId: updateUserPlan
       summary: Đổi gói của 1 tài khoản
       description: >

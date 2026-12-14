@@ -6,10 +6,13 @@ import { useAuthStore } from '@/store/auth.store';
 
 export default function Index() {
   const status = useAuthStore((state) => state.status);
+  const role = useAuthStore((state) => state.user?.role);
 
   if (status === 'loading') {
     return null;
   }
 
+  if (status === 'authenticated' && role === 'ADMIN') return <Redirect href="/admin" />;
+  if (status === 'locked') return <Redirect href="/login" />;
   return <Redirect href="/(app)/(tabs)" />;
 }

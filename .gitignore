@@ -1,4 +1,5 @@
 .env
+.local-backups/
 .env.*
 !.env.example
 
@@ -6,6 +7,7 @@
 Thumbs.db
 *.log
 logs/
+!mobile/src/app/admin/logs/
 .idea/
 *.iml
 .vscode/*

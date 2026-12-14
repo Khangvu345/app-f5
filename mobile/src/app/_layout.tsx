@@ -11,17 +11,19 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
+import { sessionStorage } from '@/services/storage/session-storage';
 import { recoverAccountDeletions } from '@/store/account-actions';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, spacing } from '@/theme';
 
 async function initializeSession() {
-  await recoverAccountDeletions();
+  if ((await sessionStorage.get())?.user.role !== 'ADMIN') await recoverAccountDeletions();
   await useAuthStore.getState().hydrate();
 }
 
 export default function RootLayout() {
   const status = useAuthStore((state) => state.status);
+  const role = useAuthStore((state) => state.user?.role);
   const [hasFonts, fontError] = useFonts({
     BeVietnamPro_400Regular,
     BeVietnamPro_500Medium,
@@ -33,9 +35,15 @@ export default function RootLayout() {
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        void recoverAccountDeletions()
-          .then(() => useAuthStore.getState().checkExpiry())
-          .catch(() => setStartupError(true));
+        void (async () => {
+          if (
+            useAuthStore.getState().status !== 'locked' &&
+            (await sessionStorage.get())?.user.role !== 'ADMIN'
+          ) {
+            await recoverAccountDeletions();
+          }
+          await useAuthStore.getState().checkExpiry();
+        })().catch(() => setStartupError(true));
       }
     });
     void initializeSession()
@@ -72,11 +80,17 @@ export default function RootLayout() {
   }
 
   const isAuthenticated = status === 'authenticated';
+  const isAdmin = isAuthenticated && role === 'ADMIN';
   return (
     <>
       <StatusBar style="auto" />
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(app)" />
+        <Stack.Protected guard={!isAdmin && status !== 'locked'}>
+          <Stack.Screen name="(app)" />
+        </Stack.Protected>
+        <Stack.Protected guard={isAdmin}>
+          <Stack.Screen name="admin" />
+        </Stack.Protected>
         <Stack.Protected guard={!isAuthenticated}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>

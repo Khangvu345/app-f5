@@ -133,6 +133,11 @@ public class User {
         return settings == null ? "FREE" : settings.getPlanType();
     }
 
+    void changePlan(String planType) {
+        if (settings == null) settings = new AccountSettings(this, fullName);
+        settings.setPlanType(planType);
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }

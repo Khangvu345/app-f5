@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Platform, Text } from 'react-native';
 
 import { env } from '@/config/env';
+import { loadGoogleSignIn } from '@/services/google-sign-in';
 import { useAuthStore } from '@/store/auth.store';
 import { toApiError } from '@/utils/api-error';
 
@@ -18,14 +19,17 @@ function GoogleButton() {
     setError(null);
     setIsLoading(true);
     try {
-      const { GoogleSignin, isSuccessResponse } =
-        await import('@react-native-google-signin/google-signin');
+      const { GoogleSignin, isSuccessResponse } = await loadGoogleSignIn();
       GoogleSignin.configure({
         webClientId: env.googleWebClientId,
         iosClientId: env.googleIosClientId || undefined,
       });
       if (Platform.OS === 'android') {
         await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+        // Đăng xuất GiftMate vẫn để lại tài khoản Google đã chọn trên Android.
+        if (GoogleSignin.hasPreviousSignIn()) {
+          await GoogleSignin.signOut();
+        }
       }
       const result = await GoogleSignin.signIn();
       if (!isSuccessResponse(result)) return;

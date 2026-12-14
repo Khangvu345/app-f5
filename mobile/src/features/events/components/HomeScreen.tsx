@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -106,6 +106,7 @@ function TodayTasks({ data, onToggle }: { data: HomeData; onToggle: (id: string)
 }
 
 function BudgetCard({ data }: { data: HomeData }) {
+  const router = useRouter();
   const budget = data.budget;
   const year = parseYmd(data.today).year;
 
@@ -178,6 +179,7 @@ function BudgetCard({ data }: { data: HomeData }) {
 }
 
 export function HomeScreen() {
+  const router = useRouter();
   const profile = useAuthStore((s) => s.profile);
 
   const { state, reload } = useHome();

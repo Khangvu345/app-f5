@@ -1,5 +1,4 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { router } from 'expo-router';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { getAnnualBudget } from '@/features/budget/api/budget.api';
@@ -11,7 +10,7 @@ import { parseYmd, todayVn } from '../utils/dates';
 import { HomeScreen } from './HomeScreen';
 
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn() },
+  useRouter: () => ({ push: mockPush }),
   useFocusEffect(effect: () => void | (() => void)) {
     jest.requireActual('react').useEffect(effect, [effect]);
   },
@@ -30,6 +29,7 @@ jest.mock('../api/events.api', () => ({
 }));
 
 const profile = { dbName: 'account.db', serverUserId: '9007199254740993' };
+const mockPush = jest.fn();
 const mockState = { profile };
 
 test('Hôm nay vẫn tải và hiển thị ngân sách năm khi lịch không có lần diễn ra sắp tới', async () => {
@@ -55,5 +55,5 @@ test('Hôm nay vẫn tải và hiển thị ngân sách năm khi lịch không c
   expect(screen.getByText('Đã chi 300.000đ / 500.000đ')).toBeOnTheScreen();
   expect(getAnnualBudget).toHaveBeenCalledWith(profile, parseYmd(todayVn()).year);
   await fireEvent.press(screen.getByRole('button', { name: 'Mở quản lý ngân sách' }));
-  expect(router.push).toHaveBeenCalledWith('/(app)/budget');
+  expect(mockPush).toHaveBeenCalledWith('/(app)/budget');
 });

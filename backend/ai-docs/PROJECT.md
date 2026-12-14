@@ -19,7 +19,9 @@ Khách dùng thử được cả khi ngoại tuyến. Bốn bộ đếm hạn m�
 
 Xem, sửa, xóa, hẹn lại mốc đã tính, mở lại app và đăng xuất đều giữ nguyên số lượt đã dùng. Thao tác hủy, lỗi lưu hoặc không được cấp quyền thông báo giữ nguyên lượt. Khi hết lượt một loại, app mời đăng nhập ở lần tạo tiếp theo của loại đó. Khách vẫn xem được dữ liệu cũ và dùng các tính năng còn lượt.
 
-Sau khi backend xác thực, Free mở đầy đủ UC-04–13. Trên cùng điện thoại, dữ liệu khách và lịch nhắc được giữ trong hồ sơ của tài khoản vừa đăng nhập. Nếu tài khoản đã có hồ sơ trên máy, app gộp dữ liệu khách một lần. Hai file SQLite v2 có thể cùng cấp một ID cho hai người khác nhau. Khi gộp, app ánh xạ ID theo bảng để giữ đúng người nhận của từng dịp, món quà và lịch nhắc. Mỗi tài khoản chỉ mở hồ sơ của mình. Khi phiên còn hạn, các tính năng cơ bản vẫn dùng được ngoại tuyến. Premium chỉ khác Free ở quyền và hạn mức AI.
+Theo thiết kế GĐ2 ngày 14/12/2026, **ADMIN chỉ có UC-16**, dù gói là FREE hay PREMIUM. Đăng nhập, làm mới phiên và đăng xuất chỉ phục vụ trang quản trị. ADMIN không có UC-01 đến UC-15, không vào luồng giới thiệu, đăng ký, dùng thử hoặc menu cá nhân, không gộp hồ sơ SQLite, xuất JSON, xóa tài khoản, quản lý quà hay xin gợi ý AI. Cần kiểm thử API nghiệp vụ người dùng trả `403` khi ADMIN gọi trực tiếp.
+
+Với `role=USER`, cả Free và Premium mở đầy đủ UC-04–13. Trên cùng điện thoại, dữ liệu khách và lịch nhắc được giữ trong hồ sơ của tài khoản vừa đăng nhập. Nếu tài khoản đã có hồ sơ trên máy, app gộp dữ liệu khách một lần. Hai file SQLite v2 có thể cùng cấp một ID cho hai người khác nhau. Khi gộp, app ánh xạ ID theo bảng để giữ đúng người nhận của từng dịp, món quà và lịch nhắc. Mỗi tài khoản chỉ mở hồ sơ của mình. Khi phiên còn hạn, các tính năng cơ bản vẫn dùng được ngoại tuyến. Premium chỉ khác Free ở quyền và hạn mức AI.
 
 ## Lưu trữ dữ liệu trên thiết bị
 
@@ -62,11 +64,15 @@ Giai đoạn 1 triển khai song song xác thực và các tính năng cơ bản
 | UC-13    | Đối chiếu lịch sử để cảnh báo món quà trùng.                                        |
 | UC-14    | Điền biểu mẫu về người nhận, dịp, sở thích và ngân sách rồi bấm **Gợi ý sản phẩm** để nhận danh sách món quà.                                  |
 | UC-15    | Phản hồi gợi ý hoặc lưu món phù hợp vào danh sách ý tưởng.                          |
-| UC-16    | Admin xem nhật ký gọi AI và quản lý hạn mức.                                        |
+| UC-16    | Chỉ ADMIN xem thống kê, nhật ký AI và quản lý danh mục, hạn mức, gói tài khoản.                                        |
 
-Mỗi lần gửi biểu mẫu AI là một yêu cầu độc lập. Người dùng chọn từng sản phẩm để lưu vào SQLite hoặc gửi phản hồi. Chatbot nằm ngoài phạm vi UC-14–15. Free có 2 lượt AI mỗi ngày, tối đa 3 sản phẩm mỗi lượt. Trong GĐ2, [#17](https://github.com/Khangvu345/app-f5/issues/17) phụ trách backend AI, cấu hình `plan_limits` và tính lượt AI. [#18](https://github.com/Khangvu345/app-f5/issues/18) phụ trách biểu mẫu, lưu quà và phản hồi trên mobile. [#19](https://github.com/Khangvu345/app-f5/issues/19) phụ trách quản trị UC-16. Nhóm sẽ chốt nhà cung cấp AI và hai hạn mức tương ứng của Premium trước khi bật AI thật.
+Mỗi lần gửi biểu mẫu AI là một yêu cầu độc lập. Người dùng chọn từng sản phẩm để lưu vào SQLite hoặc gửi phản hồi. Chatbot nằm ngoài phạm vi UC-14–15. Free có 2 lượt AI mỗi ngày, tối đa 3 sản phẩm mỗi lượt. Premium mặc định có 10 lượt/ngày, tối đa 5 sản phẩm/lượt. [#17](https://github.com/Khangvu345/app-f5/issues/17) bao gồm biểu mẫu, RAG và gợi ý AI. [#18](https://github.com/Khangvu345/app-f5/issues/18) bao gồm lịch sử, lưu quà và phản hồi. [#19](issues/19.md) bao gồm xác thực, cấu hình và tính lượt AI cùng quản trị UC-16. Xem [quyền từng use case và hợp đồng v2](../../docs/api/gd2.md) để ghép và nghiệm thu theo [#20](https://github.com/Khangvu345/app-f5/issues/20).
 
-Các quyết định để sau gồm nguồn dữ liệu sản phẩm, việc áp dụng RAG và cách xác nhận xóa tài khoản chỉ đăng nhập Google/Apple.
+GĐ2 dùng danh mục sản phẩm có phiên bản.
+
+GĐ2 đã chọn Gemini nhưng chưa tích hợp dịch vụ. Backend cấu hình model và phiên bản, giữ kín khóa API và ghi tên model thực tế vào nhật ký khi gọi. FE không nhận khóa và không gửi khóa hay tên model. Phản hồi mô phỏng không xác nhận đã gọi Gemini.
+
+Luồng RAG lọc sản phẩm theo ngân sách và nơi mua hợp lệ trước khi xếp hạng. Chưa bắt buộc tích hợp API của sàn thương mại điện tử. Cách xác nhận xóa tài khoản chỉ đăng nhập Google/Apple vẫn chờ quyết định.
 
 ## Quy tắc liên quan nhiều phần
 
@@ -79,7 +85,7 @@ Các quyết định để sau gồm nguồn dữ liệu sản phẩm, việc á
 
 Nhánh `test/gd1-backend` bắt đầu từ `2ecfae431077bfa35402753fe7f66ec940269af9` của `nghiem-thu-gd1`. Cloud trong GĐ1 là API Spring Boot dùng PostgreSQL. Đội mobile tiếp nhận các luồng giao diện, SQLite và thông báo hệ điều hành. Commit `c6bcbfc` của PR #38 là tài liệu tham khảo cho đội mobile. [Hợp đồng HTTP và ranh giới GĐ1](../../docs/api/README.md#phạm-vi-http-và-sqlite-trong-gđ1) · [PR #38](https://github.com/Khangvu345/app-f5/pull/38)
 
-- #10/#13 đã thực nghiệm xác thực và vòng đời tài khoản email qua HTTP/PostgreSQL. PostgreSQL lưu tài khoản, `planType` và refresh token dạng băm. Bốn hạn mức Khách được tính ngoại tuyến theo bản cài. Trong lần thử đăng ký trên PostgreSQL mới, API trả `201`, `GET /users/me/settings` trả `FREE` và bảng `public.plan_limits` vẫn có 0 dòng. Việc cấu hình hạn mức và tính lượt AI theo tài khoản thuộc GĐ2. [Issue #17](https://github.com/Khangvu345/app-f5/issues/17)
+- #10/#13 đã thực nghiệm xác thực và vòng đời tài khoản email qua HTTP/PostgreSQL. PostgreSQL lưu tài khoản, `planType` và refresh token dạng băm. Bốn hạn mức Khách được tính ngoại tuyến theo bản cài. Trong lần thử đăng ký trên PostgreSQL mới, API trả `201`, `GET /users/me/settings` trả `FREE` và bảng `public.plan_limits` vẫn có 0 dòng. Việc cấu hình hạn mức và tính lượt AI theo tài khoản thuộc GĐ2. [Issue #19](issues/19.md)
 - #11/#14 đã có CRUD cloud cho người nhận, sở thích, quà và khoản chi. Đã chạy các ca HTTP riêng. Phần cloud chưa được thực nghiệm trong luồng ứng dụng GĐ1, vốn dùng SQLite. #12/#15/#16 có schema PostgreSQL và hợp đồng OpenAPI tham chiếu, chưa có HTTP controller. [Trạng thái theo nhóm API](../../docs/api/README.md#phạm-vi-http-và-sqlite-trong-gđ1)
 
 - Backend với JDK 25 và PostgreSQL 18 đạt 37/37 test. Cả 4 ca `PostgresBackendTest` đều chạy, gồm ba lịch sử Flyway và một ca HTTP. Các tác vụ `openApiValidate`, `openApiGenerate` và `generateMobileApi` thành công.

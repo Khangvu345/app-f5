@@ -56,14 +56,16 @@ tasks.processResources {
     }
 }
 
+val giftMateContract = "$projectDir/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml"
+
 openApiValidate {
-    inputSpec.set("$projectDir/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml")
+    inputSpec.set(giftMateContract)
 }
 
 openApiGenerate {
     generatorName.set("spring")
     library.set("spring-boot")
-    inputSpec.set("$projectDir/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml")
+    inputSpec.set(giftMateContract)
     outputDir.set("$projectDir/build/generated")
     apiPackage.set("com.example.backend.api")
     modelPackage.set("com.example.backend.api.model")
@@ -96,7 +98,7 @@ tasks.withType<JavaCompile> {
 
 tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("generateMobileApi") {
     generatorName.set("typescript-fetch")
-    inputSpec.set(openApiGenerate.inputSpec)
+    inputSpec.set(giftMateContract)
     outputDir.set(layout.buildDirectory.dir("generated-mobile-api").get().asFile.absolutePath)
     additionalProperties.set(mapOf("modelPropertyNaming" to "original"))
 }

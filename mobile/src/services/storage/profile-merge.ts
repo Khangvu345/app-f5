@@ -1,5 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { SETTING_KEYS } from './profile-export';
+
 // All identity arithmetic and joins happen in SQLite, never through JS numbers.
 const entities: Record<string, { key: string; refs?: Record<string, string> }> = {
   recipients: { key: 'local_id' },
@@ -134,12 +136,18 @@ export async function mergeProfiles(
     }
   }
   await copy(db, sourceId, targetId, 'notification_schedules', null, joins.notification_schedules);
-  // Keyed metadata can share a key only if its complete value agrees.
+  // Keep established account preferences when importing a guest's settings.
   for (const table of ['app_settings_local', 'ai_cache', 'sync_state']) {
     const names = await columns(db, table);
     const key = names[0];
+    const accountSettings = table === 'app_settings_local' ? SETTING_KEYS : [];
+    const comparedSettings = accountSettings.length
+      ? `AND s.key NOT IN (${accountSettings.map(() => '?').join(',')})`
+      : '';
     const mismatch = await db.getFirstAsync(
-      `SELECT 1 FROM source.${q(table)} s JOIN target.${q(table)} t ON s.${q(key)}=t.${q(key)} WHERE ${names.map((c) => `s.${q(c)} IS NOT t.${q(c)}`).join(' OR ')} LIMIT 1`,
+      `SELECT 1 FROM source.${q(table)} s JOIN target.${q(table)} t ON s.${q(key)}=t.${q(key)}
+       WHERE (${names.map((c) => `s.${q(c)} IS NOT t.${q(c)}`).join(' OR ')}) ${comparedSettings} LIMIT 1`,
+      ...accountSettings,
     );
     if (mismatch) throw new Error(`Conflicting profile metadata in ${table}`);
     await db.execAsync(

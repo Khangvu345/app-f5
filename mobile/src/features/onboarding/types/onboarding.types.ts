@@ -24,9 +24,12 @@ export interface OccasionFields {
 export type OccasionErrors = Partial<Record<'date' | 'year', string>>;
 
 export type OnboardingSaveResult =
-  { status: 'saved'; eventTitle: string | null } | { status: 'limit-reached' };
+  | { status: 'saved'; eventTitle: string | null; eventId: string | null }
+  | { status: 'limit-reached' };
 
 /** Bảng đề nghị bật thông báo chờ hiện trên Trang chủ sau khi xong onboarding. */
 export interface PermissionPrompt {
   eventTitle: string;
+  /** Dịp vừa tạo; có quyền thông báo thì đặt lịch nhắc mặc định cho dịp này. */
+  eventId: string | null;
 }

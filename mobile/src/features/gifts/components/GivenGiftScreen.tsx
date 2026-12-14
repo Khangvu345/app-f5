@@ -1,7 +1,8 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { confirmDuplicates } from '@/components/gifts/gift-controls';
 import {
   Button,
   Card,
@@ -15,9 +16,9 @@ import {
 import { newOperationId } from '@/services/storage/local-db';
 import type { LocalProfile } from '@/services/storage/local-storage';
 import { useAuthStore } from '@/store/auth.store';
-import { colors, fonts, fontSize, radius, spacing } from '@/theme';
+import { colors, fonts, fontSize, spacing } from '@/theme';
 
-import { createGivenGift } from '../api/gifts.api';
+import { createGivenGift, DuplicateGiftError } from '../api/gifts.api';
 import { useGift } from '../hooks/useGift';
 import { useGiftFormOptions } from '../hooks/useGiftFormOptions';
 import { useGiftsStore } from '../store/gifts.store';
@@ -38,9 +39,13 @@ type Mode = 'PURCHASED' | 'GIVEN';
 export function GivenGiftScreen() {
   const profile = useAuthStore((s) => s.profile);
   const { giftId } = useLocalSearchParams<{ giftId?: string }>();
-  const { gift, isLoading, errorMessage, reload } = useGift(giftId ? profile : null, giftId);
+  const { gift, isLoading, errorMessage, reload } = useGift(
+    profile?.serverUserId ? profile : null,
+    giftId,
+  );
 
   if (!profile) return <Loading />;
+  if (!profile.serverUserId) return <Redirect href="/(auth)/login" />;
   if (giftId) {
     if (isLoading) return <Loading />;
     const canRecord = gift ? getTransitionPath(gift.status, 'GIVEN') : null;
@@ -56,7 +61,13 @@ export function GivenGiftScreen() {
       );
     }
   }
-  return <GivenGiftForm profile={profile} gift={gift} />;
+  return (
+    <GivenGiftForm
+      key={profile.dbName + '/' + (giftId ?? 'new')}
+      profile={profile}
+      gift={giftId ? gift : null}
+    />
+  );
 }
 
 interface FormProps {
@@ -75,6 +86,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
   const [recipientId, setRecipientId] = useState(params.recipientId ?? '');
   const [occurrenceId, setOccurrenceId] = useState(params.occurrenceId ?? '');
   const [name, setName] = useState('');
+  const [category, setCategory] = useState('');
   const [dateText, setDateText] = useState(isoToDisplay(todayIso()));
   const [amountText, setAmountText] = useState('');
   const [extraText, setExtraText] = useState('');
@@ -82,7 +94,6 @@ function GivenGiftForm({ profile, gift }: FormProps) {
   const [note, setNote] = useState(gift?.note ?? '');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [isLimitReached, setIsLimitReached] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const operationId = useRef(newOperationId('idea'));
 
@@ -103,7 +114,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
   const dateLabel = isGiven ? 'Ngày tặng' : 'Ngày mua';
   const saveTitle = isGiven ? 'Lưu – đánh dấu đã tặng' : 'Lưu – đánh dấu đã mua';
 
-  async function handleSave() {
+  async function handleSave(duplicateConfirmed = false) {
     const errors: Record<string, string> = {};
     const date = displayToIso(dateText);
     if (!date) errors.date = 'Ngày chưa hợp lệ. Hãy nhập theo dạng 03/11/2026.';
@@ -126,6 +137,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
     try {
       if (gift) {
         await transition(profile, gift.id, {
+          duplicateConfirmed,
           to: mode,
           date,
           amountVnd,
@@ -134,12 +146,13 @@ function GivenGiftForm({ profile, gift }: FormProps) {
           note: note.trim() || null,
         });
       } else {
-        const result = await createGivenGift(
+        await createGivenGift(
           profile,
           {
             recipientId,
             occurrenceId: occurrenceId || null,
             name: trimmedName,
+            category: category.trim() || null,
             givenOn: date,
             amountVnd,
             extraVnd,
@@ -147,15 +160,16 @@ function GivenGiftForm({ profile, gift }: FormProps) {
             note: note.trim() || null,
           },
           operationId.current,
+          duplicateConfirmed,
         );
-        if (result === 'limit-reached') {
-          setIsLimitReached(true);
-          setIsSaving(false);
-          return;
-        }
       }
       router.back();
-    } catch {
+    } catch (error) {
+      if (error instanceof DuplicateGiftError) {
+        if (await confirmDuplicates(error.matches)) await handleSave(true);
+        else setIsSaving(false);
+        return;
+      }
       setSubmitError('Không thể lưu. Vui lòng thử lại.');
       setIsSaving(false);
     }
@@ -214,6 +228,12 @@ function GivenGiftForm({ profile, gift }: FormProps) {
                 placeholder="Ví dụ: Bộ ấm trà gốm men lam"
                 maxLength={200}
                 error={fieldErrors.name}
+              />
+              <TextField
+                label="Danh mục"
+                value={category}
+                onChangeText={setCategory}
+                maxLength={80}
               />
             </>
           )}
@@ -279,18 +299,6 @@ function GivenGiftForm({ profile, gift }: FormProps) {
             placeholder="Nơi mua, bảo hành…"
             multiline
           />
-          {isLimitReached ? (
-            <View style={styles.limit}>
-              <Text style={styles.limitText}>
-                Bạn đã hết lượt dùng thử cho ý tưởng quà. Đăng nhập để lưu thêm không giới hạn.
-              </Text>
-              <Button
-                title="Đăng nhập"
-                variant="secondary"
-                onPress={() => router.push('/(auth)/login')}
-              />
-            </View>
-          ) : null}
           {submitError ? <Text style={styles.error}>{submitError}</Text> : null}
         </ScrollView>
         <View style={styles.footer}>
@@ -322,11 +330,4 @@ const styles = StyleSheet.create({
     borderTopColor: colors.borderSoft,
     backgroundColor: colors.background,
   },
-  limit: {
-    gap: spacing.sm + 4,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    backgroundColor: colors.warningSoft,
-  },
-  limitText: { fontFamily: fonts.medium, fontSize: fontSize.base, color: colors.warningText },
 });

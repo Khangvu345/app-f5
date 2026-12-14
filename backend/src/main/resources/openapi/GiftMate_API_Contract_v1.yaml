@@ -8,11 +8,11 @@ info:
     MVP lưu dữ liệu quà tặng trong SQLite theo hồ sơ trên thiết bị, kể cả Free;
     các endpoint CRUD cloud dưới đây là hợp đồng dự kiến, không thuộc đường chạy MVP.
     ID là BIGINT, truyền qua API dưới dạng chuỗi chữ số. Tiền VND NUMERIC(18,2).
-    Ngày giờ ISO 8601 theo Asia/Ho_Chi_Minh. Xóa mềm (deleted_at), DELETE trả 204.
+    Ngày giờ ISO 8601. DELETE trả 204 khi thành công.
     Nhóm AI (UC-14/UC-15) có trong contract để đủ map 16 UC nhưng CHƯA TRIỂN KHAI
     ở đợt này (phát triển sau, Q3) — gọi endpoint AI trước khi triển khai sẽ trả 501.
     V1 cấp và thu hồi Premium thủ công qua PATCH /admin/users/{id}/plan. Trial tự hết hạn để sau v1.
-    OAuth chỉ Google + Apple (Q2: bỏ Facebook khỏi UC-01, enum authProvider giữ EMAIL/GOOGLE/APPLE, không sửa DB).
+    UC-01 mở đăng nhập email và Google. Apple tạm dừng, giữ dữ liệu tài khoản cũ.
   license:
     name: Chưa công bố — nội bộ dự án GiftMate
     identifier: LicenseRef-Proprietary
@@ -53,7 +53,7 @@ paths:
       description: >
         UC-01. Tạo tài khoản EMAIL (authProvider=EMAIL). Email phải duy nhất;
         trùng email trả 409. Backend hiện lưu tài khoản với role USER, status ACTIVE
-        và planType FREE mặc định; user_settings thuộc hợp đồng dự kiến.
+        và planType FREE mặc định.
       security: []
       requestBody:
         required: true
@@ -78,9 +78,8 @@ paths:
       operationId: loginUser
       summary: Đăng nhập bằng email/mật khẩu
       description: >
-        UC-01. Sai email hoặc sai mật khẩu trả 401 (không phân biệt lý do).
-        Hiện trả accessToken, tokenType, expiresIn và user; refresh token
-        dự kiến do issue #13 hoàn thiện.
+        UC-01. Sai email hoặc sai mật khẩu trả cùng mã 401 INVALID_CREDENTIALS.
+        Trả accessToken, refreshToken, tokenType, expiresIn và user.
       security: []
       requestBody:
         required: true
@@ -99,14 +98,48 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /auth/oauth/google/config:
+    get:
+      tags: [Auth]
+      operationId: getGoogleSignInConfig
+      summary: Lấy Web client ID công khai để mở Google Sign-In
+      description: >
+        UC-01. Mobile có thể gọi trước đăng nhập nếu chưa cấu hình Web client ID.
+        Chỉ trả mã công khai dùng làm audience. Không tạo phiên hoặc trả bí mật.
+      security: []
+      responses:
+        '200':
+          description: Web client ID của Google đã cấu hình
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [webClientId]
+                additionalProperties: false
+                properties:
+                  webClientId:
+                    type: string
+                    pattern: '^[a-zA-Z0-9_-]+[.]apps[.]googleusercontent[.]com$'
+                    example: 123456789-example.apps.googleusercontent.com
+        '503':
+          description: GOOGLE_CLIENT_ID để trống hoặc sai định dạng (OAUTH_NOT_CONFIGURED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: OAUTH_NOT_CONFIGURED
+                message: Đăng nhập này chưa được cấu hình.
+                details: []
   /auth/oauth/{provider}:
     post:
       tags: [Auth]
       operationId: oauthLogin
-      summary: Đăng nhập bằng tài khoản Google hoặc Apple
+      summary: Đăng nhập bằng tài khoản Google
       description: >
-        UC-01. Chỉ hỗ trợ GOOGLE và APPLE. Xác minh ID token với audience
-        đã cấu hình. Apple yêu cầu nonce gốc có SHA-256 hex khớp nonce claim.
+        UC-01. Xác minh ID token của Google với Web client ID đã cấu hình.
+        ID token không hợp lệ trả 401 INVALID_ID_TOKEN.
+        Apple tạm dừng. Client cũ gửi apple với idToken nhận 503 OAUTH_NOT_CONFIGURED.
         Provider không phân biệt chữ hoa thường. Email trùng tài khoản khác trả
         409 EMAIL_ALREADY_USED; không tự liên kết.
         Body chứa idToken do nhà cung cấp cấp. Lần đầu đăng nhập tạo user và
@@ -138,15 +171,25 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          description: Google chưa cấu hình hoặc phương thức Apple đang tạm dừng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: OAUTH_NOT_CONFIGURED
+                message: Đăng nhập này chưa được cấu hình.
+                details: []
   /auth/refresh:
     post:
       tags: [Auth]
       operationId: refreshToken
       summary: Đổi refresh token lấy access token mới
       description: >
-        Dự kiến theo issue #13; chưa triển khai. UC-01, Q6. Server chỉ lưu hash SHA-256 của refresh token (bảng refresh_tokens),
+        UC-01. Server chỉ lưu hash SHA-256 của refresh token (bảng refresh_tokens),
         không lưu token gốc. Refresh thành công: thu hồi token cũ (revoked_at) và
-        cấp refresh token mới (xoay vòng). Token hết hạn hoặc đã thu hồi trả 401.
+        cấp refresh token mới (xoay vòng). Token sai, hết hạn hoặc đã thu hồi trả 401 INVALID_REFRESH_TOKEN.
         Refresh token hết hạn sau 30 ngày.
       security: []
       requestBody:
@@ -172,7 +215,7 @@ paths:
       operationId: logoutUser
       summary: Đăng xuất, thu hồi refresh token
       description: >
-        Dự kiến theo issue #13; chưa triển khai. UC-02. Thu hồi refresh token gửi kèm (nếu có) và kết thúc phiên. Access token
+        UC-02. Thu hồi refresh token gửi kèm nếu thuộc tài khoản hiện tại; thao tác có thể lặp lại. Access token
         còn hạn vẫn dùng được tới khi hết TTL 1h (không có blacklist ở v1).
       requestBody:
         required: false
@@ -223,9 +266,8 @@ paths:
       operationId: getMe
       summary: Lấy hồ sơ của mình
       description: >
-        UC-02. Backend hiện trả id, email, displayName, role, status và planType.
-        Các trường cài đặt tùy chọn timezone, locale và currency thuộc hợp đồng dự kiến.
-        Không có trường avatar (D11: v2.2 không có cột avatar).
+        UC-02. Trả thông tin tài khoản và khả năng xác nhận xóa bằng mật khẩu.
+        Cài đặt thiết bị nằm trong SQLite của hồ sơ trên máy.
       responses:
         '200':
           description: Hồ sơ hiện tại
@@ -240,8 +282,7 @@ paths:
       operationId: updateMe
       summary: Cập nhật tên hiển thị
       description: >
-        UC-02. Chỉ đổi được displayName (cột user_settings.displayName).
-        Các cài đặt khác đổi qua PATCH /users/me/settings.
+        UC-02. Chỉ đổi được displayName của tài khoản. Các tùy chọn thiết bị lưu trong SQLite.
       requestBody:
         required: true
         content:
@@ -264,10 +305,12 @@ paths:
       operationId: deleteMe
       summary: Xóa tài khoản vĩnh viễn
       description: >
-        UC-03, D14. Bắt buộc gửi mật khẩu hiện tại trong body để xác nhận
-        (v1 chưa có hạ tầng OTP nên chỉ dùng mật khẩu). Sai mật khẩu trả 401
-        và hủy tiến trình. Xóa mềm trước (deleted_at), dữ liệu liên quan
-        cascade theo FK; tài khoản chuyển status DELETED.
+        UC-03. Xóa tài khoản email bằng mật khẩu hiện tại và deletionSecret ngẫu nhiên.
+        Sai mật khẩu trả 401 WRONG_PASSWORD và giữ tài khoản; tài khoản không có
+        mật khẩu trả 409 PASSWORD_NOT_AVAILABLE. Xóa mềm tài khoản, loại bỏ thông tin
+        nhận dạng cá nhân và thu hồi phiên; bản ghi tombstone còn lại đánh dấu DELETED.
+        Khi mất phản hồi, dùng secret
+        để đối soát trước khi dọn hồ sơ và lịch của tài khoản trên máy.
       requestBody:
         required: true
         content:
@@ -281,14 +324,17 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /users/me/password:
     patch:
       tags: [Tài khoản]
       operationId: changePassword
       summary: Đổi mật khẩu
       description: >
-        UC-02. Mật khẩu cũ không đúng trả 400. Tài khoản đăng nhập bằng OAuth
-        (không có password_hash) đổi mật khẩu trả 409.
+        UC-02. Mật khẩu cũ không đúng trả 400 WRONG_PASSWORD; tài khoản không có
+        mật khẩu trả 409 PASSWORD_NOT_AVAILABLE. Đổi thành công thu hồi refresh token
+        của tài khoản; access token hiện có còn hiệu lực đến hết hạn.
       requestBody:
         required: true
         content:
@@ -310,11 +356,9 @@ paths:
       operationId: exportMe
       summary: Xuất dữ liệu cá nhân (JSON)
       description: >
-        UC-03. Xuất toàn bộ dữ liệu của user (hồ sơ, người nhận, sự kiện, quà,
-        chi phí, ngân sách) dạng JSON. Q8: v1 chỉ JSON, format=pdf trả 400
-        (mã EXPORT_FORMAT_NOT_SUPPORTED). UC-03 nhắc xác nhận bằng mật khẩu/OTP:
-        v1 chưa có hạ tầng OTP nên dùng xác nhận mật khẩu qua header
-        X-Confirm-Password (không bắt buộc ở v1, ghi nhận để làm sau).
+        UC-03. Server chỉ xuất thông tin tài khoản được phép. FE cần ghép dữ liệu
+        quà và cài đặt của đúng hồ sơ từ SQLite trên máy; không gửi dữ liệu quà lên
+        server. Chỉ hỗ trợ JSON; định dạng khác trả 400 EXPORT_FORMAT_NOT_SUPPORTED.
       parameters:
         - name: format
           in: query
@@ -340,9 +384,8 @@ paths:
       operationId: getMySettings
       summary: Lấy cài đặt của mình
       description: >
-        UC-02. Trả toàn bộ hàng user_settings (múi giờ, ngôn ngữ, tiền tệ,
-        giờ nhắc mặc định, các mốc nhắc, bật/tắt thông báo, ẩn quà ở màn hình
-        khóa, bật AI, gói hiện tại).
+        UC-02. Chỉ trả displayName và planType của tài khoản trên server. Múi giờ,
+        ngôn ngữ, tiền tệ và tùy chọn nhắc thuộc SQLite của hồ sơ trên thiết bị.
       responses:
         '200':
           description: Cài đặt hiện tại
@@ -352,31 +395,30 @@ paths:
                 $ref: '#/components/schemas/UserSettings'
         '401':
           $ref: '#/components/responses/Unauthorized'
-    patch:
-      tags: [Cài đặt]
-      operationId: updateMySettings
-      summary: Cập nhật cài đặt
+  /users/deletion-status:
+    post:
+      tags: [Tài khoản]
+      operationId: getDeletionStatus
+      summary: Đối soát kết quả xóa tài khoản
       description: >
-        UC-02. Chỉ cập nhật các trường gửi kèm. defaultReminderOffsets chỉ
-        nhận các mốc 14, 7, 3, 1, 0. planType không đổi qua endpoint này
-        (đổi gói do Admin cấp qua UC-16).
+        Dùng secret đã tạo cho lần xóa khi mất phản hồi. true chứng minh giao dịch
+        xóa đã hoàn tất; false không chứng minh thất bại vì yêu cầu có thể đang xử lý.
+      security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UserSettingsUpdate'
+              $ref: '#/components/schemas/DeletionStatusRequest'
       responses:
         '200':
-          description: Cập nhật xong
+          description: Kết quả đối soát
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/UserSettings'
+                $ref: '#/components/schemas/DeletionStatus'
         '400':
           $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
   /recipients:
     get:
       tags: [Người nhận]
@@ -1512,8 +1554,9 @@ paths:
       summary: Thêm ý tưởng quà
       description: >
         UC-11. Tên và recipientId bắt buộc. productUrl phải đúng định dạng URL
-        (sai trả 400). Trạng thái ban đầu IDEA. Đây là hợp đồng cloud dự kiến;
-        MVP lưu SQLite, khách có 5 lượt lưu thủ công cộng dồn và Free mở chức năng cơ bản.
+        http/https (sai trả 400). Trạng thái ban đầu IDEA. Đây là API cloud;
+        MVP vẫn lưu dữ liệu theo hồ sơ SQLite trên thiết bị. Khách tạo ý tưởng
+        thủ công qua SQLite có 5 lượt cộng dồn; Free đã xác thực không bị giới hạn.
       requestBody:
         required: true
         content:
@@ -1531,16 +1574,14 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
   /gifts/{id}:
     get:
       tags: [Quà và chi]
       operationId: getGift
       summary: Lấy 1 món quà
       description: >
-        UC-11. Kèm actualSpend (chi thực tế = SUM expenses qua view
-        v_gift_actual_spend; không lưu cột actual_amount ở gifts).
+        UC-11. Tính tổng thực chi riêng theo từng mã tiền trong actualSpendByCurrency
+        từ public.v_actual_expenses. actualSpend có giá trị khi có đúng một loại tiền.
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
@@ -1603,10 +1644,10 @@ paths:
       summary: Chuyển trạng thái quà
       description: >
         UC-12. Vòng đời duy nhất: IDEA → CONSIDERING → SELECTED → PURCHASED →
-        GIVEN (+ RETURNED/CANCELLED). Chuyển sai bị chặn 409 (trigger DB
-        trg_gift_status_transition là lưới cuối, app cũng phải chặn ở UI).
-        Chuyển sang PURCHASED bắt buộc có purchasedOn; chuyển sang GIVEN
-        nên có givenOn. Hợp lệ: IDEA→CONSIDERING/SELECTED/CANCELLED,
+        GIVEN (+ RETURNED/CANCELLED). Chuyển sai bị chặn 409; trigger
+        public.check_gift_status là lưới cuối. Gửi lại trạng thái hiện tại là
+        thao tác không đổi. Chuyển sang PURCHASED bắt buộc có purchasedOn;
+        chuyển sang GIVEN nên có givenOn. Hợp lệ: IDEA→CONSIDERING/SELECTED/CANCELLED,
         CONSIDERING→IDEA/SELECTED/CANCELLED, SELECTED→CONSIDERING/PURCHASED/CANCELLED,
         PURCHASED→GIVEN/RETURNED/CANCELLED, GIVEN→RETURNED.
       parameters:
@@ -1638,9 +1679,10 @@ paths:
       operationId: checkDuplicateGift
       summary: Kiểm tra trùng quà đã tặng
       description: >
-        UC-13. Đối soát tên/danh mục quà mới với lịch sử quà đã tặng của
-        người nhận đó (so khớp name_normalized). Trả danh sách các món đã tặng
-        trước đây kèm ngày tặng để user chọn tiếp tục lưu hay hủy.
+        UC-13. Đối soát name_normalized trong lịch sử đã tặng của đúng người
+        nhận; nếu gửi category thì chỉ khớp cùng danh mục (không phân biệt hoa
+        thường). Trả các món phù hợp kèm ngày tặng để người dùng chọn tiếp tục
+        lưu hoặc hủy; endpoint kiểm tra không tự chặn thao tác lưu.
         Không trùng trả matches rỗng.
       parameters:
         - name: recipientId
@@ -1697,9 +1739,20 @@ paths:
       description: >
         UC-12. Ghi giá thực tế (amount >= 0, occurredAt bắt buộc). Khoản chi
         được cộng dồn vào tổng chi thực tế của ngân sách (UC-10) qua view,
-        chỉ khi isCountedInActualSpend=true.
+        chỉ khi isCountedInActualSpend=true. Bắt buộc gửi Idempotency-Key ổn
+        định cho một lần ghi; gửi lại cùng khóa và nội dung trả lại khoản chi
+        ban đầu, dùng khóa đó với nội dung khác trả 409. Nếu bỏ occurrenceId,
+        kế thừa occurrenceId của quà; nếu gửi cả hai thì phải cùng một dịp.
       parameters:
         - $ref: '#/components/parameters/IdParam'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Khóa ổn định cho lần ghi nhận chi phí này, tối đa 100 ký tự.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
       requestBody:
         required: true
         content:
@@ -1719,6 +1772,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /gifts/{id}/expenses/{expenseId}:
     get:
       tags: [Quà và chi]
@@ -2171,7 +2226,16 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
     Unauthorized:
-      description: Chưa đăng nhập hoặc token hết hạn/sai
+      description: >
+        Thiếu Bearer token, token không hợp lệ hoặc hết hạn trả UNAUTHENTICATED
+        kèm header WWW-Authenticate. Tài khoản không hoạt động có thể trả
+        ACCOUNT_INACTIVE. Các mã xác thực khác được mô tả tại từng thao tác.
+      headers:
+        WWW-Authenticate:
+          description: Bearer challenge khi yêu cầu không xác thực được bằng access token.
+          schema:
+            type: string
+            example: Bearer
       content:
         application/json:
           schema:
@@ -2217,7 +2281,7 @@ components:
       properties:
         code:
           type: string
-          description: Mã lỗi, vd VALIDATION_ERROR, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, AI_QUOTA_EXCEEDED, AI_NOT_IMPLEMENTED, EXPORT_FORMAT_NOT_SUPPORTED, RECIPIENT_LIMIT_REACHED
+          description: Mã lỗi, vd VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, AI_QUOTA_EXCEEDED, AI_NOT_IMPLEMENTED, EXPORT_FORMAT_NOT_SUPPORTED, RECIPIENT_LIMIT_REACHED
           example: VALIDATION_ERROR
         message:
           type: string
@@ -2238,10 +2302,20 @@ components:
     RegisterRequest:
       type: object
       required: [email, password]
-      description: Cần displayName hoặc alias tương thích fullName; ưu tiên displayName cho client mới.
-      anyOf:
-        - required: [displayName]
-        - required: [fullName]
+      description: >
+        Client mới gửi displayName. Server chỉ dùng fullName từ client cũ khi request
+        không có trường displayName. Nếu có displayName, server luôn dùng giá trị này
+        dù thứ tự các trường thay đổi. Giá trị null, rỗng hoặc chỉ có khoảng trắng trả 400 VALIDATION_ERROR.
+      if:
+        not:
+          required: [displayName]
+      then:
+        required: [fullName]
+        properties:
+          fullName:
+            minLength: 1
+            maxLength: 100
+            pattern: '[^ \t\r\n\f]'
       properties:
         email:
           type: string
@@ -2256,12 +2330,13 @@ components:
           description: Mật khẩu từ 8 đến 72 ký tự và tối đa 72 byte UTF-8.
         displayName:
           type: string
+          minLength: 1
           maxLength: 100
+          pattern: '[^ \t\r\n\f]'
           example: Khánh
         fullName:
           type: string
-          maxLength: 100
-          description: Alias tương thích cho displayName trong request cũ.
+          description: Tên tương thích cho request cũ khi không có displayName.
     LoginRequest:
       type: object
       required: [email, password]
@@ -2279,28 +2354,26 @@ components:
       properties:
         idToken:
           type: string
-          description: ID token do Google hoặc Apple cấp sau khi user đăng nhập trên app
-        nonce:
-          type: string
-          description: Bắt buộc với Apple; SHA-256 của nonce gốc dạng hex phải khớp nonce claim trong ID token.
+          description: ID token do Google cấp sau khi người dùng đăng nhập trên app
     RefreshTokenRequest:
       type: object
       required: [refreshToken]
       properties:
         refreshToken:
           type: string
+          minLength: 1
           description: Refresh token nhận được lúc đăng nhập (server chỉ lưu hash SHA-256)
     AuthResponse:
       type: object
-      description: Backend trả accessToken, tokenType, expiresIn và user; refreshToken dự kiến trong issue #13.
-      required: [accessToken, tokenType, expiresIn, user]
+      description: Token và hồ sơ sau đăng ký, đăng nhập hoặc refresh.
+      required: [accessToken, refreshToken, tokenType, expiresIn, user]
       properties:
         accessToken:
           type: string
           description: JWT access token, TTL 1h
         refreshToken:
           type: string
-          description: Dự kiến issue #13; refresh token hết hạn sau 30 ngày và xoay vòng mỗi lần refresh
+          description: Refresh token hết hạn sau 30 ngày và xoay vòng mỗi lần refresh
         tokenType:
           type: string
           example: Bearer
@@ -2434,10 +2507,8 @@ components:
               serverId: {$ref: '#/components/schemas/ServerId'}
     UserProfile:
       type: object
-      description: >
-        Hồ sơ tài khoản cho GET /users/me và phản hồi auth. Các trường cài đặt
-        tùy chọn thuộc hợp đồng dự kiến, chưa có trong DTO hiện tại.
-      required: [id, email, displayName, role, status, planType]
+      description: Hồ sơ tài khoản cho GET /users/me và phản hồi auth.
+      required: [id, email, displayName, role, status, planType, canDeleteWithPassword]
       properties:
         id:
           $ref: '#/components/schemas/ServerId'
@@ -2445,11 +2516,6 @@ components:
           type: [string, "null"]
           format: email
           description: NULL với tài khoản chỉ đăng nhập OAuth chưa nhập email
-        authProvider:
-          type: [string, "null"]
-          enum: [EMAIL, GOOGLE, APPLE, null]
-          description: >
-            Cách đăng nhập (bảng users.authProvider, Q2: không có FACEBOOK)
         displayName:
           type: string
           maxLength: 100
@@ -2462,23 +2528,16 @@ components:
         planType:
           type: string
           enum: [FREE, PREMIUM]
-        timezone:
-          type: string
-          example: Asia/Ho_Chi_Minh
-        locale:
-          type: string
-          example: vi
-        currency:
-          type: string
-          example: VND
-        createdAt:
-          type: string
-          format: date-time
+        canDeleteWithPassword:
+          type: boolean
+          description: Tài khoản có mật khẩu để xác nhận xóa trong giai đoạn 1.
     UserUpdate:
       type: object
+      required: [displayName]
       properties:
         displayName:
           type: string
+          minLength: 1
           maxLength: 100
     ChangePasswordRequest:
       type: object
@@ -2491,110 +2550,54 @@ components:
           type: string
           format: password
           minLength: 8
+          maxLength: 72
+          description: Tối đa 72 byte UTF-8.
     DeleteAccountRequest:
       type: object
-      required: [password]
+      required: [password, deletionSecret]
       properties:
         password:
           type: string
           format: password
-          description: Mật khẩu hiện tại để xác nhận xóa tài khoản (D14, v1 chưa có OTP)
+          description: Mật khẩu hiện tại để xác nhận xóa tài khoản email.
+        deletionSecret:
+          $ref: '#/components/schemas/DeletionSecret'
+    DeletionSecret:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      description: 32 byte ngẫu nhiên an toàn mã hóa hex chữ thường, riêng cho lần xóa.
+    DeletionStatusRequest:
+      type: object
+      required: [deletionSecret]
+      properties:
+        deletionSecret:
+          $ref: '#/components/schemas/DeletionSecret'
+    DeletionStatus:
+      type: object
+      required: [deleted]
+      properties:
+        deleted:
+          type: boolean
     UserSettings:
       type: object
-      description: Map 1-1 bảng user_settings
-      required: [displayName, timezone, locale, currency, defaultReminderTime, defaultReminderOffsets, notificationsEnabled, hideGiftOnLockscreen, aiEnabled, planType]
+      description: Thông tin tài khoản trên server; tùy chọn thiết bị lưu cục bộ.
+      required: [displayName, planType]
       properties:
         displayName:
           type: string
           maxLength: 100
-        timezone:
-          type: string
-          default: Asia/Ho_Chi_Minh
-          example: Asia/Ho_Chi_Minh
-        locale:
-          type: string
-          default: vi
-          example: vi
-        currency:
-          type: string
-          minLength: 3
-          maxLength: 3
-          default: VND
-          example: VND
-        defaultReminderTime:
-          type: string
-          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
-          default: '09:00'
-          description: Giờ nhắc mặc định, định dạng HH:mm
-          example: '09:00'
-        defaultReminderOffsets:
-          type: array
-          description: Các mốc nhắc mặc định (số ngày trước sự kiện)
-          default: [14, 7, 3, 1, 0]
-          items:
-            type: integer
-            enum: [14, 7, 3, 1, 0]
-        notificationsEnabled:
-          type: boolean
-          default: true
-        hideGiftOnLockscreen:
-          type: boolean
-          default: true
-        aiEnabled:
-          type: boolean
-          default: true
         planType:
           type: string
           enum: [FREE, PREMIUM]
-    UserSettingsUpdate:
-      type: object
-      properties:
-        timezone:
-          type: string
-        locale:
-          type: string
-        currency:
-          type: string
-          minLength: 3
-          maxLength: 3
-        defaultReminderTime:
-          type: string
-          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
-        defaultReminderOffsets:
-          type: array
-          items:
-            type: integer
-            enum: [14, 7, 3, 1, 0]
-        notificationsEnabled:
-          type: boolean
-        hideGiftOnLockscreen:
-          type: boolean
-        aiEnabled:
-          type: boolean
     ExportData:
       type: object
-      description: Toàn bộ dữ liệu cá nhân của user, xuất dạng JSON (UC-03)
+      description: Phần tài khoản server xuất; mobile ghép dữ liệu hồ sơ cục bộ.
+      required: [user, settings, exportedAt]
       properties:
         user:
           $ref: '#/components/schemas/UserProfile'
         settings:
           $ref: '#/components/schemas/UserSettings'
-        recipients:
-          type: array
-          items:
-            $ref: '#/components/schemas/Recipient'
-        events:
-          type: array
-          items:
-            $ref: '#/components/schemas/Event'
-        gifts:
-          type: array
-          items:
-            $ref: '#/components/schemas/Gift'
-        budgets:
-          type: array
-          items:
-            $ref: '#/components/schemas/Budget'
         exportedAt:
           type: string
           format: date-time
@@ -3366,9 +3369,9 @@ components:
     Gift:
       type: object
       description: >
-        Map 1-1 bảng gifts. actualSpend suy ra từ view v_gift_actual_spend
+        Map 1-1 bảng gifts. actualSpend suy ra từ view public.v_actual_expenses
         (SUM expenses), không phải cột của gifts.
-      required: [id, recipientId, name, source, status]
+      required: [id, recipientId, name, source, status, actualSpendByCurrency]
       properties:
         id:
           $ref: '#/components/schemas/ServerId'
@@ -3431,7 +3434,13 @@ components:
           description: Cảm nhận sau khi tặng
         actualSpend:
           type: [number, "null"]
-          description: Chi thực tế = SUM(expenses) qua view v_gift_actual_spend
+          description: Tổng chi nếu có đúng một mã tiền đủ điều kiện. Trả null khi có nhiều mã tiền hoặc chưa có khoản chi.
+        actualSpendByCurrency:
+          type: object
+          description: Tổng các khoản thực chi đủ điều kiện của quà, nhóm theo mã tiền. Trả đối tượng rỗng khi chưa có khoản chi đủ điều kiện.
+          additionalProperties:
+            type: number
+          example: { VND: 150000.00, USD: 12.50 }
         version:
           type: integer
           example: 1

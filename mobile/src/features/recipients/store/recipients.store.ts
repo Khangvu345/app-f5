@@ -18,6 +18,9 @@ interface RecipientsState {
   reset: () => void;
 }
 
+let requestVersion = 0;
+let profileName: string | null = null;
+
 const INITIAL = {
   items: [] as RecipientListItem[],
   status: 'idle' as ListStatus,
@@ -28,18 +31,25 @@ const INITIAL = {
 export const useRecipientsStore = create<RecipientsState>((set, get) => ({
   ...INITIAL,
   async load(profile) {
-    // Giữ danh sách cũ khi tải lại để không nhấp nháy.
-    if (get().status !== 'ready') set({ status: 'loading' });
+    const request = ++requestVersion;
+    if (profileName !== profile.dbName) {
+      profileName = profile.dbName;
+      set({ ...INITIAL, status: 'loading' });
+    } else if (get().status !== 'ready') set({ status: 'loading' });
     try {
       const items = await listRecipientItems(profile);
-      set({ items, status: 'ready' });
+      if (request === requestVersion) set({ items, status: 'ready' });
     } catch {
-      set({ status: 'error' });
+      if (request === requestVersion) set({ status: 'error' });
     }
   },
   setQuery: (query) => set({ query }),
   setRelationship: (relationship) => set({ relationship }),
-  reset: () => set(INITIAL),
+  reset: () => {
+    requestVersion++;
+    profileName = null;
+    set(INITIAL);
+  },
 }));
 
 /** Lọc theo tên (không phân biệt hoa thường, bỏ dấu cách thừa) và theo quan hệ. */

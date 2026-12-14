@@ -162,12 +162,12 @@ export function GiftCollectionScreen() {
             <GiftCard
               gift={item}
               onPress={() => router.push({ pathname: '/gifts/[id]', params: { id: item.id } })}
-              onChangeStatus={() => setSheetGift(item)}
+              onChangeStatus={profile.serverUserId ? () => setSheetGift(item) : undefined}
             />
           )}
         />
       )}
-      {sheetGift ? (
+      {profile.serverUserId && sheetGift ? (
         <GiftStatusSheet
           key={sheetGift.id}
           gift={sheetGift}
@@ -176,7 +176,7 @@ export function GiftCollectionScreen() {
           onRecordGiven={handleRecordGiven}
         />
       ) : null}
-      <FollowUpPrompt />
+      {profile.serverUserId ? <FollowUpPrompt /> : null}
     </Screen>
   );
 }

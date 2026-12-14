@@ -1,18 +1,41 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { NotificationPermissionSheet } from '@/features/notifications/components/NotificationPermissionSheet';
-import { useNotificationPrefsStore } from '@/features/notifications/store/notification-prefs.store';
+import {
+  readLocalAccountSettings,
+  saveLocalAccountSettings,
+} from '@/services/storage/local-storage';
+import { useAuthStore } from '@/store/auth.store';
 
 import { usePermissionPrompt } from '../hooks/usePermissionPrompt';
 
 /** SCR-01d: hiện trên Trang chủ ngay sau khi hoàn tất onboarding. */
 export function OnboardingPermissionPrompt() {
   const prompt = usePermissionPrompt();
-  const isPrivate = useNotificationPrefsStore((state) => state.isPrivate);
+  const profile = useAuthStore((state) => state.profile);
+  // Mặc định ẩn nội dung thông báo cho tới khi đọc được cài đặt của hồ sơ.
+  const [isPrivate, setPrivate] = useState(true);
 
   useEffect(() => {
-    void useNotificationPrefsStore.getState().load();
-  }, []);
+    if (!profile || !prompt.isVisible) return;
+    let isActive = true;
+    readLocalAccountSettings(profile)
+      .then((settings) => {
+        if (isActive) setPrivate(settings.notificationPrivacy);
+      })
+      .catch(() => undefined);
+    return () => {
+      isActive = false;
+    };
+  }, [profile, prompt.isVisible]);
+
+  const changePrivate = (value: boolean) => {
+    if (!profile) return;
+    setPrivate(value);
+    saveLocalAccountSettings(profile, { notificationPrivacy: value }).catch(() =>
+      setPrivate(!value),
+    );
+  };
 
   return (
     <NotificationPermissionSheet
@@ -21,7 +44,7 @@ export function OnboardingPermissionPrompt() {
       permission={prompt.permission}
       isPrivate={isPrivate}
       isRequesting={prompt.isRequesting}
-      onPrivateChange={(value) => void useNotificationPrefsStore.getState().setPrivate(value)}
+      onPrivateChange={changePrivate}
       onEnable={() => void prompt.enable()}
       onOpenSettings={() => {
         void prompt.openSettings();

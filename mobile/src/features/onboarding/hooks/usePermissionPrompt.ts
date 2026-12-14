@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { notificationScheduler } from '@/features/notifications/api/notification.scheduler';
 import { useNotificationPermission } from '@/features/notifications/hooks/useNotificationPermission';
-import { reconcileReminders } from '@/services/storage/local-storage';
+import { useAuthStore } from '@/store/auth.store';
 
+import { saveDefaultReminders } from '../api/onboarding.api';
 import { useOnboardingStore } from '../store/onboarding.store';
+
+/** Có quyền thông báo thì đặt lịch nhắc mặc định cho dịp vừa tạo ở onboarding (nếu có). */
+async function remindNewOccasion(eventId: string | null): Promise<void> {
+  const profile = useAuthStore.getState().profile;
+  if (!profile || !eventId) return;
+  await saveDefaultReminders(profile, eventId).catch(() => undefined);
+}
 
 /**
  * SCR-01d: sau onboarding, đề nghị bật thông báo ngay trên Trang chủ (người dùng đã thấy lợi ích).
@@ -27,8 +34,8 @@ export function usePermissionPrompt() {
     void refresh().then((current) => {
       if (!isActive) return;
       if (current.status === 'granted') {
-        void reconcileReminders(notificationScheduler).catch(() => undefined);
         useOnboardingStore.getState().setPermissionPrompt(null);
+        void remindNewOccasion(prompt.eventId);
         return;
       }
       setIsVisible(true);
@@ -39,15 +46,13 @@ export function usePermissionPrompt() {
   }, [prompt, refresh]);
 
   const enable = useCallback(async () => {
+    const eventId = prompt?.eventId ?? null;
     setIsRequesting(true);
     const next = await request();
+    if (next.status === 'granted') await remindNewOccasion(eventId);
     setIsRequesting(false);
-    if (next.status === 'granted') {
-      // Lịch nhắc mặc định đã lưu khi tạo dịp; giờ có quyền thì đặt lên hệ điều hành.
-      await reconcileReminders(notificationScheduler).catch(() => undefined);
-    }
     close();
-  }, [request, close]);
+  }, [prompt, request, close]);
 
   return {
     isVisible,

@@ -16,7 +16,6 @@ import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
 import { useNotificationPermission } from '../hooks/useNotificationPermission';
 import { useReminderSettings } from '../hooks/useReminderSettings';
-import { useNotificationPrefsStore } from '../store/notification-prefs.store';
 import type { SnoozeOption, SnoozeResult } from '../types/notifications.types';
 import { daysLabel, formatDayMonth, formatTimeInput, REMINDER_DAYS } from '../utils/reminderTime';
 
@@ -42,7 +41,6 @@ export function ReminderSettingsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const settings = useReminderSettings(id);
   const { permission, request, refresh, openSettings } = useNotificationPermission();
-  const isPrivate = useNotificationPrefsStore((state) => state.isPrivate);
   const [isSheetVisible, setSheetVisible] = useState(false);
   const [isRequesting, setRequesting] = useState(false);
 
@@ -180,11 +178,21 @@ export function ReminderSettingsScreen() {
                 />
               </View>
             ) : null}
+            {settings.notice === 'selection-limit' ? (
+              <Text style={styles.hint}>
+                Bạn đã chọn đủ số mốc có thể thêm. Bỏ chọn một mốc để chọn mốc khác.
+              </Text>
+            ) : null}
             {settings.notice === 'error' ? (
               <Text style={styles.error}>Không lưu được nhắc nhở. Vui lòng thử lại.</Text>
             ) : null}
             {settings.notice === 'permission-denied' ? (
               <Text style={styles.error}>Chưa bật thông báo nên chưa đặt được lịch nhắc.</Text>
+            ) : null}
+            {settings.notice === 'schedule-pending' ? (
+              <Text style={styles.error}>
+                Có lịch nhắc đang chờ hệ điều hành xác nhận. Vui lòng thử lưu lại sau.
+              </Text>
             ) : null}
 
             <Button
@@ -201,9 +209,9 @@ export function ReminderSettingsScreen() {
         isVisible={isSheetVisible}
         eventTitle={info?.title ?? ''}
         permission={permission}
-        isPrivate={isPrivate}
+        isPrivate={settings.isPrivate}
         isRequesting={isRequesting}
-        onPrivateChange={(value) => void useNotificationPrefsStore.getState().setPrivate(value)}
+        onPrivateChange={(value) => void settings.setPrivate(value)}
         onEnable={() => void handleEnable()}
         onOpenSettings={() => void openSettings()}
         onDismiss={() => setSheetVisible(false)}

@@ -4,7 +4,10 @@ export interface User {
   id: string;
   email: string | null;
   displayName: string;
+  role?: 'USER' | 'ADMIN';
+  status?: 'ACTIVE' | 'DISABLED' | 'DELETED';
   planType: 'FREE' | 'PREMIUM';
+  canDeleteWithPassword?: boolean;
 }
 
 export interface LoginPayload {
@@ -18,12 +21,15 @@ export interface RegisterPayload extends LoginPayload {
 
 export interface AuthResponse {
   accessToken: string;
+  refreshToken: string;
+  tokenType: 'Bearer';
   expiresIn: number;
   user: User;
 }
 
 export interface StoredSession {
   accessToken: string;
+  refreshToken?: string;
   expiresAt: number;
   user: User;
   pendingLink: boolean;

@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 import com.example.backend.auth.dto.AuthResponse;
+import com.example.backend.auth.dto.GoogleSignInConfig;
 import com.example.backend.auth.dto.LoginRequest;
 import com.example.backend.auth.dto.RegisterRequest;
 import com.example.backend.common.ApiException;
@@ -25,14 +26,16 @@ public class AuthService {
     private final TokenService tokenService;
     private final OAuthIdentityRepository identities;
     private final OAuthTokenVerifier verifier;
+    private final RefreshTokenService refreshTokens;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TokenService tokenService,
-            OAuthIdentityRepository identities, OAuthTokenVerifier verifier) {
+            OAuthIdentityRepository identities, OAuthTokenVerifier verifier, RefreshTokenService refreshTokens) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
         this.identities = identities;
         this.verifier = verifier;
+        this.refreshTokens = refreshTokens;
     }
 
     @Transactional
@@ -45,7 +48,7 @@ public class AuthService {
             throw emailTaken();
         }
 
-        User user = new User(email, passwordEncoder.encode(request.password()), request.fullName().trim());
+        User user = new User(email, passwordEncoder.encode(request.password()), request.displayName().trim());
         try {
             user = userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException ex) {
@@ -55,20 +58,26 @@ public class AuthService {
         return toResponse(user);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthResponse login(LoginRequest request) {
-        User user = userRepository.findByEmail(normalize(request.email()))
+        User user = userRepository.findByEmailForUpdate(normalize(request.email()))
                 .filter(found -> found.getPasswordHash() != null && passwordEncoder.matches(request.password(), found.getPasswordHash()))
                 .orElseThrow(() -> ApiException.unauthorized("INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng."));
         return toResponse(user);
     }
 
+    public GoogleSignInConfig googleConfig() {
+        return new GoogleSignInConfig(verifier.googleClientId());
+    }
+
     @Transactional
-    public AuthResponse oauth(String provider, String idToken, String nonce) {
-        Jwt jwt = verifier.verify(provider, idToken, nonce);
+    public AuthResponse oauth(String provider, String idToken) {
+        Jwt jwt = verifier.verify(provider, idToken);
         var existing = identities.findByProviderAndSubject(provider, jwt.getSubject());
         if (existing.isPresent()) {
-            return toResponse(existing.get().getUser());
+            User user = userRepository.findByIdForUpdate(existing.get().getUser().getId())
+                    .orElseThrow(() -> ApiException.unauthorized("ACCOUNT_INACTIVE", "Tài khoản hiện không hoạt động."));
+            return toResponse(user);
         }
 
         // Only a verified email is eligible for storage, never automatic account linking.
@@ -88,14 +97,14 @@ public class AuthService {
         }
         String name = jwt.getClaimAsString("name");
         if (name == null || name.isBlank()) {
-            name = provider.equals("GOOGLE") ? "Google user" : "Apple user";
+            name = "Google user";
         }
         name = name.trim();
         if (name.length() > 100) {
             name = name.substring(0, 100);
         }
         try {
-            User user = userRepository.saveAndFlush(new User(email, null, name));
+            User user = userRepository.saveAndFlush(User.oauth(email, name, provider, jwt.getSubject()));
             identities.saveAndFlush(new OAuthIdentity(user, provider, jwt.getSubject()));
             return toResponse(user);
         } catch (DataIntegrityViolationException ex) {
@@ -105,12 +114,17 @@ public class AuthService {
         }
     }
 
+    @Transactional
+    public AuthResponse refresh(String token) {
+        return toResponse(refreshTokens.consume(token));
+    }
+
     private AuthResponse toResponse(User user) {
         if (!"ACTIVE".equals(user.getStatus())) {
             throw ApiException.unauthorized("ACCOUNT_INACTIVE", "Tài khoản hiện không hoạt động.");
         }
         String token = tokenService.generateAccessToken(user.getId(), user.getEmail());
-        return new AuthResponse(token, "Bearer", tokenService.accessTokenTtlSeconds(), UserResponse.from(user));
+        return new AuthResponse(token, refreshTokens.issue(user), "Bearer", tokenService.accessTokenTtlSeconds(), UserResponse.from(user));
     }
 
     private static String normalize(String email) {

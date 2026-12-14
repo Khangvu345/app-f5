@@ -71,7 +71,7 @@ export function GiftDetailScreen() {
 
   const current = gift;
   const occasion = formatOccasion(current.occasionTitle, current.occasionDate);
-  const canChange = getNextStatuses(current.status).length > 0;
+  const canChange = !!profile.serverUserId && getNextStatuses(current.status).length > 0;
   const canRecordGiven = (getTransitionPath(current.status, 'GIVEN')?.length ?? 0) > 0;
 
   async function handleSubmit(input: GiftTransitionInput) {
@@ -135,7 +135,13 @@ export function GiftDetailScreen() {
           {canChange ? (
             <Button title="Chuyển trạng thái" onPress={() => setIsSheetOpen(true)} />
           ) : null}
-          {canRecordGiven ? (
+          {canRecordGiven && !profile.serverUserId ? (
+            <Button
+              title="Đăng nhập để ghi nhận quà"
+              onPress={() => router.push('/(auth)/login')}
+            />
+          ) : null}
+          {canRecordGiven && profile.serverUserId ? (
             <Button
               title="Ghi nhận đã tặng"
               variant="secondary"
@@ -154,7 +160,7 @@ export function GiftDetailScreen() {
           <Button title="Xoá món quà" variant="danger" onPress={handleDelete} />
         </View>
       </ScrollView>
-      {isSheetOpen ? (
+      {profile.serverUserId && isSheetOpen ? (
         <GiftStatusSheet
           gift={current}
           onClose={() => setIsSheetOpen(false)}

@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 
-import { reconcileReminders } from '@/services/storage/local-storage';
+import { listReminderProfiles, reconcileReminders } from '@/services/storage/local-storage';
 import { useAuthStore } from '@/store/auth.store';
 
 import { configureNotificationHandler, notificationScheduler } from '../api/notification.scheduler';
-import { retryPendingCancellations } from '../api/reminders.api';
+import { refreshProfileReminders } from '../api/reminders.api';
 
 /**
  * Gắn một lần ở layout gốc sau khi có hồ sơ: bật handler hiển thị thông báo foreground, đặt lại các lịch
@@ -12,6 +13,7 @@ import { retryPendingCancellations } from '../api/reminders.api';
  */
 export function useReminderReconcile(): void {
   const profile = useAuthStore((state) => state.profile);
+  const restoredOtherProfiles = useRef(false);
 
   useEffect(() => {
     configureNotificationHandler();
@@ -19,10 +21,26 @@ export function useReminderReconcile(): void {
 
   useEffect(() => {
     if (!profile) return;
-    void reconcileReminders(notificationScheduler)
-      .then(() => retryPendingCancellations(profile))
-      .catch(() => {
-        // Lần sau khởi động sẽ thử lại; lượt chờ vẫn được giữ trong SQLite.
-      });
+    const refresh = async () => {
+      await reconcileReminders(notificationScheduler).catch(() => undefined);
+      await refreshProfileReminders(profile).catch(() => undefined);
+      if (Platform.OS !== 'android' || restoredOtherProfiles.current) return;
+
+      // Android can clear alarms for every profile when the app is force-stopped.
+      const profiles = await listReminderProfiles();
+      if (restoredOtherProfiles.current) return;
+      restoredOtherProfiles.current = true;
+      for (const other of profiles) {
+        if (other.dbName !== profile.dbName) {
+          await refreshProfileReminders(other).catch(() => undefined);
+        }
+      }
+    };
+    const run = () => void refresh().catch(() => undefined);
+    run();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') run();
+    });
+    return () => subscription.remove();
   }, [profile]);
 }

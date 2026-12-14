@@ -1,12 +1,47 @@
 import axios from 'axios';
 
 import { env } from '@/config/env';
-import { tokenStorage } from '@/services/storage/token-storage';
-import { toApiError } from '@/utils/api-error';
+import { ApiError, toApiError } from '@/utils/api-error';
 
-let unauthorizedHandler: ((token: string) => void) | null = null;
-export function setUnauthorizedHandler(handler: ((token: string) => void) | null) {
-  unauthorizedHandler = handler;
+export interface SessionCredentials {
+  generation: number;
+  revision: number;
+  userId: string;
+  accessToken: string;
+}
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    expectedUserId?: string;
+    expectedSession?: number;
+    skipSession?: boolean;
+    sessionCredentials?: SessionCredentials;
+    sessionRetried?: boolean;
+  }
+}
+
+interface SessionHandlers {
+  currentGeneration: () => number;
+  credentials: () => Promise<SessionCredentials | null>;
+  refresh: (credentials: SessionCredentials) => Promise<SessionCredentials | null>;
+  invalidate: (credentials: SessionCredentials) => Promise<void>;
+}
+
+let sessionHandlers: SessionHandlers | undefined;
+export function setSessionHandlers(handlers: SessionHandlers) {
+  sessionHandlers = handlers;
+}
+
+function sessionChanged() {
+  return new ApiError(
+    'Phiên đăng nhập đã thay đổi. Vui lòng thử lại.',
+    undefined,
+    'SESSION_CHANGED',
+  );
+}
+
+export function isBearerRejection(error: ApiError) {
+  return error.status === 401 && error.code === 'UNAUTHENTICATED';
 }
 
 export const apiClient = axios.create({
@@ -16,23 +51,68 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use(async (config) => {
-  // Authentication failures must never invalidate a previously active session.
-  if (!config.url?.startsWith('/auth/')) {
-    const token = await tokenStorage.getAccessToken();
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (config.skipSession) return config;
+  const generation = sessionHandlers?.currentGeneration();
+  const credentials = await sessionHandlers?.credentials();
+  if (
+    generation !== sessionHandlers?.currentGeneration() ||
+    (config.expectedUserId && credentials?.userId !== config.expectedUserId) ||
+    (config.expectedSession !== undefined && credentials?.generation !== config.expectedSession) ||
+    (config.sessionCredentials && credentials?.generation !== config.sessionCredentials.generation)
+  ) {
+    throw sessionChanged();
+  }
+  if (credentials) {
+    config.headers.set('Authorization', `Bearer ${credentials.accessToken}`);
+    config.sessionCredentials = credentials;
   }
   return config;
 });
 
 apiClient.interceptors.response.use(
-  (response) => response,
-  (error: unknown) => {
-    if (axios.isAxiosError(error) && error.response?.status === 401) {
-      const header = error.config?.headers?.Authorization;
-      if (typeof header === 'string' && header.startsWith('Bearer ')) {
-        unauthorizedHandler?.(header.slice(7));
+  (response) => {
+    const credentials = response.config.sessionCredentials;
+    if (credentials && credentials.generation !== sessionHandlers?.currentGeneration()) {
+      throw sessionChanged();
+    }
+    return response;
+  },
+  async (error: unknown) => {
+    const failure = toApiError(error);
+    const response = axios.isAxiosError(error) ? error.response : undefined;
+    const config = axios.isAxiosError(error) ? error.config : undefined;
+    const challenge =
+      response?.headers['www-authenticate'] ?? response?.headers['WWW-Authenticate'];
+    // Older servers used Spring's empty bearer rejection for expired access tokens.
+    if (
+      failure.status === 401 &&
+      !failure.code &&
+      typeof challenge === 'string' &&
+      /^Bearer\b/i.test(challenge)
+    ) {
+      failure.code = 'UNAUTHENTICATED';
+    }
+    const credentials = config?.sessionCredentials;
+    if (config && credentials) {
+      if (credentials.generation !== sessionHandlers?.currentGeneration()) throw sessionChanged();
+      if (failure.status === 401 && failure.code === 'ACCOUNT_INACTIVE') {
+        await sessionHandlers?.invalidate(credentials);
+      } else if (isBearerRejection(failure)) {
+        // A retry uses the captured generation, so it cannot cross accounts.
+        if (config.sessionRetried) {
+          await sessionHandlers?.invalidate(credentials);
+        } else {
+          const updated = await sessionHandlers?.refresh(credentials);
+          if (updated) {
+            return apiClient.request({
+              ...config,
+              sessionCredentials: updated,
+              sessionRetried: true,
+            });
+          }
+        }
       }
     }
-    return Promise.reject(toApiError(error));
+    throw failure;
   },
 );

@@ -26,7 +26,7 @@ class AuthJsonTest {
 
     @Test
     void acceptsCurrentAndLegacyRegistrationNames() {
-        assertEquals("Current", mapper.readValue("{\"displayName\":\"Current\"}", RegisterRequest.class).fullName());
-        assertEquals("Legacy", mapper.readValue("{\"fullName\":\"Legacy\"}", RegisterRequest.class).fullName());
+        assertEquals("Current", mapper.readValue("{\"displayName\":\"Current\"}", RegisterRequest.class).displayName());
+        assertEquals("Legacy", mapper.readValue("{\"fullName\":\"Legacy\"}", RegisterRequest.class).displayName());
     }
 }

@@ -1,6 +1,6 @@
 import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -8,7 +8,9 @@ import { Card } from '@/components/ui/Card';
 import { Divider } from '@/components/ui/Divider';
 import { Header } from '@/components/ui/Header';
 import { Screen } from '@/components/ui/Screen';
+import { ProfileDataActions } from '@/features/account/components/ProfileDataActions';
 import { getTrialUsage } from '@/services/storage/local-storage';
+import { refreshAccount } from '@/store/account-actions';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, spacing } from '@/theme';
 import type { TrialKind } from '@/types/local-storage';
@@ -23,6 +25,8 @@ const USAGE_ROWS: readonly { kind: TrialKind; label: string; limit: number }[] =
 
 export default function ProfileScreen() {
   const user = useAuthStore((state) => state.user);
+  const userId = user?.id;
+  const profile = useAuthStore((state) => state.profile);
   const logout = useAuthStore((state) => state.logout);
   const isPendingLink = useAuthStore((state) => state.pendingLink);
   const retryLink = useAuthStore((state) => state.retryLink);
@@ -32,7 +36,7 @@ export default function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
-      if (!user) {
+      if (!userId) {
         void getTrialUsage()
           .then((value) => {
             if (isActive) setUsage(value);
@@ -40,11 +44,15 @@ export default function ProfileScreen() {
           .catch(() => {
             if (isActive) setUsage(null);
           });
+      } else if (profile?.serverUserId === userId) {
+        void refreshAccount(profile).catch(() => {
+          // Keep the cached profile available while offline.
+        });
       }
       return () => {
         isActive = false;
       };
-    }, [user]),
+    }, [profile, userId]),
   );
 
   const handleRetry = async () => {
@@ -56,10 +64,18 @@ export default function ProfileScreen() {
     }
   };
 
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (e) {
+      Alert.alert('Đăng xuất', toApiError(e).message);
+    }
+  };
+
   return (
     <Screen isFlush edges={['left', 'right']}>
       <Header variant="bar" title="Cá nhân" />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.identity}>
           <Avatar name={user?.displayName ?? 'Khách'} size={64} />
           <View style={styles.identityText}>
@@ -70,6 +86,12 @@ export default function ProfileScreen() {
           </View>
         </View>
         <Text style={styles.muted}>Dữ liệu của bạn được lưu trên thiết bị này.</Text>
+        <Link href="/(app)/gifts" style={styles.link}>
+          Sổ quà
+        </Link>
+        <Link href="/(app)/budget" style={styles.link}>
+          Quản lý ngân sách
+        </Link>
         {!user && usage ? (
           <Card>
             <Text style={styles.cardTitle}>Lượt dùng thử đã sử dụng</Text>
@@ -90,16 +112,28 @@ export default function ProfileScreen() {
           <View style={styles.actions}>
             <Button title="Thử nhập lại dữ liệu" onPress={() => void handleRetry()} />
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Button title="Hủy phiên chờ" variant="secondary" onPress={() => void logout()} />
+            <Button title="Hủy phiên chờ" variant="secondary" onPress={() => void handleLogout()} />
           </View>
         ) : null}
-        {user ? (
-          <Button title="Đăng xuất" variant="secondary" onPress={() => void logout()} />
-        ) : (
+        {user && profile?.serverUserId === user.id ? (
+          <>
+            <Link href="/(app)/account/edit" style={styles.link}>
+              Chỉnh sửa thông tin
+            </Link>
+
+            {user.canDeleteWithPassword === true ? (
+              <Link href="/(app)/account/password" style={styles.link}>
+                Đổi mật khẩu
+              </Link>
+            ) : null}
+
+            <ProfileDataActions key={user.id} user={user} profile={profile} logout={logout} />
+          </>
+        ) : !isPendingLink ? (
           <Link href="/(auth)/login" style={styles.link}>
             Đăng nhập hoặc đăng ký
           </Link>
-        )}
+        ) : null}
       </ScrollView>
     </Screen>
   );

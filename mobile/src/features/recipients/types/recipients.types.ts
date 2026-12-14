@@ -30,7 +30,7 @@ export const AGE_GROUP_LABELS: Record<AgeGroup, string> = {
 export interface RecipientSummary {
   id: string;
   name: string;
-  relationship: Relationship;
+  relationship: Relationship | null;
 }
 
 /** Dịp gần nhất của một người nhận (từ sự kiện hoặc ngày sinh). */
@@ -47,7 +47,9 @@ export interface RecipientListItem extends RecipientSummary {
 
 export interface RecipientFormValues {
   name: string;
-  relationship: Relationship;
+  relationship: Relationship | null;
+  gender?: string;
+  occupations?: string[];
   ageGroup: AgeGroup | null;
   birthDay: string;
   birthMonth: string;
@@ -58,9 +60,12 @@ export interface RecipientFormValues {
 }
 
 export interface RecipientDetail extends RecipientSummary {
+  gender?: string;
+  occupations?: string[];
   ageGroup: AgeGroup | null;
   birthDay: number | null;
   birthMonth: number | null;
+  age: number | null;
   birthYear: number | null;
   notes: string | null;
   likes: string[];
@@ -73,7 +78,8 @@ export interface GivenGift {
   name: string;
   givenOn: string | null;
   occasion: string | null;
-  amount: number | null;
+  /** Giá mua thực tế ×100 theo đơn vị tiền tệ, giữ nguyên độ chính xác của SQLite. */
+  pricesByCurrency: Record<string, string>;
   note: string | null;
 }
 

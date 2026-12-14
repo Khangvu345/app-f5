@@ -1,3 +1,5 @@
+import type { BudgetSummary } from '@/types/budget';
+
 export type EventType =
   'BIRTHDAY' | 'ANNIVERSARY' | 'WEDDING' | 'GRADUATION' | 'HOLIDAY' | 'CUSTOM';
 export type OccasionType = 'BIRTHDAY' | 'ANNIVERSARY' | 'HOLIDAY' | 'OTHER';
@@ -54,6 +56,7 @@ export interface EventRecord extends RecurrenceRule {
   eventType: EventType;
   defaultBudget: number | null;
   notes: string;
+  timezone: string;
   recipients: EventRecipient[];
 }
 
@@ -75,6 +78,7 @@ export interface OccurrenceItem {
   eventType: EventType;
   date: string;
   status: OccurrenceStatus;
+  timezone: string;
   recipientNames: string[];
   primaryRecipientName: string;
   openTaskCount: number;
@@ -82,8 +86,7 @@ export interface OccurrenceItem {
 }
 
 export type CreateEventResult =
-  | { status: 'created'; eventId: string | null; isReminderSaved: boolean }
-  | { status: 'limit-reached' };
+  { status: 'created'; eventId: string | null } | { status: 'limit-reached' };
 
 export interface EventTask {
   id: string;
@@ -102,7 +105,9 @@ export interface GiftIdeaItem {
   recipientName: string;
 }
 
-export interface OccurrenceBudget {
+export interface OccurrenceBudget extends Partial<
+  Pick<BudgetSummary, 'budgetAmountX100' | 'actualSpendX100' | 'percent' | 'alert'>
+> {
   planned: number | null;
   spent: number;
 }

@@ -1,7 +1,15 @@
+import { isRunningInExpoGo } from 'expo';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
+import { Platform } from 'react-native';
 
-import { notificationScheduler, parseReminderRequest } from './notification.scheduler';
+import {
+  notificationScheduler,
+  parseReminderRequest,
+  REMINDER_CHANNEL_ID,
+} from './notification.scheduler';
 
+jest.mock('expo', () => ({ isRunningInExpoGo: jest.fn() }));
 jest.mock('expo-notifications', () => ({
   getAllScheduledNotificationsAsync: jest.fn(),
   getPermissionsAsync: jest.fn(),
@@ -33,6 +41,8 @@ beforeEach(() => {
   mocked.cancelScheduledNotificationAsync.mockResolvedValue(undefined);
 });
 
+afterEach(() => jest.restoreAllMocks());
+
 describe('parseReminderRequest', () => {
   it('nhận dữ liệu đúng dạng và từ chối dữ liệu sai', () => {
     expect(parseReminderRequest(request(null))).toEqual(request(null));
@@ -42,6 +52,37 @@ describe('parseReminderRequest', () => {
 });
 
 describe('ensureScheduled', () => {
+  it('dùng kênh mặc định trên Android Expo Go', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    jest.mocked(isRunningInExpoGo).mockReturnValue(true);
+
+    await expect(
+      notificationScheduler.ensureScheduled('op-1', request(futureFireAt())),
+    ).resolves.toBe(true);
+    expect(mocked.setNotificationChannelAsync).not.toHaveBeenCalled();
+    expect(mocked.scheduleNotificationAsync.mock.calls[0][0].trigger).toMatchObject({
+      type: 'date',
+      channelId: undefined,
+    });
+  });
+
+  it('dùng kênh nhắc riêng trong bản Android cài riêng', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    jest.mocked(isRunningInExpoGo).mockReturnValue(false);
+
+    await expect(
+      notificationScheduler.ensureScheduled('op-1', request(futureFireAt())),
+    ).resolves.toBe(true);
+    expect(mocked.setNotificationChannelAsync).toHaveBeenCalledWith(REMINDER_CHANNEL_ID, {
+      name: 'Nhắc nhở',
+      importance: AndroidImportance.DEFAULT,
+    });
+    expect(mocked.scheduleNotificationAsync.mock.calls[0][0].trigger).toMatchObject({
+      type: 'date',
+      channelId: REMINDER_CHANNEL_ID,
+    });
+  });
+
   it('đặt lịch với identifier = operationId', async () => {
     await expect(
       notificationScheduler.ensureScheduled('op-1', request(futureFireAt())),
@@ -66,11 +107,11 @@ describe('ensureScheduled', () => {
     expect(mocked.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
-  it('không có thời điểm nhắc tương lai thì chỉ lưu mốc', async () => {
-    await expect(notificationScheduler.ensureScheduled('op-1', request(null))).resolves.toBe(true);
+  it('không xác nhận lịch nếu giờ nhắc trống hoặc đã qua', async () => {
+    await expect(notificationScheduler.ensureScheduled('op-1', request(null))).resolves.toBe(false);
     await expect(
       notificationScheduler.ensureScheduled('op-2', request('2020-01-01T08:00')),
-    ).resolves.toBe(true);
+    ).resolves.toBe(false);
     expect(mocked.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
@@ -80,6 +121,35 @@ describe('ensureScheduled', () => {
     await expect(
       notificationScheduler.ensureScheduled('op-1', request(futureFireAt())),
     ).rejects.toThrow('os');
+  });
+});
+
+describe('restoreScheduled', () => {
+  it('đăng ký lại cùng mã trên Android dù Expo vẫn lưu mã lịch', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    mocked.getAllScheduledNotificationsAsync.mockResolvedValue([{ identifier: 'op-1' } as never]);
+
+    await notificationScheduler.restoreScheduled?.('op-1', request(futureFireAt()));
+
+    expect(mocked.getAllScheduledNotificationsAsync).not.toHaveBeenCalled();
+    expect(mocked.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(mocked.scheduleNotificationAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        identifier: 'op-1',
+        trigger: expect.objectContaining({ type: 'date' }),
+      }),
+    );
+  });
+
+  it('bỏ qua lịch đã qua và không đặt khi Android chưa cấp quyền', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    mocked.getPermissionsAsync.mockResolvedValue({ granted: false } as never);
+
+    await notificationScheduler.restoreScheduled?.('op-1', request('2020-01-01T08:00'));
+    await notificationScheduler.restoreScheduled?.('op-1', request(futureFireAt()));
+
+    expect(mocked.getPermissionsAsync).toHaveBeenCalledTimes(1);
+    expect(mocked.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 });
 
@@ -95,4 +165,31 @@ describe('cancelScheduled', () => {
     mocked.cancelScheduledNotificationAsync.mockRejectedValue(new Error('os'));
     await expect(notificationScheduler.cancelScheduled('op-1')).resolves.toBe(false);
   });
+
+  it('true khi lần hủy báo lỗi nhưng lịch đã vắng mặt', async () => {
+    mocked.cancelScheduledNotificationAsync.mockRejectedValue(new Error('os'));
+    await expect(notificationScheduler.cancelScheduled('op-1')).resolves.toBe(true);
+  });
+});
+
+test('tìm lịch của đúng file hồ sơ kể cả lịch hoãn chưa lưu', async () => {
+  const own = [
+    'reminder-giftmate-profile-1.db-50-7',
+    'giftmate-giftmate-profile-1.db-50-8-7-2026-12-20T00:00:00.000Z',
+    'snooze-2026-12-20T00:00:00.000Z-giftmate-profile-2.db-a-b',
+  ];
+  const other = [
+    'reminder-giftmate-profile-10.db-50-7',
+    'snooze-2026-12-20T00:00:00.000Z-giftmate-profile-20.db-a-b',
+    'irrelevant-giftmate-profile-2.db-1',
+  ];
+  mocked.getAllScheduledNotificationsAsync.mockResolvedValue(
+    [...own, ...other].map((identifier) => ({ identifier }) as never),
+  );
+  await expect(
+    notificationScheduler.listProfileSchedules?.([
+      'giftmate-profile-1.db',
+      'giftmate-profile-2.db',
+    ]),
+  ).resolves.toEqual(own);
 });

@@ -18,11 +18,11 @@ class AuthServiceTest {
     private final TokenService tokens = mock(TokenService.class);
     private final OAuthIdentityRepository identities = mock(OAuthIdentityRepository.class);
     private final OAuthTokenVerifier verifier = mock(OAuthTokenVerifier.class);
-    private final AuthService service = new AuthService(users, passwords, tokens, identities, verifier);
+    private final AuthService service = new AuthService(users, passwords, tokens, identities, verifier, mock(RefreshTokenService.class));
 
     @Test
     void oauthOnlyAccountCannotUseEmailPasswordLogin() {
-        when(users.findByEmail("test@example.com")).thenReturn(Optional.of(new User("test@example.com", null, "Test")));
+        when(users.findByEmailForUpdate("test@example.com")).thenReturn(Optional.of(new User("test@example.com", null, "Test")));
         ApiException error = assertThrows(ApiException.class, () -> service.login(new LoginRequest("test@example.com", "password")));
         assertEquals("INVALID_CREDENTIALS", error.getCode());
         verifyNoInteractions(passwords);
@@ -32,9 +32,9 @@ class AuthServiceTest {
     void verifiedEmailCollisionRequiresOriginalLogin() {
         Jwt jwt = Jwt.withTokenValue("token").header("alg", "RS256").subject("provider-subject")
                 .claim("email", "TEST@example.com").claim("email_verified", true).build();
-        when(verifier.verify("GOOGLE", "token", null)).thenReturn(jwt);
+        when(verifier.verify("GOOGLE", "token")).thenReturn(jwt);
         when(users.existsByEmail("test@example.com")).thenReturn(true);
-        ApiException error = assertThrows(ApiException.class, () -> service.oauth("GOOGLE", "token", null));
+        ApiException error = assertThrows(ApiException.class, () -> service.oauth("GOOGLE", "token"));
         assertEquals("EMAIL_ALREADY_USED", error.getCode());
         assertTrue(error.getMessage().contains("phương thức ban đầu"));
         verify(users, never()).saveAndFlush(any());

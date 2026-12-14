@@ -38,7 +38,10 @@ export function useOnboardingFlow() {
         const store = useOnboardingStore.getState();
         await store.complete();
         store.resetDraft();
-        store.setPermissionPrompt({ eventTitle: result.eventTitle ?? GENERIC_PROMPT_TITLE });
+        store.setPermissionPrompt({
+          eventTitle: result.eventTitle ?? GENERIC_PROMPT_TITLE,
+          eventId: result.eventId,
+        });
         if (router.canDismiss()) router.dismissAll();
         router.replace(HOME);
       } catch {

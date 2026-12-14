@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BottomSheet } from '@/components/ui/BottomSheet';
@@ -14,7 +14,7 @@ interface QuickAction {
   label: string;
   hint: string;
   icon: IconName;
-  href: string;
+  href: Href;
 }
 
 const ACTIONS: readonly QuickAction[] = [
@@ -40,14 +40,14 @@ const ACTIONS: readonly QuickAction[] = [
     label: 'Ghi nhận quà',
     hint: 'Đánh dấu quà đã tặng',
     icon: 'gift-outline',
-    href: '/(app)/(tabs)/collection',
+    href: '/gifts/given',
   },
 ];
 
 export function QuickAddSheet({ isVisible, onClose }: Props) {
-  function handleSelect(href: string) {
+  function handleSelect(href: Href) {
     onClose();
-    router.push(href as never);
+    router.push(href);
   }
 
   return (

@@ -46,6 +46,7 @@ export interface GiftIdeaInput {
 }
 
 export interface GiftTransitionInput {
+  duplicateConfirmed?: boolean;
   to: GiftStatus;
   /** Ngày mua (khi chuyển PURCHASED) hoặc ngày tặng (khi chuyển GIVEN), YYYY-MM-DD. */
   date: string;
@@ -58,6 +59,7 @@ export interface GiftTransitionInput {
 }
 
 export interface NewGivenGiftInput {
+  category?: string | null;
   recipientId: string;
   occurrenceId: string | null;
   name: string;

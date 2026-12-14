@@ -15,6 +15,8 @@ interface Result {
 
 /** Tải một món quà theo id; `gift` là null khi không tồn tại hoặc đã xóa. */
 export function useGift(profile: LocalProfile | null, id: string | undefined): Result {
+  const key = profile && id ? profile.dbName + '/' + id : null;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [gift, setGift] = useState<Gift | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -26,11 +28,15 @@ export function useGift(profile: LocalProfile | null, id: string | undefined): R
     getGift(profile, id)
       .then((row) => {
         if (!isActive) return;
+        setLoadedKey(key);
         setGift(row);
         setErrorMessage(null);
       })
       .catch(() => {
-        if (isActive) setErrorMessage('Không tải được món quà. Vui lòng thử lại.');
+        if (isActive) {
+          setLoadedKey(key);
+          setErrorMessage('Không tải được món quà. Vui lòng thử lại.');
+        }
       })
       .finally(() => {
         if (isActive) setIsLoading(false);
@@ -38,9 +44,14 @@ export function useGift(profile: LocalProfile | null, id: string | undefined): R
     return () => {
       isActive = false;
     };
-  }, [profile, id, version]);
+  }, [profile, id, version, key]);
 
   const reload = useCallback(() => setVersion((value) => value + 1), []);
 
-  return { gift, isLoading, errorMessage, reload };
+  return {
+    gift: key !== null && loadedKey === key ? gift : null,
+    isLoading: key !== null && (loadedKey !== key || isLoading),
+    errorMessage: loadedKey === key ? errorMessage : null,
+    reload,
+  };
 }

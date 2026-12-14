@@ -26,12 +26,13 @@ export interface UpcomingOccurrence {
 export interface ReminderEventInfo {
   eventId: string;
   title: string;
+  timezone: string;
   upcoming: UpcomingOccurrence[];
 }
 
 /**
  * Dữ liệu JSON đủ để đặt lại lịch hệ điều hành sau gián đoạn (`ReminderWrite.request`).
- * `fireAt` là giờ địa phương `YYYY-MM-DDTHH:mm`; null nghĩa là chỉ lưu mốc, chưa có lịch.
+ * `fireAt` là thời điểm UTC; adapter vẫn đọc dữ liệu nhắc đã lưu theo định dạng cũ.
  * Có chữ ký chỉ mục để gán được cho `JsonValue`.
  */
 export interface ReminderRequest {
@@ -43,7 +44,8 @@ export interface ReminderRequest {
   fireAt: string | null;
 }
 
-export type SaveRemindersOutcome = 'saved' | 'limit-reached' | 'permission-denied';
+export type SaveRemindersOutcome =
+  'saved' | 'limit-reached' | 'schedule-pending' | 'permission-denied';
 
 export interface SaveRemindersResult {
   outcome: SaveRemindersOutcome;

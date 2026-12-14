@@ -30,7 +30,10 @@ const IDEA_STATUS_LABELS: Record<string, string> = {
 };
 
 function subtitleOf(detail: RecipientDetail): string {
-  const parts: string[] = [RELATIONSHIP_LABELS[detail.relationship]];
+  const parts: string[] = detail.relationship ? [RELATIONSHIP_LABELS[detail.relationship]] : [];
+  if (detail.age !== null) parts.push(detail.age + ' tuổi');
+  if (detail.gender) parts.push(detail.gender);
+  if (detail.occupations?.length) parts.push(detail.occupations.join(', '));
   if (detail.birthDay !== null && detail.birthMonth !== null) {
     const base = `Sinh nhật ${detail.birthDay}/${detail.birthMonth}`;
     parts.push(

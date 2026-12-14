@@ -118,3 +118,5 @@ Prop boolean của component được phép trùng tên API React Native (`disab
 ## 10. Git, commit và pull request
 
 Xem `../CONTRIBUTING.md` (Conventional Commits, đặt tên nhánh, checklist PR).
+
+CRUD ngoại tuyến người nhận dùng features/recipients/api/recipients.api.ts và SQLite theo hồ sơ. Chỉ thêm services/api/ cho lời gọi HTTP thực sự. Các module mở file qua tầng lưu trữ chung để hoàn tất migration và kiểm tra chủ sở hữu trước khi truy cập.

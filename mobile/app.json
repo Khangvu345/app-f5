@@ -10,19 +10,12 @@
     "android": {
       "package": "com.example.myapp"
     },
-    "plugins": [
-      "expo-router",
-      "expo-secure-store",
-      "expo-sqlite",
-      "expo-apple-authentication",
-      "expo-notifications"
-    ],
+    "plugins": ["expo-router", "expo-secure-store", "expo-sqlite", "expo-notifications"],
     "experiments": {
       "typedRoutes": true
     },
     "ios": {
-      "bundleIdentifier": "com.example.myapp",
-      "usesAppleSignIn": true
+      "bundleIdentifier": "com.example.myapp"
     }
   }
 }

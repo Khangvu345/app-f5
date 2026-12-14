@@ -88,7 +88,8 @@ Có thể chạy thủ công `PostgresBackendTest` trên PostgreSQL 18 để ki�
 | ------ | ----------------------- | ------ | --------------------------------------------------------------- |
 | POST   | `/api/v1/auth/register` | không  | Body `{displayName, email, password}` → `201 AuthResponse` |
 | POST   | `/api/v1/auth/login`    | không  | Body `{email, password}` → `200 AuthResponse` |
-| POST   | `/api/v1/auth/oauth/{provider}` | không | Google hoặc Apple → `200 AuthResponse` |
+| GET    | `/api/v1/auth/oauth/google/config` | không | `200` với Web client ID công khai hoặc `503` khi thiếu cấu hình |
+| POST   | `/api/v1/auth/oauth/google` | không | Google → `200 AuthResponse`. Apple đang tạm dừng, đường dẫn cũ `/apple` trả `503` |
 | POST   | `/api/v1/auth/refresh`  | không  | Body `{refreshToken}` → `200 AuthResponse` |
 | POST   | `/api/v1/auth/logout`   | Bearer | Thu hồi refresh token gửi kèm → `204` |
 | GET/POST | `/api/v1/recipients` | có | Tìm, lọc, phân trang hoặc tạo người nhận |
@@ -101,6 +102,8 @@ Có thể chạy thủ công `PostgresBackendTest` trên PostgreSQL 18 để ki�
 Lỗi trả về dạng `{code, message, details}`; HTTP status nằm trong response. App hiển thị trường `message`.
 Mã lỗi chính: `VALIDATION_ERROR` (400), `INVALID_CREDENTIALS` (401), `EMAIL_ALREADY_USED` (409), `PREFERENCE_ALREADY_EXISTS` (409), `OAUTH_NOT_CONFIGURED` (503).
 Chi tiết module người nhận và các ràng buộc API: [ai-docs/modules/recipients](ai-docs/modules/recipients/README.md).
+Đặt `GOOGLE_CLIENT_ID` bằng Google OAuth **Web client ID** tại `.env` gốc cho Docker Compose hoặc `backend/.env` cho Gradle. Khởi động lại backend sau khi đổi cấu hình. Bỏ trống biến này vẫn đăng nhập email được. [Hướng dẫn bản Android](../mobile/README.md#đăng-nhập-google-trên-android).
+
 Ví dụ JSON, quy tắc tương thích `fullName` và ca gọi thử OAuth có trong [hướng dẫn xác thực](../docs/api/README.md#xác-thực-và-hồ-sơ-tài-khoản).
 
 Thử nhanh:

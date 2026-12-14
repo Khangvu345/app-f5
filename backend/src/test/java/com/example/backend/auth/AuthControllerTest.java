@@ -20,6 +20,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -116,7 +117,7 @@ class AuthControllerTest {
         mvc.perform(post("/api/v1/auth/oauth/google").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"idToken\":\"\"}"))
                 .andExpect(status().isBadRequest());
-        when(service.oauth("GOOGLE", "token", null)).thenReturn(new AuthResponse("access", "refresh", "Bearer", 3600,
+        when(service.oauth("GOOGLE", "token")).thenReturn(new AuthResponse("access", "refresh", "Bearer", 3600,
                 new UserResponse("1", null, "Example", "USER", "ACTIVE", "FREE", true)));
         mvc.perform(post("/api/v1/auth/oauth/google").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"idToken\":\"token\"}"))
@@ -125,10 +126,21 @@ class AuthControllerTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"", "  ", "a-misplaced-secret", "x.apps.googleusercontent.com.example.invalid"})
+    void invalidClientIdIsNeverPublished(String value) throws Exception {
+        var authService = new AuthService(null, null, null, null,
+                new OAuthTokenVerifier(new OAuthProperties(value)), null);
+        mvcFor(authService).perform(get("/api/v1/auth/oauth/google/config"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code", is("OAUTH_NOT_CONFIGURED")))
+                .andExpect(jsonPath("$.webClientId").doesNotExist());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"google", "apple"})
     void oauthReturnsServiceUnavailableWhenProviderIsUnconfigured(String provider) throws Exception {
         var authService = new AuthService(null, null, null, null,
-                new OAuthTokenVerifier(new OAuthProperties("", "")), null);
+                new OAuthTokenVerifier(new OAuthProperties("")), null);
 
         mvcFor(authService).perform(post("/api/v1/auth/oauth/{provider}", provider)
                         .contentType(MediaType.APPLICATION_JSON)

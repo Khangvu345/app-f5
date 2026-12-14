@@ -12,7 +12,7 @@ info:
     Nhóm AI (UC-14/UC-15) có trong contract để đủ map 16 UC nhưng CHƯA TRIỂN KHAI
     ở đợt này (phát triển sau, Q3) — gọi endpoint AI trước khi triển khai sẽ trả 501.
     V1 cấp và thu hồi Premium thủ công qua PATCH /admin/users/{id}/plan. Trial tự hết hạn để sau v1.
-    OAuth chỉ Google + Apple (Q2: bỏ Facebook khỏi UC-01, enum authProvider giữ EMAIL/GOOGLE/APPLE, không sửa DB).
+    UC-01 mở đăng nhập email và Google. Apple tạm dừng, giữ dữ liệu tài khoản cũ.
   license:
     name: Chưa công bố — nội bộ dự án GiftMate
     identifier: LicenseRef-Proprietary
@@ -98,15 +98,48 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /auth/oauth/google/config:
+    get:
+      tags: [Auth]
+      operationId: getGoogleSignInConfig
+      summary: Lấy Web client ID công khai để mở Google Sign-In
+      description: >
+        UC-01. Mobile có thể gọi trước đăng nhập nếu chưa cấu hình Web client ID.
+        Chỉ trả mã công khai dùng làm audience. Không tạo phiên hoặc trả bí mật.
+      security: []
+      responses:
+        '200':
+          description: Web client ID của Google đã cấu hình
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [webClientId]
+                additionalProperties: false
+                properties:
+                  webClientId:
+                    type: string
+                    pattern: '^[a-zA-Z0-9_-]+[.]apps[.]googleusercontent[.]com$'
+                    example: 123456789-example.apps.googleusercontent.com
+        '503':
+          description: GOOGLE_CLIENT_ID để trống hoặc sai định dạng (OAUTH_NOT_CONFIGURED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: OAUTH_NOT_CONFIGURED
+                message: Đăng nhập này chưa được cấu hình.
+                details: []
   /auth/oauth/{provider}:
     post:
       tags: [Auth]
       operationId: oauthLogin
-      summary: Đăng nhập bằng tài khoản Google hoặc Apple
+      summary: Đăng nhập bằng tài khoản Google
       description: >
-        UC-01. Chỉ hỗ trợ GOOGLE và APPLE. Xác minh ID token với audience
-        đã cấu hình. ID token không hợp lệ trả 401 INVALID_ID_TOKEN.
-        Apple yêu cầu nonce gốc có SHA-256 hex khớp nonce claim.
+        UC-01. Xác minh ID token của Google với Web client ID đã cấu hình.
+        ID token không hợp lệ trả 401 INVALID_ID_TOKEN.
+        Apple tạm dừng. Client cũ gửi apple với idToken nhận 503 OAUTH_NOT_CONFIGURED.
         Provider không phân biệt chữ hoa thường. Email trùng tài khoản khác trả
         409 EMAIL_ALREADY_USED; không tự liên kết.
         Body chứa idToken do nhà cung cấp cấp. Lần đầu đăng nhập tạo user và
@@ -139,7 +172,7 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '503':
-          description: Chưa cấu hình audience cho nhà cung cấp đăng nhập đã chọn
+          description: Google chưa cấu hình hoặc phương thức Apple đang tạm dừng
           content:
             application/json:
               schema:
@@ -2321,10 +2354,7 @@ components:
       properties:
         idToken:
           type: string
-          description: ID token do Google hoặc Apple cấp sau khi user đăng nhập trên app
-        nonce:
-          type: string
-          description: Bắt buộc với Apple; SHA-256 của nonce gốc dạng hex phải khớp nonce claim trong ID token.
+          description: ID token do Google cấp sau khi người dùng đăng nhập trên app
     RefreshTokenRequest:
       type: object
       required: [refreshToken]

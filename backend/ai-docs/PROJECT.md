@@ -47,7 +47,7 @@ Giai đoạn 1 triển khai song song xác thực và các tính năng cơ bản
 
 | Use case | Nội dung                                                                            |
 | -------- | ----------------------------------------------------------------------------------- |
-| UC-01    | Dùng thử trên thiết bị, đăng ký hoặc đăng nhập. Dữ liệu quà tặng tiếp tục lưu trên máy. |
+| UC-01    | Dùng thử trên thiết bị, đăng ký hoặc đăng nhập bằng email hay Google trên bản native. Apple tạm dừng, giữ nút bị khóa. Dữ liệu quà tặng tiếp tục lưu trên máy. |
 | UC-02    | Chỉnh sửa hồ sơ tài khoản hoặc đăng xuất.                                           |
 | UC-03    | Xuất JSON của hồ sơ hiện tại. Giai đoạn 1 chỉ nghiệm thu xóa tài khoản email bằng mật khẩu hiện tại.                           |
 | UC-04    | Tạo và quản lý hồ sơ người nhận quà.                                                |

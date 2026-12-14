@@ -6,6 +6,7 @@ import {
   setSessionHandlers,
   type SessionCredentials,
 } from '@/services/api/client';
+import { requestGoogleIdToken } from '@/services/google-sign-in';
 import {
   linkGuestProfile,
   openAccountProfile,
@@ -32,7 +33,7 @@ interface AuthState {
   hydrate: () => Promise<void>;
   login: (payload: LoginPayload) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
-  providerLogin: (provider: 'google' | 'apple', idToken: string, nonce?: string) => Promise<void>;
+  googleLogin: () => Promise<boolean>;
   retryLink: () => Promise<void>;
   checkExpiry: () => Promise<void>;
   getSessionIdentity: () => number | undefined;
@@ -46,6 +47,8 @@ interface SessionSnapshot {
   credentials: SessionCredentials;
 }
 
+// A cancelled account picker must stay distinct from an invalid (even null) HTTP response.
+const CANCELLED = Symbol('cancelled');
 let generation = 0;
 let revision = 0;
 let isAuthenticating = false;
@@ -297,7 +300,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
     }
   };
 
-  const authenticate = async (request: () => Promise<AuthResponse>) => {
+  const authenticate = async (request: () => Promise<AuthResponse | typeof CANCELLED>) => {
     if (isAuthenticating || get().status !== 'guest' || get().pendingLink) {
       throw new ApiError('Vui lòng hoàn tất lần đăng nhập trước.');
     }
@@ -307,7 +310,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
     const current = generation;
     try {
       const response = await request();
-      if (current === generation) await accept(response, source);
+      if (response !== CANCELLED && current === generation) await accept(response, source);
     } finally {
       isAuthenticating = false;
     }
@@ -430,8 +433,15 @@ export const useAuthStore = create<AuthState>((set, get) => {
     },
     login: async (payload) => authenticate(() => authApi.login(payload)),
     register: async (payload) => authenticate(() => authApi.register(payload)),
-    providerLogin: async (provider, idToken, nonce) =>
-      authenticate(() => authApi.provider(provider, idToken, nonce)),
+    googleLogin: async () => {
+      const current = generation;
+      await authenticate(async () => {
+        const idToken = await requestGoogleIdToken();
+        if (!idToken || current !== generation) return CANCELLED;
+        return authApi.google(idToken);
+      });
+      return get().status === 'authenticated';
+    },
     retryLink: async () => {
       const current = generation;
       const snapshot = await readSession(current);

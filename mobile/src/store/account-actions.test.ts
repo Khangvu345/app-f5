@@ -92,7 +92,7 @@ function activeAccount(which: 'a' | 'b', user = which === 'a' ? userA : userB) {
     hydrate: jest.fn(),
     login: jest.fn(),
     register: jest.fn(),
-    providerLogin: jest.fn(),
+    googleLogin: jest.fn(),
     retryLink: jest.fn(),
     checkExpiry: jest.fn(),
     logout: jest.fn(),

@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 import com.example.backend.auth.dto.AuthResponse;
+import com.example.backend.auth.dto.GoogleSignInConfig;
 import com.example.backend.auth.dto.LoginRequest;
 import com.example.backend.auth.dto.RegisterRequest;
 import com.example.backend.common.ApiException;
@@ -65,9 +66,13 @@ public class AuthService {
         return toResponse(user);
     }
 
+    public GoogleSignInConfig googleConfig() {
+        return new GoogleSignInConfig(verifier.googleClientId());
+    }
+
     @Transactional
-    public AuthResponse oauth(String provider, String idToken, String nonce) {
-        Jwt jwt = verifier.verify(provider, idToken, nonce);
+    public AuthResponse oauth(String provider, String idToken) {
+        Jwt jwt = verifier.verify(provider, idToken);
         var existing = identities.findByProviderAndSubject(provider, jwt.getSubject());
         if (existing.isPresent()) {
             User user = userRepository.findByIdForUpdate(existing.get().getUser().getId())
@@ -92,7 +97,7 @@ public class AuthService {
         }
         String name = jwt.getClaimAsString("name");
         if (name == null || name.isBlank()) {
-            name = provider.equals("GOOGLE") ? "Google user" : "Apple user";
+            name = "Google user";
         }
         name = name.trim();
         if (name.length() > 100) {

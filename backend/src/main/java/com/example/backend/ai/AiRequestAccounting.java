@@ -10,7 +10,7 @@ import com.example.backend.aiops.AiOperationsService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Shared transaction boundary for #17. Never keep the database transaction open during inference. */
+/** Dịch vụ tính lượt dùng chung với #17. Kết thúc giao dịch trước khi gọi mô hình. */
 @Service
 public class AiRequestAccounting {
     private final AiQuotaService quota;
@@ -43,13 +43,13 @@ public class AiRequestAccounting {
             requests.startTracking(result.requestId(), model, catalogVersion);
             record(result, new Usage(0, 0, 0, false, null));
         } else if (result.status() == RequestStatus.FAILED) {
-            // A retry may have just closed an abandoned reservation. Never rewrite a terminal log.
+            // Khi thử lại, lượt giữ có thể đã hết hạn. Giữ nguyên nhật ký nếu yêu cầu đã kết thúc.
             record(result, new Usage(0, 0, 0, false, "RESERVATION_EXPIRED"));
         }
         return result;
     }
 
-    /** Persist validated suggestions in the caller's transaction. Include fallback costs in usage exactly once. */
+    /** Lưu gợi ý hợp lệ trong cùng giao dịch. Chỉ cộng chi phí dự phòng một lần. */
     @Transactional
     public Reservation finish(long userId, long requestId, RequestStatus status, int validProducts, Usage usage) {
         if (status == RequestStatus.FAILED && usage.errorCode() == null) {

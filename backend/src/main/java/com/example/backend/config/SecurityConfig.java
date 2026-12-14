@@ -60,7 +60,7 @@ public class SecurityConfig {
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(entryPoint)
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(token -> {
-                            // Role and account status can change during the lifetime of a signed token.
+                            // Vai trò và trạng thái tài khoản có thể thay đổi khi mã truy cập vẫn còn hiệu lực.
                             long id;
                             try {
                                 id = Long.parseLong(token.getSubject());

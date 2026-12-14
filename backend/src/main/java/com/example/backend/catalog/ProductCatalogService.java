@@ -104,7 +104,7 @@ public class ProductCatalogService {
         return products.currentVersion();
     }
 
-    /** Returns active, in-budget rows and the catalog revision from the same PostgreSQL snapshot. */
+    /** Đọc sản phẩm đang bán trong ngân sách và phiên bản danh mục tại cùng một thời điểm. */
     public CatalogSnapshot findCandidates(long minPriceVnd, long maxPriceVnd, int limit) {
         if (minPriceVnd < 0 || maxPriceVnd < minPriceVnd || limit < 1) {
             throw invalid("Ngân sách hoặc giới hạn tìm sản phẩm không hợp lệ.");
@@ -212,7 +212,7 @@ public class ProductCatalogService {
                 return value;
             }
         } catch (IllegalArgumentException ignored) {
-            // Report only the field name and the normalized operation error.
+            // Chỉ báo tên trường và mã lỗi đã chuẩn hóa.
         }
         throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PRODUCT_URL", "Cần URL HTTPS hợp lệ cho " + field + ".");
     }

@@ -1,6 +1,6 @@
 import { productDraft, productInput, productPatch } from './admin-product';
 
-test('submits only changed catalog fields and requires a purchase source', () => {
+test('Chỉ gửi trường đã sửa và yêu cầu nơi mua hợp lệ', () => {
   const product = {
     title: 'Đèn',
     priceVnd: 450000,

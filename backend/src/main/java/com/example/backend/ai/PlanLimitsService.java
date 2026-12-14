@@ -38,7 +38,7 @@ class PlanLimitsService {
                 throw invalidUpdate();
             }
         }
-        // Lock overlapping configurations in the same order during concurrent edits.
+        // Luôn khóa các cấu hình theo cùng thứ tự để tránh khóa chéo khi sửa đồng thời.
         updates.stream().sorted(Comparator.comparing(LimitUpdate::key))
                 .forEach(update -> repository.save(plan, update.key(), update.value()));
         return repository.list();

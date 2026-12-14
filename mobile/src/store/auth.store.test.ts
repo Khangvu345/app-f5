@@ -92,7 +92,7 @@ afterEach(() => {
 });
 
 test.each(['FREE', 'PREMIUM'] as const)(
-  'isolates %s admin login, restore and logout from SQLite',
+  'Quản trị viên gói %s đăng nhập, khôi phục phiên và đăng xuất độc lập với SQLite',
   async (planType) => {
     const admin = { ...user, role: 'ADMIN' as const, planType };
     useAuthStore.setState({ status: 'guest', profile: guest });

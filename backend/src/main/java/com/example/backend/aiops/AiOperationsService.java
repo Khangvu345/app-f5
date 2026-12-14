@@ -28,7 +28,7 @@ public class AiOperationsService {
         this.buildSha = buildSha.isBlank() ? "local" : buildSha;
     }
 
-    /** The canonical row carries totals for the entire request, including any fallback work. */
+    /** Bản ghi chính tổng hợp toàn bộ yêu cầu, kể cả chi phí dự phòng. */
     @Transactional
     public void recordRequest(AiLogEvent event) {
         operations.writeAiLog(Operation.AI_REQUEST, event, buildSha);

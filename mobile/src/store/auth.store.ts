@@ -226,7 +226,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
     const rotated = rotate(snapshot.session);
     const applied = rotated.then(
       async ({ accessToken, refreshToken, expiresAt, user }) => {
-        // A role change requires a new login so an in-flight request cannot cross privileges.
+        // Khi đổi vai trò, yêu cầu đăng nhập lại để tác vụ đang chạy không dùng quyền mới.
         if ((user.role ?? 'USER') !== (snapshot.session.user.role ?? 'USER')) {
           await invalidate(credentials);
           return null;

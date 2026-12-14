@@ -35,13 +35,13 @@ public class AiQuotaService {
         return currentQuota(userId, account.plan(), requests.now());
     }
 
-    /** Commit this reservation before calling the model. The fingerprint hashes the canonical request body. */
+    /** Chốt giao dịch giữ lượt trước khi gọi mô hình. Mã băm được tính từ nội dung yêu cầu đã chuẩn hóa. */
     @Transactional
     public Reservation reserve(long userId, UUID idempotencyKey, String requestFingerprint) {
         if (idempotencyKey == null || requestFingerprint == null || !SHA256.matcher(requestFingerprint).matches()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Mã yêu cầu gợi ý không hợp lệ.");
         }
-        // The account row serializes quota changes on every backend instance without holding a lock during AI work.
+        // Khóa dòng tài khoản để các máy chủ lần lượt giữ lượt. Nhả khóa trước khi gọi AI.
         Account account = requireUser(userId, true);
         Instant now = requests.now();
         var existing = requests.findByKey(userId, idempotencyKey);
@@ -69,7 +69,7 @@ public class AiQuotaService {
         return new Reservation(id, RequestStatus.QUEUED, reserved, false);
     }
 
-    /** Settle with the validated product count in the same transaction as the request results and log. */
+    /** Chốt lượt theo số sản phẩm hợp lệ trong cùng giao dịch lưu kết quả và nhật ký. */
     @Transactional
     public Reservation settle(long userId, long requestId, RequestStatus status, int validProductCount) {
         boolean successful = status == RequestStatus.GENERATED || status == RequestStatus.PARTIAL;

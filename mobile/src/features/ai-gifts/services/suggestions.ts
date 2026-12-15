@@ -1,13 +1,18 @@
 import {
   RELATIONSHIP_LABELS,
   type RecipientDetail,
+  type Relationship,
 } from '@/features/recipients/types/recipients.types';
 import type { AiQuota } from '@/services/api/ai.api';
 import { apiClient } from '@/services/api/client';
 import type { AccountRequest } from '@/types/account';
 
 export interface GiftDraft {
+  proposedName?: string;
+  proposedBirth?: string;
+  proposedRelationship?: Relationship;
   occasion: string;
+  occurrenceId?: string | null;
   minimum: string;
   maximum: string;
   instruction: string;
@@ -35,7 +40,9 @@ export interface ProductSuggestion {
 export interface GiftResult {
   requestId: string;
   catalogVersion: string;
-  status: 'GENERATED' | 'PARTIAL' | 'EMPTY';
+  status: 'GENERATED' | 'PARTIAL' | 'EMPTY' | 'FAILED' | 'QUEUED';
+  nextCursor?: string;
+  createdAt?: string;
   suggestions: ProductSuggestion[];
   quota: AiQuota;
 }
@@ -43,6 +50,7 @@ export interface GiftResult {
 export function initialDraft(person: RecipientDetail): GiftDraft {
   return {
     occasion: person.nextOccasion?.label ?? '',
+    occurrenceId: person.nextOccasion?.occurrenceId ?? null,
     minimum: '',
     maximum: '',
     instruction: '',
@@ -71,8 +79,8 @@ export function buildCriteria(person: RecipientDetail | null, draft: GiftDraft) 
     throw new Error('Mức tối thiểu phải từ 0 đến mức tối đa.');
   }
   const instruction = draft.instruction.trim();
-  const excluded = new Set(draft.avoid.map((tag) => tag.trim().toLowerCase()));
-  const allowed = (tag: string) => !excluded.has(tag.trim().toLowerCase());
+  const excluded = new Set(draft.avoid.map((tag) => tag.trim().replace(/\s+/g, ' ').toLowerCase()));
+  const allowed = (tag: string) => !excluded.has(tag.trim().replace(/\s+/g, ' ').toLowerCase());
   // Không trải toàn bộ hồ sơ vào request. ID và ngày sinh chỉ được dùng trên thiết bị.
   return {
     occasion,

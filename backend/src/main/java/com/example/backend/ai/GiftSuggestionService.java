@@ -18,8 +18,9 @@ import static com.example.backend.ai.AiQuotaService.RequestStatus.*;
 
 @Service
 class GiftSuggestionService {
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     record Result(String requestId, String status, String catalogVersion, List<Suggestion> suggestions,
-                  AiQuota quota, Instant createdAt, Instant completedAt) {}
+                  AiQuota quota, Instant createdAt, Instant completedAt, String nextCursor) {}
 
     private final AiRequestAccounting accounting;
     private final AiQuotaRepository requests;
@@ -54,7 +55,7 @@ class GiftSuggestionService {
         try {
             ranked = selection.products().isEmpty()
                     ? new Ranking(List.of(), new Usage(0, 0, 0, false, null))
-                    : ranker.rank(criteria, selection.products(), limit);
+                    : ranker.rank(criteria, selection.products().stream().limit(40).toList(), limit);
         } catch (RuntimeException failure) {
             accounting.finish(userId, held.requestId(), FAILED, 0, new Usage(0, 0, 0, false, "MODEL_ERROR"));
             throw unavailable();
@@ -65,7 +66,7 @@ class GiftSuggestionService {
         try {
             result = tx.execute(transaction -> {
                 var settled = accounting.finish(userId, held.requestId(), status, count, ranked.usage());
-                if (settled.quotaConsumed()) suggestions.save(held.requestId(), ranked);
+                if (settled.quotaConsumed()) suggestions.save(held.requestId(), ranked, selection.products());
                 return settled;
             });
         } catch (RuntimeException failure) {
@@ -81,7 +82,8 @@ class GiftSuggestionService {
         if (result.status() == FAILED) throw unavailable();
         var info = requests.metadata(result.requestId());
         return new Result(Long.toString(result.requestId()), result.status().name(), info.catalogVersion(),
-                suggestions.read(userId, result.requestId(), settings), result.quota(), info.createdAt(), info.completedAt());
+                suggestions.read(userId, result.requestId(), 0, settings), requests.snapshot(userId, result.requestId()),
+                info.createdAt(), info.completedAt(), suggestions.nextCursor(result.requestId(), 0));
     }
 
     private ApiException unavailable() {

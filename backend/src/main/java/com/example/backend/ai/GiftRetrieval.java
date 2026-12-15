@@ -33,7 +33,7 @@ class GiftRetrieval {
                 .filter(java.util.Objects::nonNull)
                 .sorted(Comparator.comparingInt((Candidate item) -> item.matches().size()).reversed()
                         .thenComparingLong(item -> Long.parseLong(item.productId())))
-                .limit(40).toList();
+                .toList();
         return new Selection(snapshot.catalogVersion(), ranked);
     }
 

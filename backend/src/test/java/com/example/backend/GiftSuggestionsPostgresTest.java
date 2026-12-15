@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpMethod.POST;
+import static org.springframework.http.HttpMethod.GET;
 
 @EnabledIfEnvironmentVariable(named = "GIFTMATE_TEST_POSTGRES_PORT", matches = "[0-9]+")
 class GiftSuggestionsPostgresTest extends PostgresTestSupport {
@@ -84,8 +85,53 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
             assertThat(next.path("suggestions").path(0).path("productId").asString()).isEqualTo("2");
             assertThat(next.path("catalogVersion").asString()).isEqualTo("33");
             send(http, token, UUID.randomUUID().toString(), criteria, 429);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_suggestions", Integer.class)).isEqualTo(6);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_suggestions WHERE result_page=0", Integer.class)).isEqualTo(6);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_requests WHERE quota_consumed", Integer.class)).isEqualTo(2);
+        }, Demo.class);
+    }
+
+    @Test
+    void historyKeepsOriginalResultsAndFeedbackIsOwnerScopedAndIdempotent() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var jdbc = app.getBean(JdbcTemplate.class);
+            jdbc.execute(seed());
+            jdbc.execute("ALTER TABLE ai_suggestions ALTER COLUMN id RESTART WITH 9007199254740993");
+            var a = register(http);
+            var b = request(http, POST, "/auth/register", null, Map.of("displayName", "B",
+                    "email", "gift18b@example.invalid", "password", "test-gift-18"), 201).path("accessToken").asString();
+            var criteria = Map.<String,Object>of("occasion", "Sinh nhật", "budgetMax", 500000);
+            var initial = send(http, a, UUID.randomUUID().toString(), criteria, 200);
+            var id = initial.path("requestId").asString();
+            var detail = "/ai/requests/" + id;
+            var cursor = initial.path("nextCursor").asString();
+            var candidates = detail + "/candidates?cursor=" + cursor;
+            var extra = request(http, GET, candidates, a, null, 200);
+            assertThat(extra.path("items").size()).isPositive();
+            assertThat(request(http, GET, candidates, a, null, 200)).isEqualTo(extra);
+            request(http, GET, detail + "/candidates?cursor=invalid", a, null, 400);
+            request(http, GET, candidates, b, null, 404);
+            send(http, a, UUID.randomUUID().toString(), criteria, 200);
+            assertThat(request(http, GET, detail, a, null, 200)).isEqualTo(initial);
+            assertThat(request(http, GET, "/ai/requests?page=1&size=1", a, null, 200).path("items").path(0)).isEqualTo(initial);
+            request(http, GET, "/ai/requests?size=101", a, null, 400);
+            assertThat(request(http, GET, "/ai/requests", b, null, 200).path("total").asInt()).isZero();
+            request(http, GET, detail, b, null, 404);
+            request(http, GET, detail, null, null, 401);
+            var feedback = "/ai/suggestions/9007199254740993/feedback";
+            request(http, POST, feedback, b, Map.of(), 404);
+            request(http, POST, feedback, a, Map.of("reason", "INVALID"), 400);
+            var saved = request(http, POST, feedback, a, Map.of(), 201);
+            assertThat(saved.path("suggestionId").asString()).isEqualTo("9007199254740993");
+            assertThat(request(http, POST, feedback, a, Map.of(), 200)).isEqualTo(saved);
+            assertThat(request(http, POST, feedback, a, Map.of("reason","OTHER"), 409).path("code").asString())
+                    .isEqualTo("FEEDBACK_CONFLICT");
+            var extraId = extra.path("items").path(0).path("suggestionId").asString();
+            request(http, POST, "/ai/suggestions/" + extraId + "/feedback", a, Map.of("reason","ALREADY_GIVEN"), 201);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM suggestion_feedback", Integer.class)).isEqualTo(2);
+            jdbc.update("UPDATE users SET role='ADMIN' WHERE email='gift18b@example.invalid'");
+            request(http, GET, detail, b, null, 403);
+            request(http, POST, feedback, b, Map.of(), 403);
         }, Demo.class);
     }
 

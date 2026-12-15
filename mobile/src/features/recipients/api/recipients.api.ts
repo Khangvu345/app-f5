@@ -22,7 +22,7 @@ import type {
 } from '../types/recipients.types';
 import { planPreferenceSync, type ExistingPreference } from '../utils/preferenceSync';
 import { pickNextOccasion, todayIso, type UpcomingOccurrence } from '../utils/recipientDates';
-import { buildCreateStatements, parseBirth } from '../utils/recipientForm';
+import { buildCreateStatements, normalizeTags, parseBirth } from '../utils/recipientForm';
 
 interface RecipientRow {
   id: string;
@@ -33,6 +33,7 @@ interface RecipientRow {
 }
 
 interface OccurrenceRow {
+  occurrence_id: string;
   recipient_id: string;
   local_date: string;
   title: string;
@@ -54,7 +55,7 @@ const RECIPIENT_COLUMNS =
 
 /** Dịp sắp tới (chỉ đọc từ bảng sự kiện) của mọi người nhận, sớm nhất trước. */
 const UPCOMING_OCCURRENCES_SQL = `
-  SELECT CAST(orr.recipient_id AS TEXT) AS recipient_id, o.local_date AS local_date,
+  SELECT CAST(orr.recipient_id AS TEXT) AS recipient_id, CAST(o.local_id AS TEXT) AS occurrence_id, o.local_date AS local_date,
          coalesce(nullif(trim(o.title), ''), e.title) AS title
   FROM occurrence_recipients orr
   JOIN event_occurrences o ON o.local_id = orr.occurrence_id AND o.deleted_at IS NULL
@@ -67,7 +68,11 @@ function firstOccurrenceByRecipient(rows: OccurrenceRow[]): Map<string, Upcoming
   const map = new Map<string, UpcomingOccurrence>();
   for (const row of rows) {
     if (!map.has(row.recipient_id)) {
-      map.set(row.recipient_id, { date: row.local_date, title: row.title });
+      map.set(row.recipient_id, {
+        date: row.local_date,
+        title: row.title,
+        occurrenceId: row.occurrence_id,
+      });
     }
   }
   return map;
@@ -274,7 +279,7 @@ export async function updateRecipient(
   confirmedBirth?: string,
 ): Promise<void> {
   const localId = toLocalId(id);
-  const { parts } = parseBirth(values.birthDay, values.birthMonth, values.birthYear);
+  const { parts, error } = parseBirth(values.birthDay, values.birthMonth, values.birthYear);
   const notes = values.notes.trim();
   await runInTransaction(profile, async (db) => {
     const old = await db.getFirstAsync<{
@@ -287,7 +292,7 @@ export async function updateRecipient(
     );
     if (!old) throw new Error('Không tìm thấy người nhận.');
     if (
-      parseBirth(values.birthDay, values.birthMonth, values.birthYear).error ||
+      error ||
       (old.birth_day !== null && parts.day === null) ||
       (old.birth_month !== null && parts.month === null) ||
       (old.birth_year !== null && parts.year === null)
@@ -305,7 +310,7 @@ export async function updateRecipient(
     await db.runAsync(
       'UPDATE recipients SET gender=coalesce(?,gender),occupations_json=coalesce(?,occupations_json) WHERE local_id=?',
       values.gender ?? null,
-      values.occupations ? JSON.stringify(values.occupations) : null,
+      values.occupations ? JSON.stringify(normalizeTags(values.occupations)) : null,
       localId,
     );
     // `local_rev` và `updated_at` do trigger `recipients_content_changed` cập nhật.
@@ -379,10 +384,29 @@ export async function getDeleteImpact(profile: LocalProfile, id: string): Promis
 }
 
 /** Xóa mềm. Ném `RecipientInUseError` nếu còn sự kiện/quà để không vi phạm ràng buộc. */
-export async function deleteRecipient(profile: LocalProfile, id: string): Promise<void> {
+export async function deleteRecipient(
+  profile: LocalProfile,
+  id: string,
+  removeViews = false,
+): Promise<void> {
   const impact = await getDeleteImpact(profile, id);
   if (impact.eventCount > 0 || impact.giftCount > 0) throw new RecipientInUseError(impact);
   await runInTransaction(profile, async (db) => {
+    const busy = await db.getFirstAsync<{ eventCount: number; giftCount: number }>(
+      `SELECT
+      (SELECT count(*) FROM events e WHERE e.deleted_at IS NULL AND (e.anchor_recipient_id=? OR EXISTS(SELECT 1 FROM event_recipients m WHERE m.event_id=e.local_id AND m.recipient_id=?) OR EXISTS(SELECT 1 FROM event_occurrences o WHERE o.event_id=e.local_id AND o.deleted_at IS NULL AND o.anchor_recipient_id=?))) eventCount,
+      (SELECT count(*) FROM gifts WHERE recipient_id=? AND deleted_at IS NULL) giftCount`,
+      id,
+      id,
+      id,
+      id,
+    );
+    if (busy && (busy.eventCount || busy.giftCount)) throw new RecipientInUseError(busy);
+    if (removeViews) {
+      await db.runAsync('DELETE FROM ai_card_views WHERE recipient_id=?', id);
+      await db.runAsync('DELETE FROM ai_result_context WHERE recipient_id=?', id);
+    }
+    await db.runAsync('DELETE FROM ai_profile_proposals WHERE recipient_id=?', id);
     await db.runAsync(
       "UPDATE recipients SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE local_id = ? AND deleted_at IS NULL",
       toLocalId(id),

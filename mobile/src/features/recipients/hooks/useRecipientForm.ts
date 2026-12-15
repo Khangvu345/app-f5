@@ -48,14 +48,24 @@ interface RecipientFormState {
   setValue: <K extends keyof RecipientFormValues>(key: K, value: RecipientFormValues[K]) => void;
   submit: () => void;
   requestDelete: () => void;
-  confirmDelete: () => void;
+  confirmDelete: (removeViews: boolean) => void;
   cancelDelete: () => void;
   dismissLimit: () => void;
+}
+
+function removesProfileData(old: RecipientFormValues, next: RecipientFormValues) {
+  for (const key of ['name', 'relationship', 'gender', 'ageGroup', 'notes'] as const) {
+    if (old[key] && old[key] !== next[key]) return true;
+  }
+  return (['likes', 'avoids', 'occupations'] as const).some((key) =>
+    (old[key] ?? []).some((value) => !next[key]?.includes(value)),
+  );
 }
 
 export function useRecipientForm(recipientId?: string): RecipientFormState {
   const profile = useAuthStore((state) => state.profile);
   const isEditing = recipientId !== undefined;
+  const originalValues = useRef<RecipientFormValues | null>(null);
   const originalBirth = useRef<string | undefined>(undefined);
   const [status, setStatus] = useState<FormStatus>(isEditing ? 'loading' : 'ready');
   const [values, setValues] = useState<RecipientFormValues>(EMPTY_FORM);
@@ -84,7 +94,7 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
           detail.birthMonth,
           detail.birthYear,
         ]);
-        setValues({
+        const loaded = {
           name: detail.name,
           gender: detail.gender ?? '',
           occupations: detail.occupations ?? [],
@@ -96,7 +106,9 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
           likes: detail.likes,
           avoids: detail.avoids,
           notes: detail.notes ?? '',
-        });
+        };
+        originalValues.current = loaded;
+        setValues(loaded);
         setStatus('ready');
       } catch {
         if (isCurrent) setStatus('error');
@@ -166,6 +178,11 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
         { text: 'Giữ ngày cũ', style: 'cancel', onPress: () => setIsSaving(false) },
         { text: 'Xác nhận', onPress: () => void save() },
       ]);
+    } else if (originalValues.current && removesProfileData(originalValues.current, values)) {
+      Alert.alert('Thay đổi dữ liệu hồ sơ?', 'Xác nhận thay thế hoặc gỡ thông tin đã lưu.', [
+        { text: 'Hủy', style: 'cancel', onPress: () => setIsSaving(false) },
+        { text: 'Xác nhận', onPress: () => void save() },
+      ]);
     } else void save();
   }, [profile, isSaving, values, recipientId, isEditing]);
 
@@ -180,26 +197,29 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
     })();
   }, [profile, recipientId]);
 
-  const confirmDelete = useCallback(() => {
-    if (!profile || recipientId === undefined || isDeleting) return;
-    setIsDeleting(true);
-    void (async () => {
-      try {
-        await deleteRecipient(profile, recipientId);
-        setDeleteImpact(null);
-        router.dismissAll();
-        router.replace(TABS_RECIPIENTS);
-      } catch (error) {
-        if (error instanceof RecipientInUseError) setDeleteImpact(error.impact);
-        else {
+  const confirmDelete = useCallback(
+    (removeViews = false) => {
+      if (!profile || recipientId === undefined || isDeleting) return;
+      setIsDeleting(true);
+      void (async () => {
+        try {
+          await deleteRecipient(profile, recipientId, removeViews);
           setDeleteImpact(null);
-          setSaveError('Không xóa được hồ sơ. Vui lòng thử lại.');
+          router.dismissAll();
+          router.replace(TABS_RECIPIENTS);
+        } catch (error) {
+          if (error instanceof RecipientInUseError) setDeleteImpact(error.impact);
+          else {
+            setDeleteImpact(null);
+            setSaveError('Không xóa được hồ sơ. Vui lòng thử lại.');
+          }
+        } finally {
+          setIsDeleting(false);
         }
-      } finally {
-        setIsDeleting(false);
-      }
-    })();
-  }, [profile, recipientId, isDeleting]);
+      })();
+    },
+    [profile, recipientId, isDeleting],
+  );
 
   return {
     status,

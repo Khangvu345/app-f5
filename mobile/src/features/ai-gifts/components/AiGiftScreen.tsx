@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -12,8 +13,10 @@ import { useAiQuota } from '../hooks/useAiQuota';
 
 import { AiQuotaStatus } from './AiQuotaStatus';
 import { ProductSearch } from './ProductSearch';
+import { ResultHistory } from './ResultHistory';
 
 function AccountQuota() {
+  const [isHistoryOpen, setHistory] = useState(false);
   const { quota, error, isLoading, refresh } = useAiQuota();
   return (
     <>
@@ -23,6 +26,8 @@ function AccountQuota() {
         isLoading={isLoading}
         onRefresh={() => void refresh()}
       />
+      <Button title="Lịch sử và yêu thích" variant="secondary" onPress={() => setHistory(true)} />
+      {isHistoryOpen ? <ResultHistory onClose={() => setHistory(false)} /> : null}
       <ProductSearch refresh={refresh} exhausted={quota?.requestsRemainingToday === 0} />
     </>
   );

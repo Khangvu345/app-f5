@@ -13,6 +13,15 @@ jest.mock('expo-router', () => ({
     jest.requireActual('react').useEffect(effect, [effect]);
   },
 }));
+jest.mock('../services/result-storage', () => ({
+  currentSession: () => ({
+    profile: mockState.profile,
+    expectedUserId: mockState.user.id,
+    expectedSession: 1,
+  }),
+  recipientOccasions: async () => [],
+  proposals: async () => [],
+}));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => String(++mockKey)) }));
 jest.mock('@/components/ui/Icon', () => ({ Icon: jest.fn() }));
 jest.mock('@/services/api/client', () => ({ apiClient: { post: jest.fn() } }));

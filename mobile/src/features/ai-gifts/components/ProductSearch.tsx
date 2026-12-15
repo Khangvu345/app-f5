@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/Button';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
 import { useProductSearch } from '../hooks/useProductSearch';
+import { resultDestination } from '../services/result-storage';
 
-import { SourceProductCard } from './SourceProductCard';
+import { ProfileAdditions } from './ProfileAdditions';
+import { ResultViewer } from './ResultViewer';
 
 interface Props {
   refresh: () => Promise<void>;
@@ -73,6 +75,7 @@ function ExtraTag({ label, onAdd }: { label: string; onAdd: (value: string) => v
 export function ProductSearch({ refresh, exhausted }: Props) {
   const { people, person, draft, isBusy, error, result, retry, choose, change, submit, cancel } =
     useProductSearch(refresh);
+  const [closed, setClosed] = useState<string>();
   const groups = person
     ? ([
         { field: 'interests', label: 'Sở thích', options: person.likes },
@@ -117,7 +120,7 @@ export function ProductSearch({ refresh, exhausted }: Props) {
               placeholder="Nhập hoặc chọn một dịp"
               placeholderTextColor={colors.placeholder}
               value={draft.occasion}
-              onChangeText={(occasion) => change({ occasion })}
+              onChangeText={(occasion) => change({ occasion, occurrenceId: null })}
             />
             <View style={styles.wrap}>
               {[
@@ -132,10 +135,26 @@ export function ProductSearch({ refresh, exhausted }: Props) {
                   key={occasion}
                   label={occasion}
                   selected={draft.occasion === occasion}
-                  onPress={() => change({ occasion })}
+                  onPress={() =>
+                    change({
+                      occasion,
+                      occurrenceId:
+                        person.nextOccasion?.label === occasion
+                          ? (person.nextOccasion.occurrenceId ?? null)
+                          : null,
+                    })
+                  }
                 />
               ))}
             </View>
+            <ProfileAdditions
+              key={person.id}
+              person={person}
+              draft={draft}
+              change={change}
+              revision={result?.requestId}
+              reload={() => void choose(person.id)}
+            />
             <Text style={styles.label}>Ngân sách (₫)</Text>
             <View style={styles.row}>
               <TextInput
@@ -201,8 +220,9 @@ export function ProductSearch({ refresh, exhausted }: Props) {
               placeholderTextColor={colors.placeholder}
             />
             <Text style={styles.note}>
-              Chỉ dùng các lựa chọn này cho lần tìm quà hiện tại. Tránh nhập tên, ngày sinh và thông
-              tin riêng tư vào lời nhắn.
+              Khi có kết quả, ứng dụng sẽ bổ sung hồ sơ trên máy. Thông tin mâu thuẫn chờ bạn xác
+              nhận. Ngân sách và lời nhắn chỉ dùng cho lần này. Tránh nhập thông tin riêng tư vào
+              lời nhắn.
             </Text>
             {isBusy ? (
               <>
@@ -239,9 +259,19 @@ export function ProductSearch({ refresh, exhausted }: Props) {
       {result?.suggestions[0]?.caution ? (
         <Text style={styles.note}>{result.suggestions[0].caution}</Text>
       ) : null}
-      {result?.suggestions.map((item) => (
-        <SourceProductCard key={item.suggestionId} product={item} />
-      ))}
+      {result?.suggestions.length && person && draft ? (
+        closed === result.requestId ? (
+          <Button title="Mở danh sách sản phẩm" onPress={() => setClosed(undefined)} />
+        ) : (
+          <ResultViewer
+            key={result.requestId}
+            items={result.suggestions}
+            destination={resultDestination(person, draft)}
+            title={'Gợi ý cho ' + person.name}
+            onClose={() => setClosed(result.requestId)}
+          />
+        )
+      ) : null}
     </>
   );
 }

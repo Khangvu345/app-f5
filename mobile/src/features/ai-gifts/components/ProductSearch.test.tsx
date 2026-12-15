@@ -47,11 +47,13 @@ const post = jest.mocked(apiClient.post);
 const empty = { data: { status: 'EMPTY', suggestions: [] } };
 async function open() {
   post.mockReset();
-  await render(<ProductSearch refresh={jest.fn()} exhausted={false} />);
+  const refresh = jest.fn(() => Promise.resolve());
+  const view = await render(<ProductSearch refresh={refresh} exhausted={false} />);
   await fireEvent.press(await screen.findByText('An'));
   await fireEvent.press(await screen.findByText('Sinh nhật'));
   await fireEvent.changeText(screen.getByLabelText('Mức tối đa'), '500000');
   expect(post).not.toHaveBeenCalled();
+  return { refresh, view };
 }
 it('gửi theo thao tác, retry giữ khóa, danh sách mới đổi khóa', async () => {
   await open();
@@ -68,7 +70,7 @@ it('gửi theo thao tác, retry giữ khóa, danh sách mới đổi khóa', asy
   expect(post.mock.calls[0][2]).toMatchObject({ expectedUserId: '100', expectedSession: 1 });
 });
 it('hủy giữ form, bỏ phản hồi đến muộn, chuyển hồ sơ xóa tiêu chí cũ', async () => {
-  await open();
+  const { refresh } = await open();
   let finish: () => void = () => undefined;
   post.mockImplementationOnce(
     () =>
@@ -78,12 +80,26 @@ it('hủy giữ form, bỏ phản hồi đến muộn, chuyển hồ sơ xóa ti
   );
   await fireEvent.press(screen.getByText('Gợi ý sản phẩm'));
   await fireEvent.press(await screen.findByText('Hủy tìm kiếm'));
+  expect(post.mock.calls[0][2]?.signal?.aborted).toBe(true);
+  expect(refresh).toHaveBeenCalledTimes(1);
   await act(async () => {
     finish();
   });
   expect(screen.queryByText(/Không có quà phù hợp/)).toBeNull();
+  expect(refresh).toHaveBeenCalledTimes(1);
   expect(screen.getByDisplayValue('500000')).toBeOnTheScreen();
   await fireEvent.press(screen.getByText('Bình'));
   expect(await screen.findByText('✓ Bình')).toBeOnTheScreen();
   expect(screen.queryByDisplayValue('500000')).toBeNull();
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it('rời màn hình khi đang tìm thì hủy yêu cầu mà không tải hạn mức của phiên cũ', async () => {
+  const { refresh, view } = await open();
+  post.mockImplementationOnce(() => new Promise(() => undefined));
+  await fireEvent.press(screen.getByText('Gợi ý sản phẩm'));
+  await screen.findByText('Hủy tìm kiếm');
+  await view.unmount();
+  expect(post.mock.calls[0][2]?.signal?.aborted).toBe(true);
+  expect(refresh).not.toHaveBeenCalled();
 });

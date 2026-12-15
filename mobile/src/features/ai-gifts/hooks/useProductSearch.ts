@@ -29,11 +29,18 @@ export function useProductSearch(refresh: () => Promise<void>) {
   const [retry, setRetry] = useState<string>();
   const active = useRef<AbortController | null>(null);
   const version = useRef(0);
-  const cancel = useCallback(() => {
-    active.current?.abort();
+  const stopRequest = useCallback(() => {
+    const controller = active.current;
+    if (!controller) return false;
     active.current = null;
+    controller.abort();
     setBusy(false);
+    return true;
   }, []);
+  const cancel = useCallback(() => {
+    // Máy chủ có thể đã trừ lượt trước khi phản hồi đến điện thoại.
+    if (stopRequest()) void refresh();
+  }, [refresh, stopRequest]);
   const reset = useCallback(() => {
     cancel();
     setRetry(undefined);
@@ -62,9 +69,10 @@ export function useProductSearch(refresh: () => Promise<void>) {
       return () => {
         isLive = false;
         version.current++;
-        cancel();
+        // Khi quay lại, useAiQuota tự đọc hạn mức của phiên đang mở.
+        stopRequest();
       };
-    }, [profile, person, cancel, reset]),
+    }, [profile, person, reset, stopRequest]),
   );
 
   async function choose(id: string) {

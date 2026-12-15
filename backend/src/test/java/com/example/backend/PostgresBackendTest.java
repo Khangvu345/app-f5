@@ -13,8 +13,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
-import java.util.UUID;
-import java.util.function.Consumer;
 
 import com.example.backend.auth.AuthService;
 import com.example.backend.auth.GoogleTestKeys;
@@ -24,17 +22,13 @@ import com.example.backend.config.JwtProperties;
 import com.example.backend.gift.GiftService;
 import com.example.backend.recipient.RecipientService;
 import com.example.backend.user.UserService;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -44,10 +38,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
 
 @EnabledIfEnvironmentVariable(named = "GIFTMATE_TEST_POSTGRES_PORT", matches = "[0-9]+")
-class PostgresBackendTest {
-    private final String baseUrl = "jdbc:postgresql://127.0.0.1:" + System.getenv("GIFTMATE_TEST_POSTGRES_PORT") + "/";
-    private final String password = System.getenv("GIFTMATE_TEST_POSTGRES_PASSWORD");
-
+class PostgresBackendTest extends PostgresTestSupport {
     @ParameterizedTest
     @ValueSource(strings = {"fresh", "migration", "auth-history"})
     void startsAndServesAccountAndGiftOperations(String history) {
@@ -226,61 +217,6 @@ class PostgresBackendTest {
             JsonNode other = request(http, GET, "/users/me", bobAccess, null, 200);
             assertThat(other.path("id")).isEqualTo(bob.at("/user/id"));
         });
-    }
-
-    private RestTestClient httpClient(ConfigurableApplicationContext app) {
-        String port = app.getEnvironment().getRequiredProperty("local.server.port");
-        return RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port + "/api/v1").build();
-    }
-
-    private JsonNode request(RestTestClient client, HttpMethod method, String path, String bearer,
-                             Map<String, String> body, int status) {
-        var request = client.method(method).uri(path);
-        if (bearer != null) request.headers(headers -> headers.setBearerAuth(bearer));
-        if (body != null) request.contentType(MediaType.APPLICATION_JSON).body(body);
-        return request.exchange().expectStatus().isEqualTo(status).returnResult(JsonNode.class).getResponseBody();
-    }
-
-    private void withDatabase(String history, Consumer<ConfigurableApplicationContext> verify, Class<?>... testConfig) {
-        String database = "giftmate_test_" + UUID.randomUUID().toString().replace("-", "");
-        JdbcTemplate admin = jdbc("postgres");
-        admin.execute("CREATE DATABASE " + database);
-        try {
-            if (!history.equals("fresh")) {
-                seedExistingAccount(database, history);
-            }
-            try (var app = new SpringApplicationBuilder(BackendApplication.class).sources(testConfig).run(
-                    "--app.oauth.google-client-id=" + GoogleTestKeys.CLIENT_ID,
-                    "--server.port=0", "--spring.datasource.url=" + baseUrl + database,
-                    "--spring.datasource.username=postgres", "--spring.datasource.password=" + password,
-                    "--app.jwt.secret=giftmate-integration-test-signing-secret")) {
-                verify.accept(app);
-            }
-        } finally {
-            admin.execute("DROP DATABASE " + database + " WITH (FORCE)");
-        }
-    }
-
-    private JdbcTemplate jdbc(String database) {
-        return new JdbcTemplate(new DriverManagerDataSource(baseUrl + database, "postgres", password));
-    }
-
-    private void seedExistingAccount(String database, String history) {
-        Flyway.configure().dataSource(baseUrl + database, "postgres", password)
-                .locations("classpath:db/" + history).target("4").load().migrate();
-        JdbcTemplate jdbc = jdbc(database);
-        if (history.equals("auth-history")) {
-            jdbc.update("INSERT INTO users (full_name, plan_type) VALUES ('Existing', 'PREMIUM')");
-            jdbc.update("INSERT INTO oauth_identities (user_id, provider, subject) VALUES (1, 'APPLE', 'existing')");
-        } else {
-            jdbc.update("""
-                    INSERT INTO users (full_name, auth_provider, provider_subject)
-                    VALUES ('Existing', 'APPLE', 'existing')
-                    """);
-            jdbc.update("""
-                    INSERT INTO user_settings (user_id, display_name, plan_type) VALUES (1, 'Existing', 'PREMIUM')
-                    """);
-        }
     }
 
     private void checkGiftsAndExpenses(ConfigurableApplicationContext app, long userId) {

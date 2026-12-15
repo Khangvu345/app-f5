@@ -1,12 +1,16 @@
 package com.example.backend.config;
 
 import com.example.backend.common.ApiError;
+import com.example.backend.user.UserRepository;
+import java.util.List;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -21,14 +25,16 @@ import tools.jackson.databind.ObjectMapper;
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper json) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper json, UserRepository users) throws Exception {
         var bearerChallenge = new BearerTokenAuthenticationEntryPoint();
         AuthenticationEntryPoint entryPoint = (request, response, exception) -> {
             bearerChallenge.commence(request, response, exception);
             if (response.getStatus() == HttpStatus.UNAUTHORIZED.value()) {
                 response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                 json.writeValue(response.getOutputStream(),
-                        ApiError.of("UNAUTHENTICATED", "Phiên đăng nhập đã hết hạn hoặc không hợp lệ."));
+                        exception instanceof DisabledException
+                                ? ApiError.of("ACCOUNT_INACTIVE", "Tài khoản hiện không hoạt động.")
+                                : ApiError.of("UNAUTHENTICATED", "Phiên đăng nhập đã hết hạn hoặc không hợp lệ."));
             }
         };
         http
@@ -40,11 +46,32 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/oauth/*", "/api/v1/auth/refresh", "/api/v1/users/deletion-status").permitAll()
                         .requestMatchers("/swagger-ui/**", "/openapi/**", "/swagger-ui.html", "/v3/api-docs/swagger-config").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/api/v1/auth/logout").authenticated()
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/**").hasRole("USER")
                         .anyRequest().authenticated())
-                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(entryPoint))
+                .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(entryPoint)
+                        .accessDeniedHandler((request, response, denied) -> {
+                            response.setStatus(HttpStatus.FORBIDDEN.value());
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            json.writeValue(response.getOutputStream(),
+                                    ApiError.of("FORBIDDEN", "Tài khoản không có quyền thực hiện thao tác này."));
+                        }))
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(entryPoint)
-                        .jwt(Customizer.withDefaults()));
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(token -> {
+                            // Vai trò và trạng thái tài khoản có thể thay đổi khi mã truy cập vẫn còn hiệu lực.
+                            long id;
+                            try {
+                                id = Long.parseLong(token.getSubject());
+                            } catch (NumberFormatException invalid) {
+                                throw new org.springframework.security.oauth2.server.resource.InvalidBearerTokenException(
+                                        "Invalid subject");
+                            }
+                            String role = users.findActiveRole(id)
+                                    .orElseThrow(() -> new DisabledException("Inactive account"));
+                            return new JwtAuthenticationToken(token, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                        })));
         return http.build();
     }
 

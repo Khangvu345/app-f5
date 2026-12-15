@@ -1,8 +1,9 @@
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
 import { ProviderLogin } from '@/components/ui/ProviderLogin';
 import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
@@ -15,6 +16,7 @@ export default function RegisterScreen() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [hasConsent, setHasConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -25,6 +27,10 @@ export default function RegisterScreen() {
     }
     if (password.length < 8) {
       setError('Mật khẩu phải có ít nhất 8 ký tự.');
+      return;
+    }
+    if (!hasConsent) {
+      setError('Vui lòng đồng ý với Điều khoản sử dụng để đăng ký.');
       return;
     }
     setError(null);
@@ -53,6 +59,19 @@ export default function RegisterScreen() {
             keyboardType="email-address"
             autoComplete="email"
           />
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: hasConsent }}
+            onPress={() => setHasConsent((consent) => !consent)}
+            style={styles.consent}
+          >
+            <Icon
+              name={hasConsent ? 'checkbox-outline' : 'square-outline'}
+              color={colors.primary}
+              size={22}
+            />
+            <Text style={styles.muted}>Tôi đồng ý với Điều khoản sử dụng.</Text>
+          </Pressable>
           <TextField
             label="Mật khẩu"
             value={password}
@@ -62,7 +81,7 @@ export default function RegisterScreen() {
           />
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Button title="Đăng ký" onPress={onSubmit} loading={isLoading} />
-          <ProviderLogin />
+          <ProviderLogin needsConsent={!hasConsent} />
           <View style={styles.footer}>
             <Text style={styles.muted}>Đã có tài khoản? </Text>
             <Link href="/login" style={styles.link}>
@@ -81,6 +100,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.bold, fontSize: fontSize.xl, color: colors.text },
   error: { fontFamily: fonts.regular, color: colors.danger, fontSize: fontSize.sm },
   footer: { flexDirection: 'row', justifyContent: 'center' },
+  consent: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
   muted: { fontFamily: fonts.regular, color: colors.textMuted },
   link: { fontFamily: fonts.semiBold, color: colors.primary },
 });

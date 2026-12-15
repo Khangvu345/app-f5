@@ -8,6 +8,7 @@ import type {
   OccasionChoice,
   OccasionErrors,
   OccasionFields,
+  RecipientErrors,
 } from '../types/onboarding.types';
 
 export const OCCASION_OPTIONS: readonly { value: OccasionChoice; label: string }[] = [
@@ -29,23 +30,45 @@ export const EMPTY_OCCASION: OccasionFields = {
   calendarType: 'SOLAR',
 };
 
-/** Trả về lỗi của ô tên (dùng chung quy tắc với form người nhận), hoặc `null` nếu hợp lệ. */
-export function validateRecipientName(name: string): string | null {
-  return validateForm(toRecipientValues({ name, relationship: null })).name ?? null;
-}
+export const EMPTY_RECIPIENT: FirstRecipient = {
+  name: '',
+  relationship: null,
+  birthDay: '',
+  birthMonth: '',
+  birthYear: '',
+};
 
+/**
+ * Chuyển người nhận ở bước 1 sang dữ liệu form người nhận, dùng đúng quy tắc với màn Thêm người nhận:
+ * tên và ngày sinh đủ ngày/tháng/năm là bắt buộc (#11).
+ */
 export function toRecipientValues(recipient: FirstRecipient): RecipientFormValues {
   return {
     name: recipient.name.trim(),
     relationship: recipient.relationship ?? 'OTHER',
     ageGroup: null,
-    birthDay: '',
-    birthMonth: '',
-    birthYear: '',
+    birthDay: recipient.birthDay.trim(),
+    birthMonth: recipient.birthMonth.trim(),
+    birthYear: recipient.birthYear.trim(),
     likes: [],
     avoids: [],
     notes: '',
   };
+}
+
+/** Bước 1 chỉ hỏi tên (theo thiết kế); ngày sinh được kiểm tra riêng khi lưu hồ sơ thật. */
+export function validateRecipientStep(recipient: FirstRecipient): RecipientErrors {
+  const errors = validateForm(toRecipientValues(recipient), true);
+  return errors.name ? { name: errors.name } : {};
+}
+
+/** Đủ ngày, tháng, năm sinh theo #11 để tạo hồ sơ người nhận thật. */
+export function isBirthComplete(recipient: FirstRecipient): boolean {
+  return (
+    recipient.birthDay.trim() !== '' &&
+    recipient.birthMonth.trim() !== '' &&
+    recipient.birthYear.trim() !== ''
+  );
 }
 
 export function occasionTitle(occasion: OccasionChoice, recipientName: string): string {

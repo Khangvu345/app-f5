@@ -33,10 +33,19 @@ test('remembers completion so onboarding is not shown again', async () => {
   expect(SecureStore.setItemAsync).toHaveBeenCalledWith('onboarding_completed_v1', '1');
 });
 
-test('clears the recipient draft after finishing', () => {
+test('clears the recipient draft, birth date and saved recipient after finishing', () => {
   const store = useOnboardingStore.getState();
   store.setName('Mẹ');
   store.setRelationship('FAMILY');
+  store.setBirth({ birthDay: '3', birthMonth: '11', birthYear: '1980' });
+  store.setSavedRecipientId('12');
   store.resetDraft();
-  expect(useOnboardingStore.getState()).toMatchObject({ name: '', relationship: null });
+  expect(useOnboardingStore.getState()).toMatchObject({
+    name: '',
+    relationship: null,
+    birthDay: '',
+    birthMonth: '',
+    birthYear: '',
+    savedRecipientId: null,
+  });
 });

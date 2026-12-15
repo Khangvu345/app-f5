@@ -1,6 +1,6 @@
 # GiftMate GĐ2 · Quyền theo use case và hướng dẫn FE
 
-[OpenAPI v2](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml) có phiên bản tài liệu `2.0.0`. Giữ tiền tố HTTP `/api/v1`. Các thao tác AI và quản trị có `x-giftmate-implementation: planned` là thiết kế để ghép FE và BE. Đợt bàn giao hợp đồng chưa triển khai controller, migration hay giao diện cho các thao tác đó. Xem [phạm vi đã chạy trong GĐ1](README.md#phạm-vi-http-và-sqlite-trong-gđ1).
+[OpenAPI v2](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml) dùng tiền tố HTTP `/api/v1`. Từ #19, `GET /ai/quota` và 12 thao tác quản trị có controller và được đánh dấu `implemented`. Các thao tác `planned` vẫn chờ ghép. Xem [phạm vi đã chạy trong GĐ1](README.md#phạm-vi-http-và-sqlite-trong-gđ1).
 
 ## Quyền của người dùng
 
@@ -67,15 +67,24 @@ Kiểm tra từng API bằng cả phiên thường và phiên Admin. Thiếu xá
 
 Theo [#20](https://github.com/Khangvu345/app-f5/issues/20), thử tranh lượt cuối, qua ngày mới, mất phản hồi, danh sách rỗng và đổi gói. Đối chiếu cùng mã yêu cầu giữa màn hình, lịch sử, số lượt và nhật ký. Kiểm tra bốn bộ đếm trên máy vẫn giữ nguyên. Dùng dữ liệu thử, che thông tin cá nhân và token.
 
-## Số migration dự kiến theo use case
+## Ghép dịch vụ tính lượt với #17 và #18
 
-Đây là kế hoạch, chưa áp dụng DDL. Giữ nguyên Flyway V1–V7. Kiểm tra số phiên bản còn trống trước khi gộp và ghép các migration PostgreSQL theo thứ tự tăng dần. SQLite trên thiết bị có dãy phiên bản riêng.
+1. Dùng ID tài khoản từ phiên đã xác thực. Lấy ứng viên qua `ProductCatalogService.findCandidates(min, max, limit)`. Giá tính bằng VND và bao gồm cả hai biên. Giữ `catalogVersion` của tập ứng viên và cặp `productId`, `version` của từng món.
+2. Gọi `AiRequestAccounting.begin(userId, key, fingerprint, model, catalogVersion)` ở ngoài giao dịch dài. `key` là UUID của lần xin danh sách. `fingerprint` là SHA-256 chữ thường của nội dung đã chuẩn hóa. Chỉ gọi Gemini khi nhận `QUEUED` sau khi giao dịch kết thúc. Nếu nhận trạng thái cuối, đọc lại kết quả theo `requestId`. Khóa đang chạy trả 409. Sau 15 phút, lượt giữ chỗ hết hiệu lực và khi thử lại cùng khóa yêu cầu đó chuyển sang `FAILED`.
+3. Ghi kết quả và gọi `finish(userId, requestId, status, validProducts, usage)` trong cùng giao dịch. Chỉ lưu món hợp lệ nếu kết quả xác nhận `quotaConsumed`. `Usage` chứa tổng token vào, token ra, cent, cờ dự phòng và mã lỗi chuẩn hóa. Ghi cả chi phí dự phòng trong tổng này. Khi lỗi, truyền `FAILED`, 0 món và mã lỗi. Không gửi prompt, hồ sơ, thông báo lỗi thô hoặc khóa vào nhật ký.
+4. Dùng `GET /admin/ai/logs?requestId=…` để đối chiếu. Thống kê tính một dòng `AI_REQUEST` cho từng yêu cầu. Dòng `AI_FALLBACK` chỉ phục vụ tra cứu. Đặt biến môi trường `BUILD_SHA` khi chạy bản nghiệm thu. Mặc định là `local`.
+
+Mobile có `useAiQuota` và `AiQuotaStatus` trong `features/ai-gifts`. Form #17 cần gọi lại `refresh()` khi nhận kết quả hoặc 429. Màn Khám phá hiện chỉ đọc số dư thật. Gọi Gemini, phân trang ứng viên, lịch sử và đánh giá chất lượng vẫn thuộc phần ghép #17, #18 và #20.
+
+## Migration PostgreSQL
+
+Nhánh #19 giữ nguyên V1–V7 và cung cấp V8–V12 theo thứ tự bên dưới. Dùng chung V9–V10 cho danh mục và ảnh chụp giá. Khi ghép #17, dùng lại các bảng này và tạo migration tiếp theo nếu cần thêm trường. SQLite trên thiết bị có dãy phiên bản riêng.
 
 | Số | UC | Mục đích |
 | --- | --- | --- |
 | V8 | UC-14, UC-16 | Khởi tạo hai khóa AI trong `plan_limits` cho lượt/ngày và số món tối đa/lượt. FREE 2 × 3, PREMIUM 10 × 5. |
-| V9 | UC-14, UC-16 | Lưu danh mục sản phẩm có phiên bản. |
-| V10 | UC-14, UC-15 | Bổ sung ID bản chụp sản phẩm và trạng thái `EMPTY` cho luồng `ai_requests`, `ai_suggestions`. Giới hạn `position` từ 1 đến 10. Phân trang ứng viên thay thế riêng để tránh trùng `(request_id, position)`. |
+| V9 | UC-14, UC-16 | `catalog_products` trỏ đến phiên bản hiện hành trong `catalog_product_versions`. Giữ các giá cũ. Danh mục khởi tạo trống để #17 nạp dữ liệu đã xác minh. |
+| V10 | UC-14, UC-15 | `ai_suggestions(product_id, product_version)` tham chiếu bản chụp đã dùng. Hỗ trợ `EMPTY` và vị trí 1–10. Phân trang ứng viên thay thế thuộc #17. |
 | V11 | UC-14 | Giữ, trừ và nhả lượt. Chống xử lý trùng theo tài khoản và `Idempotency-Key`. |
 | V12 | UC-16 | Lưu nhật ký vận hành và tạo chỉ mục lọc theo thời gian, mã lỗi và sản phẩm. |
 | V13 | UC-15 | Chỉ tạo khi cần nâng cấp phản hồi hoặc lịch sử. Tận dụng ràng buộc `UNIQUE` hiện có cho phản hồi. |

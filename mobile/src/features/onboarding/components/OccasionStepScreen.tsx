@@ -7,15 +7,16 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Screen } from '@/components/ui/Screen';
+import { EventTrialLimitSheet } from '@/features/events/components/EventTrialLimitSheet';
 import type { CalendarType } from '@/features/events/types/events.types';
 import { Checkbox } from '@/features/notifications/components/Checkbox';
+import { TrialLimitSheet } from '@/features/recipients/components/TrialLimitSheet';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
 import { useOnboardingFlow } from '../hooks/useOnboardingFlow';
@@ -23,6 +24,7 @@ import { useOnboardingStore } from '../store/onboarding.store';
 import type { OccasionErrors, OccasionFields } from '../types/onboarding.types';
 import { EMPTY_OCCASION, OCCASION_OPTIONS, validateOccasion } from '../utils/onboardingDraft';
 
+import { DateInput } from './DateInput';
 import { SegmentedControl } from './SegmentedControl';
 import { StepHeader } from './StepHeader';
 
@@ -30,33 +32,6 @@ const CALENDAR_OPTIONS: readonly { value: CalendarType; label: string }[] = [
   { value: 'SOLAR', label: 'Dương lịch' },
   { value: 'LUNAR', label: 'Âm lịch' },
 ];
-
-interface DateInputProps {
-  label: string;
-  value: string;
-  placeholder: string;
-  maxLength: number;
-  hasError: boolean;
-  onChange: (value: string) => void;
-}
-
-function DateInput({ label, value, placeholder, maxLength, hasError, onChange }: DateInputProps) {
-  return (
-    <View style={styles.dateCell}>
-      <Text style={styles.dateLabel}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        keyboardType="number-pad"
-        maxLength={maxLength}
-        placeholder={placeholder}
-        placeholderTextColor={colors.placeholder}
-        value={value}
-        onChangeText={(text) => onChange(text.replace(/\D/g, ''))}
-        style={[styles.dateInput, hasError && styles.inputError]}
-      />
-    </View>
-  );
-}
 
 /** SCR-01c: bước 2 – thêm một dịp lặp hằng năm cho người nhận vừa nhập. */
 export function OccasionStepScreen() {
@@ -124,7 +99,7 @@ export function OccasionStepScreen() {
               onChange={(value) => update('month', value)}
             />
             {fields.isYearUnknown ? (
-              <View style={styles.dateCell}>
+              <View style={styles.yearCell}>
                 <Text style={styles.dateLabel}>Năm</Text>
                 <View style={styles.yearSkipped}>
                   <Text style={styles.yearSkippedText}>Không cần</Text>
@@ -169,10 +144,12 @@ export function OccasionStepScreen() {
             />
           </View>
           <Text style={styles.hint}>
-            Lặp lại hằng năm. Mặc định nhắc trước 14, 7, 3, 1 ngày và đúng ngày.
+            Lặp lại hằng năm. Dịp sẽ được lưu sau khi bạn bổ sung đủ ngày sinh của người nhận.
           </Text>
           {flow.error ? <Text style={styles.error}>{flow.error}</Text> : null}
         </ScrollView>
+        <EventTrialLimitSheet isVisible={flow.limit === 'event'} onClose={flow.dismissLimit} />
+        <TrialLimitSheet isVisible={flow.limit === 'recipient'} onClose={flow.dismissLimit} />
 
         <View style={styles.footer}>
           <Button title="Hoàn tất" loading={flow.isSaving} onPress={handleFinish} />
@@ -214,20 +191,8 @@ const styles = StyleSheet.create({
   calendarLabel: { marginTop: spacing.md },
   chips: { marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   dateRow: { marginTop: 8, flexDirection: 'row', gap: spacing.sm },
-  dateCell: { flex: 1, gap: 4 },
+  yearCell: { flex: 1, gap: 4 },
   dateLabel: { fontFamily: fonts.regular, fontSize: 12, color: colors.textMuted },
-  dateInput: {
-    height: 48,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 12,
-    fontFamily: fonts.regular,
-    fontSize: fontSize.md,
-    color: colors.text,
-  },
-  inputError: { borderColor: colors.danger },
   yearSkipped: {
     height: 48,
     borderWidth: 1,

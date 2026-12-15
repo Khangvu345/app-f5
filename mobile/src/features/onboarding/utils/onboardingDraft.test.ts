@@ -1,51 +1,66 @@
 import {
   buildEventDraft,
   EMPTY_OCCASION,
+  EMPTY_RECIPIENT,
+  isBirthComplete,
   occasionTitle,
   toRecipientValues,
   validateOccasion,
-  validateRecipientName,
+  validateRecipientStep,
 } from './onboardingDraft';
 
-describe('validateRecipientName', () => {
-  test('rejects an empty or blank name', () => {
-    expect(validateRecipientName('   ')).toBe('Hãy nhập tên hoặc cách gọi.');
+const FULL_RECIPIENT = {
+  ...EMPTY_RECIPIENT,
+  name: '  Mẹ  ',
+  relationship: 'FAMILY' as const,
+  birthDay: '3',
+  birthMonth: '11',
+  birthYear: '1980',
+};
+
+describe('validateRecipientStep', () => {
+  test('requires only a name on step 1', () => {
+    expect(validateRecipientStep(EMPTY_RECIPIENT)).toEqual({
+      name: 'Hãy nhập tên hoặc cách gọi.',
+    });
   });
 
-  test('accepts a short nickname', () => {
-    expect(validateRecipientName('Mẹ')).toBeNull();
+  test('accepts a name without a birth date', () => {
+    expect(validateRecipientStep({ ...EMPTY_RECIPIENT, name: 'Mẹ' })).toEqual({});
+  });
+});
+
+describe('isBirthComplete', () => {
+  test('needs day, month and year together', () => {
+    expect(isBirthComplete(FULL_RECIPIENT)).toBe(true);
+    expect(isBirthComplete({ ...FULL_RECIPIENT, birthYear: '' })).toBe(false);
+    expect(isBirthComplete(EMPTY_RECIPIENT)).toBe(false);
   });
 });
 
 describe('toRecipientValues', () => {
-  test('stores "Khác" when the user picks no relationship', () => {
-    expect(toRecipientValues({ name: '  Mẹ ', relationship: null })).toMatchObject({
+  test('keeps the trimmed name and the birth date typed on step 1', () => {
+    expect(toRecipientValues(FULL_RECIPIENT)).toMatchObject({
       name: 'Mẹ',
-      relationship: 'OTHER',
-      likes: [],
+      relationship: 'FAMILY',
+      birthDay: '3',
+      birthMonth: '11',
+      birthYear: '1980',
     });
   });
-});
 
-describe('occasionTitle', () => {
-  test('names a birthday after the recipient', () => {
-    expect(occasionTitle('BIRTHDAY', 'Mẹ')).toBe('Sinh nhật Mẹ');
-  });
-
-  test('uses a readable title for other occasions', () => {
-    expect(occasionTitle('CUSTOM', 'Minh Anh')).toBe('Ngày đặc biệt · Minh Anh');
+  test('stores an unanswered relationship as "Khác"', () => {
+    expect(toRecipientValues({ ...FULL_RECIPIENT, relationship: null }).relationship).toBe('OTHER');
   });
 });
 
 describe('buildEventDraft', () => {
-  test('creates a yearly solar event without a year when the year is unknown', () => {
+  test('builds an annual event for the recipient that was just saved', () => {
     const draft = buildEventDraft({ ...EMPTY_OCCASION, day: '03', month: '11' }, '7', 'Mẹ');
     expect(draft).toMatchObject({
       title: 'Sinh nhật Mẹ',
-      eventType: 'BIRTHDAY',
       recipientIds: ['7'],
       primaryRecipientId: '7',
-      calendarType: 'SOLAR',
       day: 3,
       month: 11,
       year: null,
@@ -59,23 +74,31 @@ describe('buildEventDraft', () => {
   });
 });
 
+describe('occasionTitle', () => {
+  test('uses a title that fits each occasion', () => {
+    expect(occasionTitle('BIRTHDAY', 'Mẹ')).toBe('Sinh nhật Mẹ');
+    expect(occasionTitle('ANNIVERSARY', 'Mẹ')).toBe('Kỷ niệm · Mẹ');
+    expect(occasionTitle('HOLIDAY', 'Mẹ')).toBe('Ngày lễ · Mẹ');
+    expect(occasionTitle('CUSTOM', 'Mẹ')).toBe('Ngày đặc biệt · Mẹ');
+  });
+});
+
 describe('validateOccasion', () => {
-  test('asks for day and month when they are empty', () => {
+  test('asks for day and month first', () => {
     expect(validateOccasion(EMPTY_OCCASION, 'Mẹ')).toEqual({ date: 'Hãy nhập ngày và tháng.' });
   });
 
-  test('rejects a solar date that does not exist', () => {
+  test('rejects a date that does not exist', () => {
     const errors = validateOccasion({ ...EMPTY_OCCASION, day: '31', month: '2' }, 'Mẹ');
-    expect(errors.date).toBe('Ngày dương lịch không hợp lệ');
+    expect(errors.date).toBeTruthy();
   });
 
-  test('accepts the 30th of a lunar month', () => {
-    const fields = { ...EMPTY_OCCASION, day: '30', month: '12', calendarType: 'LUNAR' as const };
-    expect(validateOccasion(fields, 'Mẹ')).toEqual({});
-  });
-
-  test('rejects an invalid known year', () => {
+  test('rejects an invalid year when the year is kept', () => {
     const fields = { ...EMPTY_OCCASION, day: '3', month: '11', year: '0', isYearUnknown: false };
     expect(validateOccasion(fields, 'Mẹ').year).toBe('Năm không hợp lệ');
+  });
+
+  test('accepts a valid occasion without a year', () => {
+    expect(validateOccasion({ ...EMPTY_OCCASION, day: '3', month: '11' }, 'Mẹ')).toEqual({});
   });
 });

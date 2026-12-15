@@ -28,5 +28,6 @@ class AccountSettings {
 
     String getDisplayName() { return displayName; }
     String getPlanType() { return planType; }
+    void setPlanType(String planType) { this.planType = planType; }
     void setDisplayName(String displayName) { this.displayName = displayName; }
 }

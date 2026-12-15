@@ -4,7 +4,7 @@ import {
   saveReminderRules,
 } from '@/features/notifications/api/reminders.api';
 import { DEFAULT_REMINDER_TIME, REMINDER_DAYS } from '@/features/notifications/utils/reminderTime';
-import { createRecipient } from '@/features/recipients/api/recipients.api';
+import { createRecipientRecord } from '@/features/recipients/api/recipients.api';
 import { queryFirst } from '@/services/storage/local-db';
 import { readLocalAccountSettings } from '@/services/storage/local-storage';
 import type { LocalProfile } from '@/types/local-storage';
@@ -12,9 +12,10 @@ import type { LocalProfile } from '@/types/local-storage';
 import type {
   FirstRecipient,
   OccasionFields,
+  OnboardingOperations,
   OnboardingSaveResult,
 } from '../types/onboarding.types';
-import { buildEventDraft, toRecipientValues } from '../utils/onboardingDraft';
+import { buildEventDraft, isBirthComplete, toRecipientValues } from '../utils/onboardingDraft';
 
 /** Hồ sơ đã có người nhận hoặc sự kiện thì không cần hiện onboarding nữa. */
 export async function hasExistingData(profile: LocalProfile): Promise<boolean> {
@@ -27,28 +28,48 @@ export async function hasExistingData(profile: LocalProfile): Promise<boolean> {
 }
 
 /**
- * Lưu kết quả onboarding vào SQLite: tạo người nhận đầu tiên, rồi (nếu có) tạo dịp lặp hằng năm
+ * Lưu kết quả onboarding vào SQLite: tạo người nhận đầu tiên, rồi (nếu có) tạo dịp lặp hằng năm.
+ *
+ * Hai bản ghi được tạo bằng hai thao tác riêng, nên lỗi ở bước dịp không được làm mất người nhận:
+ * - `onRecipientSaved` được gọi ngay khi người nhận đã commit, trước khi tạo dịp.
+ * - Khi thử lại, `operations.savedRecipientId` (nếu có) được dùng lại, không tạo người nhận mới.
+ * - Mỗi thao tác có `operationId` cố định, nên thử lại không trừ thêm lượt dùng thử.
+ *
  * Lịch nhắc được lưu sau, khi người dùng bật thông báo (xem saveDefaultReminders).
  */
 export async function saveOnboarding(
   profile: LocalProfile,
   recipient: FirstRecipient,
   occasion: OccasionFields | null,
+  operations: OnboardingOperations,
+  onRecipientSaved: (recipientId: string) => void,
 ): Promise<OnboardingSaveResult> {
-  const outcome = await createRecipient(profile, toRecipientValues(recipient));
-  if (outcome === 'limit-reached') return { status: 'limit-reached' };
-  if (!occasion) return { status: 'saved', eventTitle: null, eventId: null };
+  if (operations.savedRecipientId === null && !isBirthComplete(recipient)) {
+    // Theo #11 không tạo hồ sơ thật khi thiếu ngày sinh; caller sẽ giữ nháp.
+    return { status: 'needs-birth' };
+  }
 
-  const created = await queryFirst<{ id: string | null }>(
-    profile,
-    'SELECT CAST(MAX(local_id) AS TEXT) AS id FROM recipients WHERE deleted_at IS NULL',
-  );
-  if (!created?.id) throw new Error('Không tìm thấy người nhận vừa tạo');
+  let recipientId = operations.savedRecipientId;
+  if (recipientId === null) {
+    const created = await createRecipientRecord(
+      profile,
+      toRecipientValues(recipient),
+      operations.recipientOperationId,
+    );
+    if (created.status === 'limit-reached') return { status: 'limit-reached', recipientId: null };
+    if (!created.localId) throw new Error('Không xác định được người nhận vừa tạo');
+    recipientId = created.localId;
+    onRecipientSaved(recipientId);
+  }
 
-  const draft = buildEventDraft(occasion, created.id, recipient.name);
-  const result = await createEvent(profile, draft);
-  if (result.status === 'limit-reached') return { status: 'limit-reached' };
-  return { status: 'saved', eventTitle: draft.title, eventId: result.eventId };
+  if (!occasion) {
+    return { status: 'saved', recipientId, eventTitle: null, eventId: null };
+  }
+
+  const draft = buildEventDraft(occasion, recipientId, recipient.name);
+  const result = await createEvent(profile, draft, operations.eventOperationId);
+  if (result.status === 'limit-reached') return { status: 'limit-reached', recipientId };
+  return { status: 'saved', recipientId, eventTitle: draft.title, eventId: result.eventId };
 }
 
 /**

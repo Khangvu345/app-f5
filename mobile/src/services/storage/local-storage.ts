@@ -404,6 +404,11 @@ export async function guardedCreateEvent(input: Omit<GuardedWrite, 'kind'>) {
   return guardedInsert({ ...input, kind: 'event' });
 }
 
+/** Trả đúng ID người nhận của thao tác, kể cả khi thử lại sau khi giao dịch đã commit. */
+export async function guardedCreateRecipient(input: Omit<GuardedWrite, 'kind'>) {
+  return guardedInsert({ ...input, kind: 'recipient' });
+}
+
 async function guardedInsert(input: GuardedWrite): Promise<{
   status: 'created' | 'already-created' | 'limit-reached';
   localId: string | null;
@@ -451,7 +456,7 @@ async function guardedInsert(input: GuardedWrite): Promise<{
         throw new Error('Only profile inserts are supported');
       }
       await db.runAsync(statement.sql, ...(statement.params ?? []));
-      if (index === 0 && input.kind === 'event') {
+      if (index === 0 && (input.kind === 'event' || input.kind === 'recipient')) {
         const inserted = await db.getFirstAsync<{ id: string }>(
           'SELECT CAST(last_insert_rowid() AS TEXT) AS id',
         );

@@ -15,7 +15,8 @@ import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
 import { useOnboardingFlow } from '../hooks/useOnboardingFlow';
 import { useOnboardingStore } from '../store/onboarding.store';
-import { validateRecipientName } from '../utils/onboardingDraft';
+import type { RecipientErrors } from '../types/onboarding.types';
+import { validateRecipientStep } from '../utils/onboardingDraft';
 
 import { StepHeader } from './StepHeader';
 
@@ -27,22 +28,36 @@ const RELATIONSHIP_CHOICES: readonly Relationship[] = [
   'TEACHER',
 ];
 
-/** SCR-01b: bước 1 – nhập tên người nhận đầu tiên, quan hệ không bắt buộc. */
+/** SCR-01b: bước 1 – chỉ hỏi tên người nhận đầu tiên, quan hệ không bắt buộc. */
 export function RecipientStepScreen() {
   const name = useOnboardingStore((state) => state.name);
   const relationship = useOnboardingStore((state) => state.relationship);
+  const savedRecipientId = useOnboardingStore((state) => state.savedRecipientId);
   const flow = useOnboardingFlow();
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<RecipientErrors>({});
+  const isLocked = savedRecipientId !== null;
 
   const handleContinue = () => {
-    const nameError = validateRecipientName(name);
-    setError(nameError);
-    if (nameError) return;
+    const store = useOnboardingStore.getState();
+    const nextErrors = validateRecipientStep({
+      name: store.name,
+      relationship: store.relationship,
+      birthDay: '',
+      birthMonth: '',
+      birthYear: '',
+    });
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     router.push('/onboarding/occasion');
   };
 
   const toggleRelationship = (value: Relationship) => {
+    if (isLocked) return;
     useOnboardingStore.getState().setRelationship(relationship === value ? null : value);
+  };
+
+  const clearErrors = () => {
+    if (Object.keys(errors).length > 0) setErrors({});
   };
 
   return (
@@ -63,7 +78,9 @@ export function RecipientStepScreen() {
             Bạn muốn nhớ dịp của ai trước?
           </Text>
           <Text style={styles.subtitle}>
-            Chỉ cần tên. Sở thích và các thông tin khác có thể thêm sau.
+            {isLocked
+              ? 'Người nhận này đã được lưu. Bạn có thể tiếp tục thêm dịp.'
+              : 'Chỉ cần tên. Sở thích và các thông tin khác có thể thêm sau.'}
           </Text>
 
           <View style={styles.field}>
@@ -75,13 +92,13 @@ export function RecipientStepScreen() {
               maxLength={NAME_MAX}
               autoCapitalize="words"
               returnKeyType="next"
-              error={error ?? undefined}
+              editable={!isLocked}
+              error={errors.name}
               style={styles.input}
               onChangeText={(value) => {
                 useOnboardingStore.getState().setName(value);
-                if (error) setError(null);
+                clearErrors();
               }}
-              onSubmitEditing={handleContinue}
             />
           </View>
 
@@ -134,7 +151,14 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     color: colors.text,
   },
+  required: { color: colors.danger },
   optional: { fontFamily: fonts.regular, color: colors.textMuted },
+  error: {
+    marginTop: 6,
+    fontFamily: fonts.regular,
+    fontSize: fontSize.sm,
+    color: colors.danger,
+  },
   chips: { marginTop: 10, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   footer: { paddingHorizontal: spacing.screen, paddingBottom: spacing.md },
 });

@@ -39,6 +39,15 @@ test('shows an error under the name field and stays on step 1 when the name is e
   expect(router.push).not.toHaveBeenCalled();
 });
 
+test('asks only for the name, without a birth date field', async () => {
+  await render(<RecipientStepScreen />);
+
+  expect(screen.queryByLabelText('Ngày')).toBeNull();
+  expect(
+    screen.getByText('Chỉ cần tên. Sở thích và các thông tin khác có thể thêm sau.'),
+  ).toBeTruthy();
+});
+
 test('goes to step 2 with the typed name and chosen relationship', async () => {
   await render(<RecipientStepScreen />);
 
@@ -48,4 +57,11 @@ test('goes to step 2 with the typed name and chosen relationship', async () => {
 
   expect(router.push).toHaveBeenCalledWith('/onboarding/occasion');
   expect(useOnboardingStore.getState()).toMatchObject({ name: 'Mẹ', relationship: 'FAMILY' });
+});
+
+test('locks the recipient name once that recipient has been saved', async () => {
+  useOnboardingStore.setState({ name: 'Mẹ', savedRecipientId: '12' });
+  await render(<RecipientStepScreen />);
+
+  expect(screen.getByPlaceholderText('VD: Mẹ, Minh Anh, Cô Lan').props.editable).toBe(false);
 });

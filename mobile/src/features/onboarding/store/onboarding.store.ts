@@ -7,27 +7,45 @@ import type { PermissionPrompt } from '../types/onboarding.types';
 
 const COMPLETED_KEY = 'onboarding_completed_v1';
 
-interface OnboardingState {
+export interface BirthDraft {
+  birthDay: string;
+  birthMonth: string;
+  birthYear: string;
+}
+
+interface OnboardingState extends BirthDraft {
   isLoaded: boolean;
   /** Đã xem xong hoặc bỏ qua onboarding trên thiết bị này. */
   isCompleted: boolean;
   name: string;
   relationship: Relationship | null;
+  /** ID người nhận đã lưu trong phiên này; khi có, không tạo lại người nhận nữa. */
+  savedRecipientId: string | null;
   /** Bảng xin quyền thông báo cần hiện ở Trang chủ, `null` = không hiện. */
   permissionPrompt: PermissionPrompt | null;
   load: () => Promise<void>;
   complete: () => Promise<void>;
   setName: (name: string) => void;
   setRelationship: (relationship: Relationship | null) => void;
+  setBirth: (birth: Partial<BirthDraft>) => void;
+  setSavedRecipientId: (id: string) => void;
   setPermissionPrompt: (prompt: PermissionPrompt | null) => void;
   resetDraft: () => void;
 }
 
+const EMPTY_DRAFT = {
+  name: '',
+  relationship: null,
+  birthDay: '',
+  birthMonth: '',
+  birthYear: '',
+  savedRecipientId: null,
+};
+
 export const useOnboardingStore = create<OnboardingState>((set, get) => ({
   isLoaded: false,
   isCompleted: false,
-  name: '',
-  relationship: null,
+  ...EMPTY_DRAFT,
   permissionPrompt: null,
   async load() {
     if (get().isLoaded) return;
@@ -53,10 +71,16 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
   setRelationship(relationship) {
     set({ relationship });
   },
+  setBirth(birth) {
+    set(birth);
+  },
+  setSavedRecipientId(savedRecipientId) {
+    set({ savedRecipientId });
+  },
   setPermissionPrompt(permissionPrompt) {
     set({ permissionPrompt });
   },
   resetDraft() {
-    set({ name: '', relationship: null });
+    set(EMPTY_DRAFT);
   },
 }));

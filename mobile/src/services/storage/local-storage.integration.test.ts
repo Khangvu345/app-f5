@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash as mockCreateHash } from 'node:crypto';
 import {
+  copyFileSync,
   existsSync as mockExistsSync,
   mkdtempSync,
   readFileSync,
@@ -84,7 +85,8 @@ jest.mock('expo-file-system', () => ({
       this.path = mockJoin(mockDirectory, file);
     }
     get exists() {
-      return mockExistsSync(this.path);
+      // Expo Go trên Android có thể không nhìn thấy file mà expo-sqlite đang đọc.
+      return !this.path.endsWith('.db') && mockExistsSync(this.path);
     }
     delete() {
       mockRmSync(this.path);
@@ -107,6 +109,9 @@ jest.mock('expo-sqlite', () => ({
   },
   deleteDatabaseAsync: async (name: string) => {
     if (mockFailDeletion === name) throw new Error('injected file deletion failure');
+    if (!mockExistsSync(mockJoin(mockDirectory, name))) {
+      throw Object.assign(new Error('missing database'), { code: 'ERR_DATABASE_NOT_FOUND' });
+    }
     mockRmSync(mockJoin(mockDirectory, name));
   },
   openDatabaseAsync: async (name: string) => {
@@ -1273,6 +1278,28 @@ test('account export scopes settings and data to one owner and preserves 64-bit 
   await expect(
     exportLocalProfile({ ...accountA, serverUserId: accountB.serverUserId }),
   ).rejects.toThrow('Profile is no longer active');
+});
+
+test('deletion checks the SQLite owner even when File.exists is false', async () => {
+  const account = await linkGuestProfile('101');
+  const other = await linkGuestProfile('202');
+  const path = mockJoin(mockDirectory, account.dbName);
+  copyFileSync(mockJoin(mockDirectory, other.dbName), path);
+  const cancelScheduled = jest.fn(async () => true);
+  await expect(deleteLocalAccountProfile('101', { cancelScheduled })).rejects.toThrow(
+    'Profile owner does not match registry',
+  );
+  expect(cancelScheduled).not.toHaveBeenCalled();
+  expect(mockExistsSync(path)).toBe(true);
+});
+
+test('deletion completes if the profile database was already missing before planning', async () => {
+  const account = await linkGuestProfile('103');
+  const path = mockJoin(mockDirectory, account.dbName);
+  mockRmSync(path);
+  await deleteLocalAccountProfile('103', { cancelScheduled: async () => true });
+  expect(mockExistsSync(path)).toBe(false);
+  await expect(openAccountProfile('103')).rejects.toThrow('Account profile not found');
 });
 
 test('confirmed deletion retries only owner files and schedules and keeps installation quotas', async () => {

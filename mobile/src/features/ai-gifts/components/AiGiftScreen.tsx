@@ -11,6 +11,7 @@ import { colors, fontSize, fonts, spacing } from '@/theme';
 import { useAiQuota } from '../hooks/useAiQuota';
 
 import { AiQuotaStatus } from './AiQuotaStatus';
+import { ProductSearch } from './ProductSearch';
 
 function AccountQuota() {
   const { quota, error, isLoading, refresh } = useAiQuota();
@@ -22,7 +23,7 @@ function AccountQuota() {
         isLoading={isLoading}
         onRefresh={() => void refresh()}
       />
-      <Text style={styles.detail}>Tính năng tạo gợi ý AI sẽ có khi dịch vụ gợi ý được mở.</Text>
+      <ProductSearch refresh={refresh} exhausted={quota?.requestsRemainingToday === 0} />
     </>
   );
 }
@@ -34,7 +35,7 @@ export function AiGiftScreen() {
   return (
     <Screen isFlush edges={['left', 'right']}>
       <Header title="Khám phá" />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Gợi ý quà bằng AI</Text>
         {session === undefined ? (
           <Card style={styles.guest}>

@@ -2054,7 +2054,7 @@ paths:
       summary: Gợi ý sản phẩm theo một dịp và ngân sách
       x-giftmate-use-case: UC-14
       x-giftmate-access: SELF
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-14. Tài khoản Free hoặc Premium gửi tiêu chí đã chọn. Giữ một lượt nguyên tử trước khi
         gọi mô hình. Chỉ chốt lượt khi GENERATED hoặc PARTIAL có ít nhất một món hợp lệ.

@@ -39,7 +39,7 @@ Tra đường dẫn trong `paths`, xem `operationId`, `parameters`, `requestBody
 
 ### UC-14 · Biểu mẫu và hạn mức
 
-GĐ2 đã chọn Gemini nhưng chưa tích hợp dịch vụ. Backend cấu hình model và phiên bản, giữ kín khóa API và ghi tên model thực tế vào nhật ký khi gọi. FE không nhận khóa và không gửi khóa hay tên model. Phản hồi mô phỏng không xác nhận đã gọi Gemini.
+Backend đã có adapter Gemini cho `POST /ai/suggestions`. Đặt tên phiên bản model và khóa ở backend. FE chỉ gửi tiêu chí. Xem [cách nạp danh mục và thử UC-14](gd2/uc14.md) để phân biệt kết quả từ mô hình, danh mục dự phòng và yêu cầu lỗi.
 
 1. Đọc `GET /ai/quota` để hiện gói, số món tối đa và `requestsRemainingToday`. Backend tính theo tài khoản, làm mới lúc 00:00 theo `Asia/Ho_Chi_Minh`. Hết lượt vẫn đọc được số dư 0. Thiếu cấu hình trả `503 AI_QUOTA_NOT_CONFIGURED`, dừng trước khi gọi mô hình.
 2. Gửi `POST /ai/suggestions` với `AiSuggestionRequest` và một UUID mới cho mỗi lần chủ động xin danh sách, ví dụ `Idempotency-Key: 7b308b98-6ad8-4671-b151-9fb136849aa8`. Lọc cả hai biên ngân sách và kiểm tra nơi mua hợp lệ, kể cả khi dùng phương án dự phòng. Backend giữ lượt khi nhận yêu cầu để tránh hai lần dùng lượt cuối. Chỉ tính một lượt khi `GENERATED` hoặc `PARTIAL` có sản phẩm hợp lệ. `EMPTY` hoặc lỗi nhả lượt.
@@ -74,7 +74,7 @@ Theo [#20](https://github.com/Khangvu345/app-f5/issues/20), thử tranh lượt 
 3. Ghi kết quả và gọi `finish(userId, requestId, status, validProducts, usage)` trong cùng giao dịch. Chỉ lưu món hợp lệ nếu kết quả xác nhận `quotaConsumed`. `Usage` chứa tổng token vào, token ra, cent, cờ dự phòng và mã lỗi chuẩn hóa. Ghi cả chi phí dự phòng trong tổng này. Khi lỗi, truyền `FAILED`, 0 món và mã lỗi. Không gửi prompt, hồ sơ, thông báo lỗi thô hoặc khóa vào nhật ký.
 4. Dùng `GET /admin/ai/logs?requestId=…` để đối chiếu. Thống kê tính một dòng `AI_REQUEST` cho từng yêu cầu. Dòng `AI_FALLBACK` chỉ phục vụ tra cứu. Đặt biến môi trường `BUILD_SHA` khi chạy bản nghiệm thu. Mặc định là `local`.
 
-Mobile có `useAiQuota` và `AiQuotaStatus` trong `features/ai-gifts`. Form #17 cần gọi lại `refresh()` khi nhận kết quả hoặc 429. Màn Khám phá hiện chỉ đọc số dư thật. Gọi Gemini, phân trang ứng viên, lịch sử và đánh giá chất lượng vẫn thuộc phần ghép #17, #18 và #20.
+Màn Khám phá dùng `useAiQuota` và `AiQuotaStatus` trong `features/ai-gifts`. Form #17 gọi `refresh()` sau khi nhận kết quả hoặc lỗi, kể cả 429. Phân trang ứng viên, ghép lịch sử, phản hồi và nghiệm thu chất lượng còn thuộc các bước tích hợp với #18 và #20.
 
 ## Migration PostgreSQL
 

@@ -1,4 +1,3 @@
-import { File } from 'expo-file-system';
 import * as SQLite from 'expo-sqlite';
 
 import type {
@@ -724,16 +723,12 @@ export function isRetiredProfileFile(dbName: string): boolean {
   return retiredProfileFiles.has(dbName);
 }
 
-function profileFile(dbName: string): File {
-  const directory = SQLite.defaultDatabaseDirectory;
-  return new File(directory.startsWith('file:') ? directory : `file://${directory}`, dbName);
-}
-
 async function profileNotificationIds(id: number, owner: string | null): Promise<string[]> {
-  const dbName = name(id);
-  if (!profileFile(dbName).exists) return [];
-  const db = await SQLite.openDatabaseAsync(dbName, { useNewConnection: true });
+  // Expo Go có thể báo File.exists=false ngay cả khi SQLite vẫn đọc được hồ sơ.
+  const db = await SQLite.openDatabaseAsync(name(id), { useNewConnection: true });
   try {
+    // Mở file đã mất sẽ tạo một DB rỗng. Chỉ bỏ qua kiểm tra chủ khi DB trống.
+    if (!(await db.getFirstAsync('SELECT 1 FROM sqlite_master LIMIT 1'))) return [];
     const metadata = await db.getFirstAsync<{ server_user_id: string | null }>(
       'SELECT server_user_id FROM local_profile WHERE slot=1',
     );
@@ -836,10 +831,14 @@ async function removeAccountFiles(owner: string, scheduler: DeletionScheduler) {
       throw new Error('Reminder cancellation is pending');
     }
     for (const dbName of dbNames) {
-      if (profileFile(dbName).exists) await SQLite.deleteDatabaseAsync(dbName);
-      for (const suffix of ['-journal', '-wal', '-shm']) {
-        const sidecar = profileFile(dbName + suffix);
-        if (sidecar.exists) sidecar.delete();
+      // expo-sqlite xóa cả journal, WAL và SHM. Lần chạy trước có thể đã xóa một số file.
+      try {
+        await SQLite.deleteDatabaseAsync(dbName);
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ERR_DATABASE_NOT_FOUND') {
+          continue;
+        }
+        throw error;
       }
     }
     await finishProfileDeletion(db, owner, plan);

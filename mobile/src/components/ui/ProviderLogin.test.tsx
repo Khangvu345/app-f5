@@ -136,7 +136,10 @@ test.each([LoginScreen, RegisterScreen])(
       { idToken: 'google-id-token' },
       { skipSession: true },
     );
-    expect(linkGuestProfile).toHaveBeenCalledWith(user.id, guest);
+    expect(linkGuestProfile).toHaveBeenCalledWith(user.id, guest, {
+      email: user.email,
+      isRegistration: false,
+    });
     expect(await storage.get()).toMatchObject({
       user,
       refreshToken: 'app-refresh',

@@ -60,6 +60,7 @@ import {
   getRecipientDetail,
   updateRecipient,
   listGivenGifts,
+  listRecipientItems,
 } from '@/features/recipients/api/recipients.api';
 import * as recipientDates from '@/features/recipients/utils/recipientDates';
 import type { LocalProfile, ReminderScheduler } from '@/types/local-storage';
@@ -87,6 +88,7 @@ import {
   guardedCreate,
   guardedCreateEvent,
   linkGuestProfile,
+  listReminderProfiles,
   openGuestProfile,
   openAccountProfile,
   readLocalAccountSettings,
@@ -817,6 +819,59 @@ test('account A and B reopen separate profiles while installation usage persists
       statements: [recipient(id(303))],
     }),
   ).toBe('limit-reached');
+});
+
+test('a registration with a reused server ID cannot inherit another account’s recipients', async () => {
+  const id = '9007199254740993';
+  const a = { email: 'a@example.test' };
+  const b = { email: 'b@example.test' };
+  const first = await linkGuestProfile(id, await openGuestProfile(), a);
+  await guardedCreate({
+    profile: first,
+    kind: 'recipient',
+    operationId: 'private-a',
+    statements: [recipient('1')],
+  });
+  const guest = await openGuestProfile();
+  const registration = { ...b, isRegistration: true };
+  const second = await linkGuestProfile(id, guest, registration);
+  expect(await listRecipientItems(second)).toEqual([]);
+  expect(second.dbName).not.toBe(first.dbName);
+  expect(await linkGuestProfile(id, guest, registration)).toEqual(second);
+  await expect(linkGuestProfile(id, guest, a)).rejects.toThrow('another account');
+  expect(await openAccountProfile(id, b.email)).toEqual(second);
+  expect(await linkGuestProfile(id, await openGuestProfile(), a)).toEqual(first);
+  expect(await listRecipientItems(first)).toHaveLength(1);
+  expect(await openAccountProfile(id, 'B@EXAMPLE.TEST')).toEqual(second);
+  expect(await listReminderProfiles()).toEqual(expect.arrayContaining([first, second]));
+  await deleteLocalAccountProfile(second.ownerKey!, { cancelScheduled: async () => true });
+  await expect(openAccountProfile(id, b.email)).rejects.toThrow('not found');
+  expect(await listRecipientItems(await openAccountProfile(id, a.email))).toHaveLength(1);
+});
+
+test('new registrations skip legacy profiles even when the numeric ID matches', async () => {
+  const legacy = await linkGuestProfile('5');
+  const fresh = await linkGuestProfile('5', await openGuestProfile(), {
+    email: 'new@example.test',
+    isRegistration: true,
+  });
+  expect(fresh.dbName).not.toBe(legacy.dbName);
+  expect(await openAccountProfile('5', 'new@example.test')).toEqual(fresh);
+});
+
+test('an existing session keeps its legacy file and a new registration cannot reuse it', async () => {
+  const legacy = await linkGuestProfile('8');
+  const email = 'returning@example.test';
+  const upgraded = await openAccountProfile('8', email);
+  expect(upgraded.dbName).toBe(legacy.dbName);
+  expect(await linkGuestProfile('8', await openGuestProfile(), { email })).toEqual(upgraded);
+  const guest = await openGuestProfile();
+  const registration = { email, isRegistration: true };
+  const fresh = await linkGuestProfile('8', guest, registration);
+  expect(fresh.dbName).not.toBe(legacy.dbName);
+  expect(await linkGuestProfile('8', guest, registration)).toEqual(fresh);
+  expect(await openAccountProfile('8', email)).toEqual(fresh);
+  expect(mockExistsSync(mockJoin(mockDirectory, legacy.dbName))).toBe(true);
 });
 
 test('colliding 64-bit IDs remap relationships and survive interrupted merge', async () => {

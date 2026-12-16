@@ -219,6 +219,24 @@ test('preserves A on an inconclusive request and resolves its saved receipt whil
   expect(await hasPendingDeletion(userA.id)).toBe(false);
 });
 
+test('a pending deletion is scoped to the original profile when two emails share an ID', async () => {
+  const ownerKey = `${userA.id}:${'a'.repeat(64)}`;
+  const otherKey = `${userA.id}:${'b'.repeat(64)}`;
+  const profile = { ...profiles.a, ownerKey };
+  jest.mocked(useAuthStore.getState).mockReturnValue({ ...useAuthStore.getState(), profile });
+  api.deleteMe.mockRejectedValue(new ApiError('Mất kết nối', undefined, 'NETWORK_ERROR'));
+  api.deletionStatus.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await expect(requestAccountDeletion(profile, 'password')).resolves.toBe('pending');
+  expect(await hasPendingDeletion(ownerKey)).toBe(true);
+  expect(await hasPendingDeletion(otherKey)).toBe(false);
+  await recoverAccountDeletions(otherKey);
+  expect(deleteProfile).not.toHaveBeenCalled();
+  await recoverAccountDeletions();
+  expect(endDeletedSession).toHaveBeenCalledWith(ownerKey);
+  expect(deleteProfile).toHaveBeenCalledWith(ownerKey, notificationScheduler);
+  expect(await hasPendingDeletion(ownerKey)).toBe(false);
+});
+
 test('records server confirmation before local cleanup and retries confirmed cleanup without network', async () => {
   api.deleteMe.mockResolvedValue(204);
   deleteProfile.mockRejectedValueOnce(new Error('OS error')).mockResolvedValueOnce(undefined);

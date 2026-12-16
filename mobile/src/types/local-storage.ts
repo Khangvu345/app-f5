@@ -1,6 +1,8 @@
 export interface LocalProfile {
   dbName: string;
   serverUserId: string | null;
+  /** Registry key for accounts whose numeric server ID can be reused. */
+  ownerKey?: string;
 }
 
 export type TrialKind = 'recipient' | 'event' | 'reminder' | 'idea';

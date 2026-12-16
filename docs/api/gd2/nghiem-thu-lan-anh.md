@@ -71,4 +71,4 @@ Cả bốn lượt có trạng thái GENERATED. Công cụ check-r06.mjs xác nh
 
 - Backend dùng JDK 25, Gradle 9.7.0 và PostgreSQL 18 tạm cách ly mạng. Chạy `gradle --offline --no-daemon --max-workers=2 openApiValidate openApiGenerate generateMobileApi test bootJar` với hai biến kiểm thử PostgreSQL theo README. JUnit đạt 78/78 trong 17 bộ, không bỏ qua. Đã tạo JAR.
 - Mobile dùng Node 24.14.0. Đối chiếu 275 tệp của bản sao LF với commit. TypeScript, ESLint và Prettier đạt. Chạy `node node_modules/jest/bin/jest.js --runInBand --silent` đạt 270/270 trong 47 bộ. Kiểm tra nhanh công cụ R06 bằng bốn tình huống giả lập đạt 4/4.
-- Mười trong 12 ca của Lan Anh đạt trong phạm vi tự động. D03 và R06 còn thiếu bằng chứng thật. G05–G07, G11, G16 và G17 được ghi riêng ở bảng phía trên.
+- 11/12 ca của Lan Anh đạt ở tầng tự động hoặc API sau khi bổ sung R06. D03 còn thiếu liên kết affiliate thật. G05–G07, G11, G16 và G17 được ghi riêng ở bảng phía trên.

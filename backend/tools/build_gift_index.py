@@ -53,7 +53,14 @@ for item in catalog:
     tags = sorted({norm(tag) for tag in [item["category"], *item["tags"]]})
     title = norm(item["title"])
     key = "p:" + title + "|" + "|".join(tags)
-    entries[key] = "passage: " + title + ". " + ", ".join(tags)
+    profile = item["giftProfile"]
+    # Exclusions are advice for the reranker, not positive retrieval features.
+    facets = ("interests", "purpose", "style", "personality", "occupations", "occasions",
+              "relationships", "ageGroups", "gender")
+    hints = list(dict.fromkeys(norm(t) for field in facets for t in profile[field]))
+    entries[key] = "passage: " + norm(profile["description"]) + " " + ", ".join(hints)
+    phrases.add(norm(profile["kind"]))
+    phrases.update(hints)
     phrases.update(tags)
     phrases.update(re.findall(r"[^\W\d_]{3,}", title))
 phrases.update((resources / "rag/phrases.txt").read_text("utf8").splitlines())
@@ -61,11 +68,14 @@ for phrase in sorted(phrases):
     if phrase:
         entries["q:" + norm(phrase)] = "query: " + norm(phrase)
 
-out = resources / "rag/e5.idx"
+if len([k for k in entries if k.startswith("p:")]) != len(catalog):
+    raise ValueError("Duplicate product vector key")
+out = resources / "rag/e5.idx.tmp"
 with out.open("wb") as f:
     for key, vec in zip(entries, encode(list(entries.values())), strict=True):
         raw = key.encode("utf8")
         f.write(len(raw).to_bytes(2, "big"))
         f.write(raw)
         f.write(np.rint(vec * 512).clip(-127, 127).astype("i1").tobytes())
+out = out.replace(resources / "rag/e5.idx")
 print(len(catalog), "products,", len(phrases), "query terms,", out.stat().st_size, "bytes")

@@ -260,6 +260,38 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
     }
 
     @Test
+    void upgradesOriginalCatalogOnceAndLeavesAdminAndHistoryIntact() {
+        withProfiles("fresh", new String[]{"mobile-cloud"}, app -> {
+            var jdbc = app.getBean(JdbcTemplate.class);
+            var demo = app.getBean(DemoCatalog.class);
+            String count = """
+                    SELECT count(*) FROM catalog_products p JOIN catalog_product_versions v
+                    ON (p.id,p.current_version)=(v.product_id,v.version)
+                    WHERE v.description=v.gift_profile->>'description'
+                      AND jsonb_array_length(v.gift_profile->'purpose')>0
+                    """;
+            assertThat(jdbc.queryForObject(count, Integer.class)).isEqualTo(1000);
+            // Reproduce the original catalog before the enrichment, including one manual edit.
+            jdbc.update("UPDATE catalog_product_versions SET description=NULL, gift_profile=NULL");
+            jdbc.update("UPDATE catalog_product_versions SET title='Admin item' WHERE product_id=1");
+            demo.run(null);
+            demo.run(null);
+            assertThat(jdbc.queryForObject(count, Integer.class)).isEqualTo(999);
+            assertThat(jdbc.queryForObject("SELECT version FROM product_catalog_state", Long.class)).isEqualTo(1999);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog_products", Integer.class)).isEqualTo(1000);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM catalog_product_versions WHERE version=1
+                        AND gift_profile IS NULL AND description IS NULL
+                    """, Integer.class)).isEqualTo(1000);
+            assertThat(jdbc.queryForObject("SELECT title FROM catalog_product_versions WHERE product_id=1",
+                    String.class)).isEqualTo("Admin item");
+            assertThat(jdbc.queryForObject("""
+                    SELECT gift_profile->>'kind' FROM catalog_product_versions WHERE product_id=17 AND version=2
+                    """, String.class)).isEqualTo("Áo thể thao");
+        }, LargeDemo.class);
+    }
+
+    @Test
     void optionalThousandProductDemoIsIdempotentAndUsesPublishedLinks() {
         withDatabase("fresh", app -> {
             var jdbc = app.getBean(JdbcTemplate.class);

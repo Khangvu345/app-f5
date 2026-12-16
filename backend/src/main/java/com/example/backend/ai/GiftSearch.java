@@ -45,6 +45,8 @@ final class GiftSearch {
     private final Map<String, String> preferences = new TreeMap<>();
     private final List<String> excluded;
     private final String occasion;
+    private final String relationship;
+    private final String ageGroup;
     private final String note;
     private final boolean adult;
 
@@ -64,6 +66,8 @@ final class GiftSearch {
         context(criteria.relationship(), 0.25f);
         Integer age = criteria.age();
         adult = age != null && age >= 18;
+        relationship = fold(criteria.relationship());
+        ageGroup = age == null ? "" : age < 12 ? "trẻ em" : age < 18 ? "tuổi đi học" : "người trưởng thành";
         if (age != null) context(age < 12 ? "trẻ em" : age < 18 ? "thiếu niên"
                 : age < 60 ? "người trưởng thành" : "người lớn tuổi", 0.3f);
         GiftVectorIndex.unit(query);
@@ -96,13 +100,17 @@ final class GiftSearch {
         var hits = new ArrayList<Hit>();
         boolean hasVector = GiftVectorIndex.dot(query, query) > 0;
         for (var product : products) {
-            var tags = product.tags().stream().map(GiftSearch::fold).filter(t -> !t.isBlank()).toList();
+            var profile = product.profile();
+            var features = product.searchTags();
+            var tags = features.stream().map(GiftSearch::fold).filter(t -> !t.isBlank()).toList();
             String title = GiftCriteria.normalize(product.title());
-            String words = fold(title + " " + (product.description() == null ? "" : product.description()));
+            String words = profile == null ? fold(title + " " + (product.description() == null ? "" : product.description()))
+                    : fold(title + " " + profile.kind());
             if (excluded.stream().anyMatch(term -> contains(words, term)
                     || tags.stream().anyMatch(tag -> contains(tag, term)))) continue;
 
             var evidence = new TreeSet<>(product.matches());
+            evidence.retainAll(features);
             boolean unrelatedAccessory = false;
             double score = 0;
             for (var preference : preferences.entrySet()) {
@@ -124,8 +132,17 @@ final class GiftSearch {
             score += 2 * evidence.size();
             if (tags.stream().anyMatch(tag -> contains(occasion, tag))) score += 0.65;
             if (tags.stream().anyMatch(tag -> contains(note, tag))) score += 0.35;
+            // Editorial context is a soft preference. It cannot veto a product or manufacture a tag match.
+            if (profile != null) {
+                if (profile.occasions().stream().anyMatch(v -> contains(occasion, fold(v)))) score += 0.17;
+                if (profile.relationships().stream().anyMatch(v -> contains(relationship, fold(v)))) score += 0.09;
+                if (profile.ageGroups().contains(ageGroup)) score += 0.08;
+                if (profile.occupations().stream().anyMatch(v -> preferences.containsValue(fold(v)))) score += 0.22;
+                if (profile.personality().stream().anyMatch(v -> contains(note, fold(v)))) score += 0.10;
+                if (profile.style().stream().anyMatch(v -> contains(note, fold(v)))) score += 0.10;
+            }
             if (adult && evidence.isEmpty() && (tags.contains("do choi") || tags.contains("thieu nhi"))) score -= 0.3;
-            float[] vector = GiftVectorIndex.product(title, product.tags());
+            float[] vector = profile == null ? null : GiftVectorIndex.product(title, product.tags());
             if (vector != null && hasVector) {
                 score += (GiftVectorIndex.dot(query, vector) - 0.80) * 6;
             } else {

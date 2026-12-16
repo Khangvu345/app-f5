@@ -1,5 +1,7 @@
 package com.example.backend.ai;
 
+import com.example.backend.catalog.DemoCatalog;
+import com.example.backend.catalog.DemoCatalog.GiftProfile;
 import com.example.backend.catalog.ProductCatalogDtos.AdminProduct;
 import com.example.backend.catalog.ProductCatalogService;
 import org.springframework.stereotype.Service;
@@ -21,14 +23,33 @@ class GiftRetrieval {
 
     record Candidate(String productId, long productVersion, String title, long priceVnd, String category,
                      String description, Set<String> tags, String purchaseUrl, String storeAddress, String imageUrl,
-                     List<String> matches) {
+                     List<String> matches, GiftProfile profile) {
+        // The merchant collection sometimes groups unrelated goods (e.g. ceramics under art books).
+        // Keep source tags for the vector key while using corrected features for retrieval and Gemini.
+        Set<String> searchTags() {
+            if (profile == null) return tags;
+            var result = new TreeSet<>(tags);
+            switch (profile.kind()) {
+                case "Gốm trang trí", "Lịch để bàn", "Đồ dùng học đường", "Bình nước", "Bộ bút màu" -> result.clear();
+                default -> { }
+            }
+            profile.interests().forEach(value -> result.add(GiftCriteria.normalize(value)));
+            result.add(GiftCriteria.normalize(profile.kind()));
+            return result;
+        }
+
         Candidate withMatches(List<String> evidence) {
             return new Candidate(productId, productVersion, title, priceVnd, category, description, tags,
-                    purchaseUrl, storeAddress, imageUrl, evidence);
+                    purchaseUrl, storeAddress, imageUrl, evidence, profile);
         }
 
         String reason(String evidence) {
             String match = matches.contains(evidence) ? evidence : matches.isEmpty() ? null : matches.getFirst();
+            if (profile != null) {
+                String purpose = profile.purpose().getFirst();
+                return match == null ? "Gợi ý dùng để " + purpose + ", trong ngân sách đã chọn."
+                        : "Khớp tiêu chí “" + match + "”. Có thể " + purpose + ".";
+            }
             if (category == null || category.isBlank()) {
                 return match == null ? "Trong ngân sách đã chọn và có nơi mua trong danh mục."
                         : "Phù hợp với tiêu chí “" + match + "” và nằm trong ngân sách đã chọn.";
@@ -67,7 +88,8 @@ class GiftRetrieval {
         chosen.addAll(criteria.occupations());
         chosen.retainAll(tags);
         return new Candidate(item.productId(), item.version(), item.title(), item.priceVnd(), item.category(),
-                item.description(), tags, link, address, https(item.imageUrl()), List.copyOf(chosen));
+                item.description(), tags, link, address, https(item.imageUrl()), List.copyOf(chosen),
+                settings.demoCatalog() ? DemoCatalog.profile(item) : null);
     }
 
     static String https(String raw) {

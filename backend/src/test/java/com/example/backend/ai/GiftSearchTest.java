@@ -1,6 +1,7 @@
 package com.example.backend.ai;
 
 import com.example.backend.ai.GiftRetrieval.Candidate;
+import com.example.backend.catalog.DemoCatalog.GiftProfile;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.json.JsonMapper;
@@ -22,7 +23,8 @@ class GiftSearchTest {
     private static List<Candidate> catalog() throws IOException {
         var products = new ArrayList<Candidate>();
         try (var in = new ClassPathResource("db/setup/gift-catalog-1000.json").getInputStream()) {
-            var rows = JsonMapper.builder().build().readTree(in);
+            var mapper = JsonMapper.builder().build();
+            var rows = mapper.readTree(in);
             for (var row : rows) {
                 var tags = new TreeSet<String>();
                 String category = row.path("category").asString();
@@ -30,7 +32,8 @@ class GiftSearchTest {
                 row.path("tags").forEach(tag -> tags.add(GiftCriteria.normalize(tag.asString())));
                 products.add(new Candidate(String.valueOf(products.size() + 1), 1, row.path("title").asString(),
                         row.path("priceVnd").asLong(), category, null, tags,
-                        row.path("purchaseUrl").asString(), null, null, List.of()));
+                        row.path("purchaseUrl").asString(), null, null, List.of(),
+                        mapper.treeToValue(row.path("giftProfile"), GiftProfile.class)));
             }
         }
         return products;
@@ -51,11 +54,22 @@ class GiftSearchTest {
         var rows = catalog();
         assertThat(rows).hasSize(1000);
         for (var p : rows) {
+            assertThat(p.profile().description()).contains(p.title());
+            assertThat(p.profile().purpose()).isNotEmpty();
+            assertThat(p.profile().interests()).isNotEmpty();
             var v = GiftVectorIndex.product(GiftCriteria.normalize(p.title()), p.tags());
             assertThat(v).as(p.title()).isNotNull();
             assertThat(GiftVectorIndex.dot(v, v)).isBetween(0.999, 1.001);
         }
         assertThat(GiftVectorIndex.product("tên mới", rows.getFirst().tags())).isNull();
+    }
+
+    @Test
+    void usesDetailedProfileInsteadOfMistakingCeramicsForBooks() throws IOException {
+        var pottery = catalog().stream().filter(p -> p.title().contains("3D Ceramic")).findFirst().orElseThrow();
+        assertThat(pottery.searchTags()).contains("gốm sứ").doesNotContain("đọc sách");
+        var ranked = new GiftSearch(query("đọc sách", List.of())).rank(List.of(pottery));
+        assertThat(ranked.getFirst().matches()).isEmpty();
     }
 
     @Test

@@ -149,7 +149,7 @@ export function ProfileDataActions({ profile, user, logout }: Props) {
           }}
         />
       ) : user.canDeleteWithPassword === false ? (
-        <Text style={styles.secondary}>Xóa tài khoản Google hoặc Apple đang chờ hỗ trợ.</Text>
+        <Text style={styles.secondary}>Chưa hỗ trợ xóa tài khoản đăng nhập bằng Google.</Text>
       ) : null}
       {isDeletionPending ? (
         <>

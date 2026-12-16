@@ -4,7 +4,7 @@ Bản ghép [2211bfc](https://github.com/Khangvu345/app-f5/commit/2211bfc57d4156
 
 ## Kết quả theo [phân công #20](../../../backend/ai-docs/issues/20.md)
 
-Các kết quả dưới đây ghi rõ tầng kiểm thử. Chỉ nhóm nghiệm thu mới có đủ dữ liệu để chốt toàn bộ 30 ca. Các bài API dùng máy chủ Spring thật, PostgreSQL tạm và xếp hạng dự phòng. Các bài giao diện dùng phản hồi giả lập.
+Các kết quả dưới đây ghi rõ tầng kiểm thử. Chỉ nhóm nghiệm thu mới có đủ dữ liệu để chốt toàn bộ 30 ca. Các bài API dùng máy chủ Spring thật, PostgreSQL tạm và xếp hạng dự phòng. Riêng R06 và phần API của G07 đã chạy thêm với Gemini thật. Các bài giao diện dùng phản hồi giả lập.
 
 | Ca | Kết quả | Bằng chứng từ bản ghép |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Các kết quả dưới đây ghi rõ tầng kiểm thử. Chỉ nhóm nghiệm
 | R01 | Đạt tự động | Mã và phiên bản nguồn giữ nguyên theo phiên bản danh mục. Mở lại yêu cầu cũ sau khi sửa giá vẫn đúng giá đã lưu. |
 | R02 | Đạt tự động | Đảo thứ tự, thêm trùng, bỏ thẻ, ưu tiên tránh, dùng giá trị chính đã xác nhận. Thử cả thẻ Unicode dạng tổ hợp. |
 | R03 | Đạt tự động | Đối chiếu tên, giá, nơi mua, ảnh và lý do với nguồn trong hai lượt. Mã lạ bị loại, món gần phù hợp không được gán sở thích sai. |
-| R06 | Chờ Gemini | Ba yêu cầu Premium, ba khóa và năm nguồn cố định kiểm tra nhánh dự phòng. Không dùng kết quả dự phòng để chấm Gemini. |
+| R06 | Đạt | Ba lượt độc lập có 5/5 mã chung, cùng 122 nguồn sau lọc. |
 
 Bằng chứng nằm trong [kiểm thử API](../../../backend/src/test/java/com/example/backend/GiftSuggestionsPostgresTest.java), [bộ lọc](../../../backend/src/test/java/com/example/backend/ai/GiftRetrievalTest.java), [form](../../../mobile/src/features/ai-gifts/components/ProductSearch.test.tsx), [tiêu chí](../../../mobile/src/features/ai-gifts/services/suggestions.test.ts) và [thẻ nguồn](../../../mobile/src/features/ai-gifts/components/SourceProductCard.test.tsx).
 
@@ -29,10 +29,25 @@ Bằng chứng nằm trong [kiểm thử API](../../../backend/src/test/java/com
 | --- | --- | --- |
 | G05 | [SQLite và lịch nhắc](../../../mobile/src/services/storage/local-storage.integration.test.ts) xử lý đổi ngày, hủy lịch và khôi phục lịch hoãn khi bị ngắt. | Cần nhận thông báo thật, ghi mã và giờ thực tế sau đổi ngày, tắt và xóa mốc trên bản ghép. |
 | G06 | Ca G06 mới tạo người, sinh nhật, lịch nhắc và ý tưởng khi là Khách. Liên kết Free, chọn, mua hai lần cùng thao tác, tặng và mở lại. Lịch giữ nguyên mã, chi theo dịp và năm đều 450.000 đồng, mỗi loại dùng thử chỉ tăng một lần. | SQLite thật, bộ lập lịch giả lập. Cần quay lại luồng trên thiết bị mất mạng rồi đăng nhập, đối chiếu lưu lượng mạng. |
-| G07 | Đã kiểm tra chỉ gửi khi bấm, khóa yêu cầu và đổi tiêu chí. | Cần cấu hình Gemini thật và bằng chứng model, lượt, chi phí, requestId và suggestionId. |
+| G07 | Đạt phần API với Gemini thật, giao diện đã kiểm tra bằng giả lập. | Cần đối chiếu trên điện thoại và xác nhận đơn giá. |
 | G11 | Bảng này, SHA, liên kết PR, cách chạy lại và phạm vi mô phỏng. | Cần kết quả cuối từ từng người trên cùng bản ghép. |
 | G16 | Form chuyển lời nhắn riêng cho AI, bỏ tên, ID, ngày sinh và ghi chú hồ sơ. [Lần chạy Redmi trước](../../../backend/ai-docs/issues/17.md) kiểm cả log và Admin. | Đối chiếu lại log và Admin trên bản ghép với hai chuỗi giả khác nhau. |
 | G17 | Bỏ thẻ vẫn giữ hồ sơ, hủy giữ form, bỏ kết quả đến muộn, retry giữ khóa, danh sách mới đổi khóa. [Kiểm thử #18](../../../mobile/src/services/storage/local-storage.integration.test.ts) kiểm tra lưu một lần và xác nhận mâu thuẫn. | Cần đối chiếu giao diện cuối trên thiết bị. |
+
+## Gemini thật trên bản ghép 2211bfc
+
+Ngày 16/12/2026, JAR chạy trong Docker với PostgreSQL 18 tạm. Google trả HTTP 404 cho gemini-2.5-flash với key thử, yêu cầu 1 thất bại và còn đủ 10 lượt. Chuyển sang gemini-3.5-flash-lite, nhiệt độ 0, tắt dự phòng. Không có bản ghi AI_FALLBACK.
+
+Ba tài khoản Premium mới có cùng hồ sơ thử và lịch sử trống, mỗi tài khoản có 10 lượt. Danh mục 1000, Bạn bè, Sinh nhật, đọc sách, 300.000–500.000 đồng. Ba khóa khác nhau, cùng dấu vân tay yêu cầu. Cả ba tập sau lọc có cùng MD5 01161fd55b9d3c71e2875e4b2cc23421 khi ghép các cặp mã/phiên bản tăng theo mã, ngăn bằng dấu phẩy.
+
+| requestId | suggestionId | Mã sản phẩm theo thứ tự | Số nguồn | Token vào / ra | Lượt còn |
+| --- | --- | --- | --- | --- | --- |
+| 2 | 1–5 | 4, 96, 234, 290, 345 | 122 | 2483 / 90 | 9 |
+| 3 | 123–127 | 4, 96, 234, 290, 345 | 122 | 2483 / 90 | 9 |
+| 4 | 245–249 | 4, 96, 234, 290, 345 | 122 | 2483 / 90 | 9 |
+| 5 | 367–371 | 4, 96, 290, 345, 416 | 91 | 2406 / 130 | 8 |
+
+Cả bốn lượt có trạng thái GENERATED. Công cụ check-r06.mjs xác nhận cả 15 gợi ý đầu khớp nguồn và có 5 mã chung, ngưỡng đạt là 4. Gửi lại khóa của yêu cầu 4 trả đúng mã và danh sách cũ, còn 9 lượt. Hạ trần xuống 450.000 đồng với khóa mới tạo yêu cầu 5. Backend ghi cost_cents bằng 0 do chưa cấu hình đơn giá. Chưa xác minh phí Google. Các mã chỉ thuộc DB tạm. Khi kiểm tra G07–G09 cùng nhóm cần tạo yêu cầu chung trên môi trường tích hợp.
 
 ## Bàn giao liên nhóm
 

@@ -18,7 +18,7 @@ class GiftRetrievalTest {
     private final ObjectMapper json = new ObjectMapper();
     private final GiftAiProperties settings = new GiftAiProperties("", "", true, Set.of(URL),
             BigDecimal.ZERO, BigDecimal.ZERO, false);
-    private final GiftRetrieval retrieval = new GiftRetrieval(null, settings);
+    private final GiftRetrieval retrieval = new GiftRetrieval(null, settings, java.util.Optional.empty());
     private final GiftCriteria criteria = parse("""
             {"occasion":"Sinh nhật", "budgetMin":300000, "budgetMax":500000,
              "interests":["Đọc sách","Cà phê","Trà"], "avoid":["trà"]}

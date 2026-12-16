@@ -264,6 +264,9 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
         withProfiles("fresh", new String[]{"mobile-cloud"}, app -> {
             var jdbc = app.getBean(JdbcTemplate.class);
             var demo = app.getBean(DemoCatalog.class);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM catalog_embeddings WHERE passage IS NULL AND octet_length(embedding)=384
+                    """, Integer.class)).isEqualTo(1000);
             String count = """
                     SELECT count(*) FROM catalog_products p JOIN catalog_product_versions v
                     ON (p.id,p.current_version)=(v.product_id,v.version)

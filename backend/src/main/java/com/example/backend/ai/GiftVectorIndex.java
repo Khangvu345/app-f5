@@ -15,6 +15,7 @@ import java.util.Set;
 /** Compact E5 index. Product keys change when an admin edits the indexed content. */
 final class GiftVectorIndex {
     private static final int DIM = 384;
+    private static final Map<String, byte[]> PACKED = new HashMap<>();
     private static final Map<String, float[]> VECTORS = read();
 
     private static Map<String, float[]> read() {
@@ -26,7 +27,10 @@ final class GiftVectorIndex {
                 int length = high * 256 + in.readUnsignedByte();
                 String key = new String(in.readNBytes(length), StandardCharsets.UTF_8);
                 var vector = new float[DIM];
-                for (int i = 0; i < DIM; i++) vector[i] = in.readByte();
+                byte[] packed = new byte[DIM];
+                in.readFully(packed);
+                if (key.startsWith("p:")) PACKED.put(key, packed);
+                for (int i = 0; i < DIM; i++) vector[i] = packed[i];
                 vectors.put(key, unit(vector));
             }
         } catch (IOException error) {
@@ -55,6 +59,10 @@ final class GiftVectorIndex {
 
     static float[] product(String title, Set<String> tags) {
         return VECTORS.get("p:" + title + "|" + String.join("|", tags));
+    }
+
+    static byte[] packed(String title, Set<String> tags) {
+        return PACKED.get("p:" + title + "|" + String.join("|", tags));
     }
 
     static float[] empty() {

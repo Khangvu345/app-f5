@@ -97,6 +97,10 @@ final class GiftSearch {
     private record Hit(Candidate product, double score) {}
 
     List<Candidate> rank(List<Candidate> products) {
+        return rank(products, Map.of());
+    }
+
+    List<Candidate> rank(List<Candidate> products, Map<String, float[]> vectors) {
         var hits = new ArrayList<Hit>();
         boolean hasVector = GiftVectorIndex.dot(query, query) > 0;
         for (var product : products) {
@@ -142,7 +146,8 @@ final class GiftSearch {
                 if (profile.style().stream().anyMatch(v -> contains(note, fold(v)))) score += 0.10;
             }
             if (adult && evidence.isEmpty() && (tags.contains("do choi") || tags.contains("thieu nhi"))) score -= 0.3;
-            float[] vector = profile == null ? null : GiftVectorIndex.product(title, product.tags());
+            float[] vector = vectors.get(product.productId() + ":" + product.productVersion());
+            if (vector == null && profile != null) vector = GiftVectorIndex.product(title, product.tags());
             if (vector != null && hasVector) {
                 score += (GiftVectorIndex.dot(query, vector) - 0.80) * 6;
             } else {

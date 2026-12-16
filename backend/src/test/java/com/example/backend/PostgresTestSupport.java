@@ -15,7 +15,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
 
-abstract class PostgresTestSupport {
+public abstract class PostgresTestSupport {
     private final String baseUrl = "jdbc:postgresql://127.0.0.1:" + System.getenv("GIFTMATE_TEST_POSTGRES_PORT") + "/";
     private final String password = System.getenv("GIFTMATE_TEST_POSTGRES_PASSWORD");
 
@@ -36,7 +36,7 @@ abstract class PostgresTestSupport {
         withProfiles(history, new String[0], verify, testConfig);
     }
 
-    void withProfiles(String history, String[] profiles, Consumer<ConfigurableApplicationContext> verify,
+    protected void withProfiles(String history, String[] profiles, Consumer<ConfigurableApplicationContext> verify,
                       Class<?>... testConfig) {
         String database = "giftmate_test_" + UUID.randomUUID().toString().replace("-", "");
         JdbcTemplate admin = jdbc("postgres");

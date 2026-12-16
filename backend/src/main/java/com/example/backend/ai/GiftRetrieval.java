@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -15,8 +17,10 @@ import java.util.TreeSet;
 class GiftRetrieval {
     private final ProductCatalogService catalog;
     private final GiftAiProperties settings;
+    private final Optional<CatalogEmbeddings> embeddings;
 
-    GiftRetrieval(ProductCatalogService catalog, GiftAiProperties settings) {
+    GiftRetrieval(ProductCatalogService catalog, GiftAiProperties settings, Optional<CatalogEmbeddings> embeddings) {
+        this.embeddings = embeddings;
         this.catalog = catalog;
         this.settings = settings;
     }
@@ -66,7 +70,8 @@ class GiftRetrieval {
         var snapshot = catalog.findCandidates(criteria.budgetMin(), criteria.budgetMax(), Integer.MAX_VALUE);
         var eligible = snapshot.items().stream().map(product -> eligible(product, criteria))
                 .filter(java.util.Objects::nonNull).toList();
-        return new Selection(snapshot.catalogVersion(), new GiftSearch(criteria).rank(eligible));
+        var vectors = embeddings.map(CatalogEmbeddings::vectors).orElseGet(Map::of);
+        return new Selection(snapshot.catalogVersion(), new GiftSearch(criteria).rank(eligible, vectors));
     }
 
     Candidate eligible(AdminProduct item, GiftCriteria criteria) {

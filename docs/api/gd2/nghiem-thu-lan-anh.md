@@ -12,7 +12,7 @@ Các kết quả dưới đây ghi rõ tầng kiểm thử. Chỉ nhóm nghiệm
 | F02 | Đạt tự động | Trần 500.000, bỏ trống sàn cho ra 0. Không gửi tuổi nếu thiếu năm sinh. Có thể bỏ toàn bộ thẻ. |
 | D01 | Đạt tự động | Khoảng 300.000–500.000 nhận cả hai biên, loại 299.999 và 500.001. |
 | D02 | Đạt tự động | Từ chối giá thiếu, null, âm, số thập phân và chuỗi. Danh mục vẫn rỗng sau năm lần thử. |
-| D03 | Chờ thiết bị và URL affiliate thật | API phân biệt chỉ có địa chỉ và chỉ có URL được duyệt. Thẻ mở nguyên URL trong test. Miền shop.test được giả lập. Liên kết bán lẻ của bộ 1.000 món chưa chứng minh affiliate. |
+| D03 | Đã đối chiếu [1.000 link mua trực tiếp](link-mua-1000.csv). Chờ thử trên điện thoại. | API phân biệt chỉ có địa chỉ và chỉ có URL được duyệt. Cả 1.000 trang khớp sản phẩm, 48 báo hết hàng. Lan Anh dùng link bán lẻ. Tiêu chí affiliate gốc của #20 chưa được kiểm tra. |
 | D04 | Đạt tự động | Loại món thiếu cả hai cách mua, URL sai, URL giả và URL bị đổi tham số nếu không có địa chỉ hợp lệ. |
 | D05 | Đạt tự động | Tên trống bị loại. Thiếu mô tả vẫn có kết quả. Ảnh thiếu hoặc lỗi dùng hình thay thế và thử lại khi thay URL. |
 | D06 | Đạt tự động | Sau khi đổi giá 450.000 lên 550.000, yêu cầu mới ở trần 500.000 trả EMPTY, không tiêu thêm lượt. Gửi lại cùng khóa giữ kết quả gốc. |

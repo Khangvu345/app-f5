@@ -1,0 +1,114 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+
+import { apiClient } from '@/services/api/client';
+import { ApiError } from '@/utils/api-error';
+
+import { ProductSearch } from './ProductSearch';
+
+// Lần đầu Jest tải các thành phần native của màn hình có thể lâu trên Windows.
+jest.setTimeout(60000);
+
+jest.mock('expo-router', () => ({
+  useFocusEffect(effect: () => void | (() => void)) {
+    jest.requireActual('react').useEffect(effect, [effect]);
+  },
+}));
+jest.mock('../services/result-storage', () => ({
+  currentSession: () => ({
+    profile: mockState.profile,
+    expectedUserId: mockState.user.id,
+    expectedSession: 1,
+  }),
+  recipientOccasions: async () => [],
+  proposals: async () => [],
+}));
+jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => String(++mockKey)) }));
+jest.mock('@/components/ui/Icon', () => ({ Icon: jest.fn() }));
+jest.mock('@/services/api/client', () => ({ apiClient: { post: jest.fn() } }));
+jest.mock('@/store/auth.store', () => ({
+  useAuthStore: Object.assign((select: (state: typeof mockState) => unknown) => select(mockState), {
+    getState: () => mockState,
+  }),
+}));
+jest.mock('@/features/recipients/api/recipients.api', () => ({
+  listRecipientItems: async () => [
+    { id: '1', name: 'An' },
+    { id: '2', name: 'Bình' },
+  ],
+  getRecipientDetail: async (_: unknown, id: string) => ({
+    id,
+    name: id === '1' ? 'An' : 'Bình',
+    age: null,
+    notes: 'Ghi chú riêng',
+    likes: ['Đọc sách'],
+    avoids: [],
+    occupations: [],
+    nextOccasion: null,
+  }),
+}));
+let mockKey = 0;
+const mockState = {
+  profile: { dbName: 'test.db' },
+  user: { id: '100' },
+  getSessionIdentity: () => 1,
+};
+const post = jest.mocked(apiClient.post);
+const empty = { data: { status: 'EMPTY', suggestions: [] } };
+async function open() {
+  post.mockReset();
+  const refresh = jest.fn(() => Promise.resolve());
+  const view = await render(<ProductSearch refresh={refresh} exhausted={false} />);
+  await fireEvent.press(await screen.findByText('An'));
+  await fireEvent.press(await screen.findByText('Sinh nhật'));
+  await fireEvent.changeText(screen.getByLabelText('Mức tối đa'), '500000');
+  expect(post).not.toHaveBeenCalled();
+  return { refresh, view };
+}
+it('gửi theo thao tác, retry giữ khóa, danh sách mới đổi khóa', async () => {
+  await open();
+  post
+    .mockRejectedValueOnce(new ApiError('Mất mạng', undefined, 'NETWORK_ERROR'))
+    .mockResolvedValue(empty);
+  await fireEvent.press(screen.getByText('Gợi ý sản phẩm'));
+  await fireEvent.press(await screen.findByText('Thử lại'));
+  await fireEvent.press(await screen.findByText('Danh sách mới'));
+  const keys = post.mock.calls.map((call) => call[2]?.headers?.['Idempotency-Key']);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[0]).toBe(keys[1]);
+  expect(keys[1]).not.toBe(keys[2]);
+  expect(post.mock.calls[0][2]).toMatchObject({ expectedUserId: '100', expectedSession: 1 });
+});
+it('hủy giữ form, bỏ phản hồi đến muộn, chuyển hồ sơ xóa tiêu chí cũ', async () => {
+  const { refresh } = await open();
+  let finish: () => void = () => undefined;
+  post.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve(empty);
+      }),
+  );
+  await fireEvent.press(screen.getByText('Gợi ý sản phẩm'));
+  await fireEvent.press(await screen.findByText('Hủy tìm kiếm'));
+  expect(post.mock.calls[0][2]?.signal?.aborted).toBe(true);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    finish();
+  });
+  expect(screen.queryByText(/Không có quà phù hợp/)).toBeNull();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(screen.getByDisplayValue('500000')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByText('Bình'));
+  expect(await screen.findByText('✓ Bình')).toBeOnTheScreen();
+  expect(screen.queryByDisplayValue('500000')).toBeNull();
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+it('rời màn hình khi đang tìm thì hủy yêu cầu mà không tải hạn mức của phiên cũ', async () => {
+  const { refresh, view } = await open();
+  post.mockImplementationOnce(() => new Promise(() => undefined));
+  await fireEvent.press(screen.getByText('Gợi ý sản phẩm'));
+  await screen.findByText('Hủy tìm kiếm');
+  await view.unmount();
+  expect(post.mock.calls[0][2]?.signal?.aborted).toBe(true);
+  expect(refresh).not.toHaveBeenCalled();
+});

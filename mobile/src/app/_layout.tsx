@@ -81,17 +81,19 @@ export default function RootLayout() {
 
   const isAuthenticated = status === 'authenticated';
   const isAdmin = isAuthenticated && role === 'ADMIN';
+  // Đường dẫn / dùng chung cho index và nhóm (app). Chọn đích được phép khi đổi vai trò.
+  const landing = isAdmin ? '/admin' : status === 'locked' ? '/login' : '/(app)/(tabs)';
   return (
     <>
       <StatusBar style="auto" />
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={!isAdmin && status !== 'locked'}>
+        <Stack.Protected guard={!isAdmin && status !== 'locked'} redirectTo={landing}>
           <Stack.Screen name="(app)" />
         </Stack.Protected>
-        <Stack.Protected guard={isAdmin}>
+        <Stack.Protected guard={isAdmin} redirectTo={landing}>
           <Stack.Screen name="admin" />
         </Stack.Protected>
-        <Stack.Protected guard={!isAuthenticated}>
+        <Stack.Protected guard={!isAuthenticated} redirectTo={landing}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
       </Stack>

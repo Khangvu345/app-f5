@@ -1,0 +1,56 @@
+{
+  "requestId": "3",
+  "status": "GENERATED",
+  "catalogVersion": "32",
+  "suggestions": [
+    {
+      "suggestionId": "4",
+      "requestId": "3",
+      "productId": "1",
+      "productVersion": 1,
+      "position": 1,
+      "title": "Đèn kẹp sách",
+      "priceVnd": 300000,
+      "reason": "Phù hợp với tiêu chí “đọc sách” và nằm trong ngân sách đã chọn.",
+      "caution": "Kết quả dự phòng từ danh mục, chưa được Gemini xếp hạng.",
+      "storeAddress": "FAHASA, 40 Nguyễn Huệ, TP.HCM",
+      "category": "đọc sách"
+    },
+    {
+      "suggestionId": "5",
+      "requestId": "3",
+      "productId": "2",
+      "productVersion": 1,
+      "position": 2,
+      "title": "Giá đỡ sách gấp gọn",
+      "priceVnd": 500000,
+      "reason": "Phù hợp với tiêu chí “đọc sách” và nằm trong ngân sách đã chọn.",
+      "caution": "Kết quả dự phòng từ danh mục, chưa được Gemini xếp hạng.",
+      "storeAddress": "FAHASA, 40 Nguyễn Huệ, TP.HCM",
+      "category": "đọc sách"
+    },
+    {
+      "suggestionId": "6",
+      "requestId": "3",
+      "productId": "3",
+      "productVersion": 1,
+      "position": 3,
+      "title": "Bộ đôi tiểu thuyết",
+      "priceVnd": 410000,
+      "reason": "Phù hợp với tiêu chí “đọc sách” và nằm trong ngân sách đã chọn.",
+      "caution": "Kết quả dự phòng từ danh mục, chưa được Gemini xếp hạng.",
+      "storeAddress": "FAHASA, 40 Nguyễn Huệ, TP.HCM",
+      "category": "đọc sách"
+    }
+  ],
+  "quota": {
+    "planType": "FREE",
+    "requestsUsedToday": 2,
+    "requestsPerDay": 2,
+    "requestsRemainingToday": 0,
+    "suggestionsPerRequest": 3,
+    "quotaDate": "2026-12-15"
+  },
+  "createdAt": "2026-12-15T10:11:27.747865Z",
+  "completedAt": "2026-12-15T10:11:27.780906Z"
+}

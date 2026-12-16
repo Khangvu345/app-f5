@@ -10,6 +10,7 @@ import type {
 
 import {
   LOCAL_MIGRATION_RECIPIENTS_V4,
+  LOCAL_MIGRATION_RESULTS_V5,
   LOCAL_MIGRATION_PREPARE_V1,
   LOCAL_MIGRATION_RESTORE_V2,
   LOCAL_MIGRATION_SNOOZE_V3,
@@ -72,7 +73,7 @@ export async function initialize(
     const readVersion = async () =>
       (await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version;
     const version = await readVersion();
-    if (version === undefined || version < 0 || version > 4) {
+    if (version === undefined || version < 0 || version > 5) {
       throw new Error('Unsupported profile schema');
     }
     if (!allowExisting && version !== 0) {
@@ -98,7 +99,7 @@ export async function initialize(
         await db.execAsync('PRAGMA foreign_keys=ON');
         const current = await readVersion();
         // Another opener may have completed the same upgrade while this connection waited.
-        if (current !== 2 && current !== 3 && current !== 4) throw error;
+        if (current !== 2 && current !== 3 && current !== 4 && current !== 5) throw error;
       }
     }
     if (version !== 3 && (await readVersion()) === 2) {
@@ -106,7 +107,7 @@ export async function initialize(
         await db.execAsync(LOCAL_MIGRATION_SNOOZE_V3);
       } catch (error) {
         await db.execAsync('ROLLBACK').catch(() => undefined);
-        if ((await readVersion()) !== 3) throw error;
+        if (((await readVersion()) ?? 0) < 3) throw error;
       }
     }
     if ((await readVersion()) === 3) {
@@ -115,7 +116,15 @@ export async function initialize(
       } catch (error) {
         await db.execAsync('ROLLBACK').catch(() => undefined);
         await db.execAsync('PRAGMA foreign_keys=ON');
-        if ((await readVersion()) !== 4) throw error;
+        if (((await readVersion()) ?? 0) < 4) throw error;
+      }
+    }
+    if ((await readVersion()) === 4) {
+      try {
+        await db.execAsync(LOCAL_MIGRATION_RESULTS_V5);
+      } catch (error) {
+        await db.execAsync('ROLLBACK').catch(() => undefined);
+        if ((await readVersion()) !== 5) throw error;
       }
     }
   } finally {

@@ -136,8 +136,21 @@ export async function mergeProfiles(
     }
   }
   await copy(db, sourceId, targetId, 'notification_schedules', null, joins.notification_schedules);
+  await copy(db, sourceId, targetId, 'ai_result_context', null, {
+    recipient_id: 'recipients',
+    occurrence_id: 'event_occurrences',
+  });
+  for (const table of ['ai_card_views', 'ai_profile_proposals']) {
+    await copy(db, sourceId, targetId, table, null, { recipient_id: 'recipients' });
+  }
   // Keep established account preferences when importing a guest's settings.
-  for (const table of ['app_settings_local', 'ai_cache', 'sync_state']) {
+  for (const table of [
+    'app_settings_local',
+    'ai_cache',
+    'sync_state',
+    'ai_favourites',
+    'ai_hidden_suggestions',
+  ]) {
     const names = await columns(db, table);
     const key = names[0];
     const accountSettings = table === 'app_settings_local' ? SETTING_KEYS : [];

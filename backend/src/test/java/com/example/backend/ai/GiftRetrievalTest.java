@@ -1,0 +1,90 @@
+package com.example.backend.ai;
+
+import com.example.backend.catalog.ProductCatalogDtos.AdminProduct;
+import com.example.backend.common.ApiException;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class GiftRetrievalTest {
+    private static final String URL = "https://shop.test/item";
+    private final ObjectMapper json = new ObjectMapper();
+    private final GiftAiProperties settings = new GiftAiProperties("", "", true, Set.of(URL),
+            BigDecimal.ZERO, BigDecimal.ZERO, false);
+    private final GiftRetrieval retrieval = new GiftRetrieval(null, settings);
+    private final GiftCriteria criteria = parse("""
+            {"occasion":"Sinh nhật", "budgetMin":300000, "budgetMax":500000,
+             "interests":["Đọc sách","Cà phê","Trà"], "avoid":["trà"]}
+            """);
+
+    private GiftCriteria parse(String raw) {
+        return GiftCriteria.parse(json.readTree(raw));
+    }
+
+    private AdminProduct product(String title, long price, String url, String address) {
+        return new AdminProduct("9007199254740993", 7, true, "9", title, price,
+                url, address, "broken", null, null, List.of("đọc sách"));
+    }
+
+    @Test
+    void filtersBothEdgesSourcesAndOptionalFields() {
+        for (long amount : new long[]{299999, 500001, 0, -1}) {
+            assertThat(retrieval.eligible(product("Đèn", amount, URL, null), criteria)).isNull();
+        }
+        assertThat(retrieval.eligible(product("Đèn", 300000, URL, null), criteria).purchaseUrl()).isEqualTo(URL);
+        var item = retrieval.eligible(product("Đèn", 500000, "https://example.com/fake", "40 Nguyễn Huệ"), criteria);
+        assertThat(item.purchaseUrl()).isNull();
+        assertThat(item.imageUrl()).isNull();
+        assertThat(item.description()).isNull();
+        assertThat(item.productVersion()).isEqualTo(7);
+        assertThat(item.productId()).isEqualTo("9007199254740993");
+        assertThat(retrieval.eligible(product(" ", 300000, URL, null), criteria)).isNull();
+        assertThat(retrieval.eligible(product("Trà xanh", 300000, URL, null), criteria)).isNull();
+        for (String invalid : new String[]{"broken", "http://shop.test/item", "https://example.com/fake", ""}) {
+            assertThat(retrieval.eligible(product("Đèn", 300000, invalid, " "), criteria)).isNull();
+        }
+    }
+
+    @Test
+    void normalizesSelectionsBeforeComputingTheKey() {
+        assertThat(parse("""
+                {"occasion":"Sinh nhật", "budgetMin":300000, "budgetMax":500000,
+                 "interests":["cà phê","đọc sách","Đọc sách"], "avoid":[" Trà "]}
+                """)).isEqualTo(criteria);
+        for (String invalid : new String[]{"-1", "0", "null", "true", "1.5", "\"400000\""}) {
+            assertThatThrownBy(() -> parse("{\"occasion\":\"Tết\",\"budgetMax\":" + invalid + "}"))
+                    .isInstanceOf(ApiException.class);
+        }
+    }
+
+    @Test
+    void ignoresInventedProductsAndExplanationsAndDeduplicatesBeforeDisplaying() {
+        var ranker = new GeminiGiftRanker(settings, json);
+        var source = retrieval.eligible(product("Đèn", 420000, URL, null), criteria);
+        String raw = """
+                [{"id":"999"},{"id":"9007199254740993","priceVnd":1,"evidence":"made up"},
+                 {"id":"9007199254740993"}]
+                """;
+        var response = json.valueToTree(Map.of("candidates", List.of(Map.of("content",
+                Map.of("parts", List.of(Map.of("text", raw))))), "usageMetadata",
+                Map.of("promptTokenCount", 25, "totalTokenCount", 41)));
+        var result = ranker.decode(response, List.of(source), 3);
+        assertThat(result.picks()).hasSize(1);
+        assertThat(result.picks().getFirst().product()).isEqualTo(source);
+        assertThat(result.picks().getFirst().reason()).contains("đọc sách").doesNotContain("made up");
+        assertThat(result.usage().inputTokens()).isEqualTo(25);
+        assertThat(result.usage().outputTokens()).isEqualTo(16);
+        assertThat(result.usage().fallbackUsed()).isFalse();
+        assertThat(ranker.payload(criteria, List.of(source), 3)).doesNotContain(URL);
+        var fallback = ranker.decode(json.readTree("{}"), List.of(source), 3);
+        assertThat(fallback.usage().fallbackUsed()).isTrue();
+        assertThat(fallback.picks().getFirst().product()).isEqualTo(source);
+    }
+}

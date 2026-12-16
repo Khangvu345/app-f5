@@ -4,7 +4,7 @@ Bản ghép [2211bfc](https://github.com/Khangvu345/app-f5/commit/2211bfc57d4156
 
 ## Kết quả theo [phân công #20](../../../backend/ai-docs/issues/20.md)
 
-Các kết quả dưới đây ghi rõ tầng kiểm thử. Chỉ nhóm nghiệm thu mới có đủ dữ liệu để chốt toàn bộ 30 ca. Các bài API dùng máy chủ Spring thật, PostgreSQL tạm và xếp hạng dự phòng. Riêng R06 và phần API của G07 đã chạy thêm với Gemini thật. Các bài giao diện dùng phản hồi giả lập.
+Các kết quả dưới đây ghi rõ tầng kiểm thử. Chỉ nhóm nghiệm thu mới có đủ dữ liệu để chốt toàn bộ 30 ca. Các bài API dùng máy chủ Spring thật, PostgreSQL tạm và xếp hạng dự phòng. Riêng R06 và phần API của G07 đã chạy thêm với Gemini thật. Các bài Jest dùng phản hồi giả lập. Xem thêm kết quả trên Redmi bên dưới.
 
 | Ca | Kết quả | Bằng chứng từ bản ghép |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Các kết quả dưới đây ghi rõ tầng kiểm thử. Chỉ nhóm nghiệm
 | F02 | Đạt tự động | Trần 500.000, bỏ trống sàn cho ra 0. Không gửi tuổi nếu thiếu năm sinh. Có thể bỏ toàn bộ thẻ. |
 | D01 | Đạt tự động | Khoảng 300.000–500.000 nhận cả hai biên, loại 299.999 và 500.001. |
 | D02 | Đạt tự động | Từ chối giá thiếu, null, âm, số thập phân và chuỗi. Danh mục vẫn rỗng sau năm lần thử. |
-| D03 | Đã đối chiếu [1.000 link mua trực tiếp](link-mua-1000.csv). Chờ thử trên điện thoại. | API phân biệt chỉ có địa chỉ và chỉ có URL được duyệt. Cả 1.000 trang khớp sản phẩm, 48 báo hết hàng. Lan Anh dùng link bán lẻ. Tiêu chí affiliate gốc của #20 chưa được kiểm tra. |
+| D03 | Đã đối chiếu [1.000 link mua trực tiếp](link-mua-1000.csv). Đã mở đúng sản phẩm 234 trên Redmi. | API phân biệt chỉ có địa chỉ và chỉ có URL được duyệt. Cả 1.000 trang khớp sản phẩm, 48 báo hết hàng. Lan Anh dùng link bán lẻ. Tiêu chí affiliate gốc của #20 chưa được kiểm tra. |
 | D04 | Đạt tự động | Loại món thiếu cả hai cách mua, URL sai, URL giả và URL bị đổi tham số nếu không có địa chỉ hợp lệ. |
 | D05 | Đạt tự động | Tên trống bị loại. Thiếu mô tả vẫn có kết quả. Ảnh thiếu hoặc lỗi dùng hình thay thế và thử lại khi thay URL. |
 | D06 | Đạt tự động | Sau khi đổi giá 450.000 lên 550.000, yêu cầu mới ở trần 500.000 trả EMPTY, không tiêu thêm lượt. Gửi lại cùng khóa giữ kết quả gốc. |
@@ -27,12 +27,32 @@ Bằng chứng nằm trong [kiểm thử API](../../../backend/src/test/java/com
 
 | Mốc | Đã kiểm tra | Còn thiếu |
 | --- | --- | --- |
-| G05 | [SQLite và lịch nhắc](../../../mobile/src/services/storage/local-storage.integration.test.ts) xử lý đổi ngày, hủy lịch và khôi phục lịch hoãn khi bị ngắt. | Cần nhận thông báo thật, ghi mã và giờ thực tế sau đổi ngày, tắt và xóa mốc trên bản ghép. |
-| G06 | Ca G06 mới tạo người, sinh nhật, lịch nhắc và ý tưởng khi là Khách. Liên kết Free, chọn, mua hai lần cùng thao tác, tặng và mở lại. Lịch giữ nguyên mã, chi theo dịp và năm đều 450.000 đồng, mỗi loại dùng thử chỉ tăng một lần. | SQLite thật, bộ lập lịch giả lập. Cần quay lại luồng trên thiết bị mất mạng rồi đăng nhập, đối chiếu lưu lượng mạng. |
-| G07 | Đạt phần API với Gemini thật, giao diện đã kiểm tra bằng giả lập. | Cần đối chiếu trên điện thoại và xác nhận đơn giá. |
+| G05 | Đổi ngày, tắt, bật và xóa lịch trên Redmi. Một thông báo hiển thị lúc 15:05. | Kiểm tra lại hai callback cùng mã trên bản cài độc lập. |
+| G06 | Tạo khi ngắt API, liên kết Free, giữ lịch và chỉ tính 450.000 đồng một lần trên Redmi. | Chờ chạy chung trên bản nhóm ghép. |
+| G07 | Gemini thật trên Redmi, requestId 3 và 4. | Chờ đối chiếu đơn giá và chạy xuyên suốt cùng nhóm. |
 | G11 | Bảng này, SHA, liên kết PR, cách chạy lại và phạm vi mô phỏng. | Cần kết quả cuối từ từng người trên cùng bản ghép. |
-| G16 | Form chuyển lời nhắn riêng cho AI, bỏ tên, ID, ngày sinh và ghi chú hồ sơ. [Lần chạy Redmi trước](../../../backend/ai-docs/issues/17.md) kiểm cả log và Admin. | Đối chiếu lại log và Admin trên bản ghép với hai chuỗi giả khác nhau. |
-| G17 | Bỏ thẻ vẫn giữ hồ sơ, hủy giữ form, bỏ kết quả đến muộn, retry giữ khóa, danh sách mới đổi khóa. [Kiểm thử #18](../../../mobile/src/services/storage/local-storage.integration.test.ts) kiểm tra lưu một lần và xác nhận mâu thuẫn. | Cần đối chiếu giao diện cuối trên thiết bị. |
+| G16 | Đã kiểm tra hai ghi chú khác nhau, API, log và màn Admin trên Redmi. | Đối chiếu lại trên bản ghép cuối. |
+| G17 | Đã kiểm tra bỏ thẻ, hủy, phản hồi muộn và gửi lại từ form trên Redmi. | Cần thử tay toàn bộ giao diện bản cuối. |
+
+## Kiểm thử trên Redmi ngày 16/12/2026
+
+PR #57 tại [c582fe8](https://github.com/Khangvu345/app-f5/commit/c582fe8061a4ae58ada56b2efe8bd8394d2d9ade), Redmi 2201117TG, Android 13, Expo Go 58.0.7. Backend trên laptop qua USB, JAR của 2211bfc cập nhật tài nguyên danh mục theo c582fe8, PostgreSQL 18 tạm. Các mã bên dưới thuộc DB riêng của lượt thử điện thoại.
+
+Bản sao mobile có tên SQLite và khóa phiên riêng. Mã kiểm thử gọi trực tiếp các hàm nghiệp vụ, thao tác của form và bộ lập lịch Android trên điện thoại. Dùng ADB đọc giao diện, cuộn danh sách và bấm nút mua. Proxy cục bộ ghi đường dẫn, trạng thái, dấu hiệu chứa dữ liệu thử và chủ động ngắt một phản hồi. Chưa thử APK độc lập hay thao tác tay xuyên suốt mọi màn hình.
+
+- **G05.** Lúc đầu Expo Go chưa cấp quyền riêng cho dự án. Sau khi người dùng cho phép, đổi dịp từ 17 sang 16/12 đã thay mã `reminder-giftmate-qa16b-profile-1.db-2-0` bằng `giftmate-giftmate-qa16b-profile-1.db-2-2-0-2026-12-16T08:05:00.000Z`. Tắt thì mã biến mất, bật lại có một lịch. Xóa dịp thử khác làm mất mã `reminder-giftmate-qa16b-profile-1.db-3-0`. Điện thoại nhận lúc 15:05:00 GMT+7. Bộ ghi nhận hai callback cùng mã trong cùng giây. Android và danh sách thông báo hiển thị của Expo đều chỉ có một thông báo mang mã này. Chưa xác định nguyên nhân hai callback. Đã hủy các lịch thử còn lại.
+- **G06.** Ngắt kết nối tới API ứng dụng qua USB, kiểm tra không truy cập được trước và sau khi tạo người, dịp, nhắc và ý tưởng ở chế độ Khách. Nối lại, đăng ký Free trả HTTP 201, giữ nguyên mã `reminder-giftmate-qa16c-profile-1.db-1-1`. Không có yêu cầu tải hồ sơ cá nhân lên API. Chọn, mua hai lần cùng thao tác, tặng rồi mở lại SQLite. Trạng thái GIVEN, tổng chi theo dịp và năm cùng 450.000 đồng. Mỗi loại dùng thử tính một lần.
+- **G07.** Free, Bạn bè, Sinh nhật, đọc sách. Gemini 3.5 Flash Lite (`gemini-3.5-flash-lite`), nhiệt độ 0, tắt dự phòng, danh mục 1000. Không gọi AI khi chọn hồ sơ và sửa tiêu chí. Sau khi gửi, cả hai yêu cầu đều GENERATED. Giá trị chi phí 0 trong log do chưa cấu hình đơn giá. Chưa xác nhận phí thực tế.
+
+| requestId | Ngân sách (đồng) | Mã sản phẩm trên mobile sau ưu tiên món mới | suggestionId tương ứng | Token vào / ra | Còn lượt |
+| --- | --- | --- | --- | --- | --- |
+| 3 | 300.000–500.000 | 4, 96, 234 | 214, 215, 216 | 2489 / 78 | 1 |
+| 4 | 300.000–450.000 | 290, 345, 416 | 338, 339, 340 | 2412 / 78 | 0 |
+
+- **G16.** Dùng tên, ghi chú hồ sơ và lời nhắn AI giả khác nhau. Yêu cầu có lời nhắn AI, không có tên và ghi chú riêng. Không thấy dữ liệu riêng trong phản hồi, bảng yêu cầu, gợi ý, log máy chủ hay API Admin của bốn yêu cầu. Đã mở màn Admin trên Redmi, nhật ký số 3 của yêu cầu 2 không hiển thị ba chuỗi thử.
+- **G17.** Bỏ sở thích du lịch ở lượt này, hồ sơ vẫn giữ cả hai sở thích. Cố ý bỏ phản hồi sau khi backend xử lý yêu cầu 1. Thử lại cùng khóa trả cùng mã và ba sản phẩm, chỉ trừ một lượt. Hủy yêu cầu 2 sau 800 ms giữ form 300.000–450.000 đồng, không hiện kết quả muộn. Backend vẫn tạo xong và tính lượt thứ hai. Hủy trên máy không bảo đảm hoàn lượt khi máy chủ đã nhận yêu cầu.
+- **D03.** Bấm Xem nơi mua trên sản phẩm 234. Mi Browser mở [Artbook](https://artbook.com.vn/products/tat-tan-tat-ve-du-an-kien-truc-noi-that), đúng sách Kiến Trúc Nội Thất – Tất Tần Tật Về Dự Án, 500.000 đồng, có nút thêm vào giỏ. Chưa có link affiliate thật. Cần nhóm quyết định tiêu chí thay thế. Không tính D03 đạt theo tiêu chí gốc.
+
 
 ## Gemini thật trên bản ghép 2211bfc
 

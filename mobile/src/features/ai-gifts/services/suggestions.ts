@@ -40,15 +40,26 @@ export interface GiftResult {
   quota: AiQuota;
 }
 
+// Giữ cách viết của thẻ đầu tiên để hiển thị, so khớp theo cùng quy tắc với backend.
+export function selectionTags(tags: string[]) {
+  const unique = new Map<string, string>();
+  for (const tag of tags) {
+    const value = tag.normalize('NFC').trim().replace(/\s+/g, ' ');
+    const key = value.toLowerCase();
+    if (value && !unique.has(key)) unique.set(key, value);
+  }
+  return [...unique.values()];
+}
+
 export function initialDraft(person: RecipientDetail): GiftDraft {
   return {
     occasion: person.nextOccasion?.label ?? '',
     minimum: '',
     maximum: '',
     instruction: '',
-    interests: [...person.likes],
-    occupations: [...(person.occupations ?? [])],
-    avoid: [...person.avoids],
+    interests: selectionTags(person.likes),
+    occupations: selectionTags(person.occupations ?? []),
+    avoid: selectionTags(person.avoids),
   };
 }
 
@@ -71,8 +82,9 @@ export function buildCriteria(person: RecipientDetail | null, draft: GiftDraft) 
     throw new Error('Mức tối thiểu phải từ 0 đến mức tối đa.');
   }
   const instruction = draft.instruction.trim();
-  const excluded = new Set(draft.avoid.map((tag) => tag.trim().toLowerCase()));
-  const allowed = (tag: string) => !excluded.has(tag.trim().toLowerCase());
+  const avoid = selectionTags(draft.avoid);
+  const excluded = new Set(avoid.map((tag) => tag.toLowerCase()));
+  const allowed = (tag: string) => !excluded.has(tag.toLowerCase());
   // Không trải toàn bộ hồ sơ vào request. ID và ngày sinh chỉ được dùng trên thiết bị.
   return {
     occasion,
@@ -80,9 +92,9 @@ export function buildCriteria(person: RecipientDetail | null, draft: GiftDraft) 
     budgetMax,
     ...(person.age !== null && person.age >= 0 ? { age: person.age } : {}),
     ...(person.relationship ? { relationship: RELATIONSHIP_LABELS[person.relationship] } : {}),
-    interests: draft.interests.filter(allowed),
-    occupations: draft.occupations.filter(allowed),
-    avoid: draft.avoid,
+    interests: selectionTags(draft.interests).filter(allowed),
+    occupations: selectionTags(draft.occupations).filter(allowed),
+    avoid,
     ...(instruction ? { additionalInstruction: instruction } : {}),
   };
 }

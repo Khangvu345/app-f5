@@ -65,11 +65,30 @@ class GiftRetrievalTest {
     }
 
     @Test
+    void canonicalizesTagsAndIgnoresConflictingPreferencesBeforeRanking() {
+        var request = parse("""
+                {"occasion":"Sinh nhật","budgetMax":500000,
+                 "interests":[" Đọc  sách ","ĐỌC SÁCH","Cà phê","Vẽ"],
+                 "occupations":["Pha chế","Biên dịch","Giáo   viên","biên dịch"],
+                 "avoid":[" CÀ PHÊ ","pha  chế","cà phê"]}
+                """);
+        assertThat(request.interests()).containsExactlyInAnyOrder("đọc sách", "vẽ");
+        assertThat(request.occupations()).containsExactlyInAnyOrder("biên dịch", "giáo viên");
+        assertThat(request.avoid()).containsExactlyInAnyOrder("cà phê", "pha chế");
+        assertThat(retrieval.eligible(product("Bộ pha   chế", 300000, URL, null), request)).isNull();
+        assertThat(retrieval.eligible(product(null, 300000, URL, null), request)).isNull();
+        var candidate = retrieval.eligible(new AdminProduct("4", 1, true, "9", "Sổ", 400000,
+                URL, null, null, null, null, List.of("Vẽ", "vẽ", "đọc sách", "biên dịch", "Giáo viên")), request);
+        assertThat(candidate.matches()).containsExactlyInAnyOrder("vẽ", "đọc sách", "biên dịch", "giáo viên");
+    }
+
+    @Test
     void ignoresInventedProductsAndExplanationsAndDeduplicatesBeforeDisplaying() {
         var ranker = new GeminiGiftRanker(settings, json);
         var source = retrieval.eligible(product("Đèn", 420000, URL, null), criteria);
         String raw = """
-                [{"id":"999"},{"id":"9007199254740993","priceVnd":1,"evidence":"made up"},
+                [{"id":"999"},{"id":"9007199254740993","priceVnd":1,"evidence":"made up",
+                  "title":"Tên giả","purchaseUrl":"https://wrong.test","storeAddress":"Sai","reason":"Sai"},
                  {"id":"9007199254740993"}]
                 """;
         var response = json.valueToTree(Map.of("candidates", List.of(Map.of("content",

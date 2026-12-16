@@ -12,6 +12,7 @@ import tools.jackson.databind.JsonNode;
 
 import com.example.backend.ai.GiftAiProperties;
 import com.example.backend.catalog.DemoCatalog;
+import com.example.backend.catalog.ProductCatalogService;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -26,12 +27,14 @@ import static org.springframework.http.HttpMethod.POST;
 
 @EnabledIfEnvironmentVariable(named = "GIFTMATE_TEST_POSTGRES_PORT", matches = "[0-9]+")
 class GiftSuggestionsPostgresTest extends PostgresTestSupport {
+    private static final String PURCHASE_URL = "https://shop.test/nib?ref=demo&item=42";
+
     @TestConfiguration
     static class Demo {
         @Bean
         @Primary
         GiftAiProperties demoAi() {
-            return new GiftAiProperties("", "", true, Set.of(), BigDecimal.ZERO, BigDecimal.ZERO, false);
+            return new GiftAiProperties("", "", true, Set.of(PURCHASE_URL), BigDecimal.ZERO, BigDecimal.ZERO, false);
         }
     }
 
@@ -86,6 +89,64 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
             send(http, token, UUID.randomUUID().toString(), criteria, 429);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_suggestions", Integer.class)).isEqualTo(6);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_requests WHERE quota_consumed", Integer.class)).isEqualTo(2);
+        }, Demo.class);
+    }
+
+    @Test
+    void returnsOnlyVerifiedSourcesAndGroundsEachReasonRegardlessOfTagOrder() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var token = register(http);
+            var catalog = app.getBean(ProductCatalogService.class);
+            var json = app.getBean(tools.jackson.databind.ObjectMapper.class);
+            // D03, D05. Không có mô tả, mỗi món chỉ có một cách mua.
+            var online = catalog.create(json.valueToTree(Map.of("title", "Ngòi bút Kakimori", "priceVnd", 450000,
+                    "purchaseUrl", PURCHASE_URL, "imageUrl", "https://shop.test/broken.jpg",
+                    "tags", new String[]{"viết tay"})));
+            var local = catalog.create(json.valueToTree(Map.of("title", "Sổ điểm", "priceVnd", 300000,
+                    "storeAddress", "40 Nguyễn Huệ", "tags", new String[]{"Giáo viên"})));
+            var near = catalog.create(json.valueToTree(Map.of("title", "Túi vải", "priceVnd", 500000,
+                    "storeAddress", "12 Lê Lợi")));
+            catalog.create(json.valueToTree(Map.of("title", "Bút", "priceVnd", 400000,
+                    "purchaseUrl", PURCHASE_URL + "&other=1", "tags", new String[]{"viết tay"})));
+            catalog.create(json.valueToTree(Map.of("title", "Bình cà phê", "priceVnd", 410000,
+                    "storeAddress", "12 Lê Lợi", "tags", new String[]{"viết tay", "cà phê"})));
+            catalog.create(json.valueToTree(Map.of("title", "Cặp da", "priceVnd", 500001,
+                    "storeAddress", "12 Lê Lợi", "tags", new String[]{"giáo viên"})));
+
+            var first = Map.of("occasion", "Tết", "budgetMin", 300000, "budgetMax", 500000,
+                    "interests", new String[]{"Viết  tay", "Vẽ", "VIẾT TAY", "Cà phê"},
+                    "occupations", new String[]{"Giáo viên", "Biên dịch", "GIÁO VIÊN"},
+                    "avoid", new String[]{"CÀ   PHÊ"});
+            var reordered = Map.of("occasion", "Tết", "budgetMin", 300000, "budgetMax", 500000,
+                    "interests", new String[]{"vẽ", "viết tay"},
+                    "occupations", new String[]{"biên dịch", "giáo viên"}, "avoid", new String[]{"cà phê"});
+            var key = UUID.randomUUID().toString();
+            var result = send(http, token, key, first, 200);
+            // R02. Kiểm tra cả khóa gửi lại và thứ tự của lần xếp hạng độc lập.
+            assertThat(send(http, token, key, reordered, 200)).isEqualTo(result);
+            var next = send(http, token, UUID.randomUUID().toString(), reordered, 200);
+            assertThat(next.path("requestId")).isNotEqualTo(result.path("requestId"));
+            var sources = java.util.List.of(online, local, near);
+            var reasons = java.util.List.of("viết tay", "giáo viên", "");
+            for (var response : java.util.List.of(result, next)) {
+                var gifts = response.path("suggestions");
+                assertThat(gifts.size()).isEqualTo(sources.size());
+                for (int i = 0; i < gifts.size(); i++) {
+                    var gift = gifts.path(i);
+                    var source = sources.get(i);
+                    assertThat(gift.path("productId").asString()).isEqualTo(source.productId());
+                    assertThat(gift.path("productVersion").asLong()).isEqualTo(source.version());
+                    assertThat(gift.path("title").asString()).isEqualTo(source.title());
+                    assertThat(gift.path("priceVnd").asLong()).isEqualTo(source.priceVnd());
+                    assertThat(gift.path("purchaseUrl").asString(null)).isEqualTo(source.purchaseUrl());
+                    assertThat(gift.path("storeAddress").asString(null)).isEqualTo(source.storeAddress());
+                    assertThat(gift.path("imageUrl").asString(null)).isEqualTo(source.imageUrl());
+                    assertThat(gift.path("reason").asString()).isEqualTo(reasons.get(i).isEmpty()
+                            ? "Trong ngân sách đã chọn và có nơi mua trong danh mục."
+                            : "Phù hợp với tiêu chí “" + reasons.get(i) + "” và nằm trong ngân sách đã chọn.");
+                }
+            }
         }, Demo.class);
     }
 

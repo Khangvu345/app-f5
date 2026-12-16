@@ -3,6 +3,7 @@ package com.example.backend.recipient;
 import static com.example.backend.recipient.RecipientDtos.*;
 
 import jakarta.validation.Valid;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Profile("!mobile-cloud")
 @RequestMapping("/api/v1/recipients")
 public class RecipientController {
 

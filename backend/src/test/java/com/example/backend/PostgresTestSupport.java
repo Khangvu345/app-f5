@@ -33,6 +33,11 @@ abstract class PostgresTestSupport {
     }
 
     void withDatabase(String history, Consumer<ConfigurableApplicationContext> verify, Class<?>... testConfig) {
+        withProfiles(history, new String[0], verify, testConfig);
+    }
+
+    void withProfiles(String history, String[] profiles, Consumer<ConfigurableApplicationContext> verify,
+                      Class<?>... testConfig) {
         String database = "giftmate_test_" + UUID.randomUUID().toString().replace("-", "");
         JdbcTemplate admin = jdbc("postgres");
         admin.execute("CREATE DATABASE " + database);
@@ -40,7 +45,7 @@ abstract class PostgresTestSupport {
             if (!history.equals("fresh")) {
                 seedExistingAccount(database, history);
             }
-            try (var app = new SpringApplicationBuilder(BackendApplication.class).sources(testConfig).run(
+            try (var app = new SpringApplicationBuilder(BackendApplication.class).sources(testConfig).profiles(profiles).run(
                     "--app.oauth.google-client-id=" + GoogleTestKeys.CLIENT_ID,
                     "--server.port=0", "--spring.datasource.url=" + baseUrl + database,
                     "--spring.datasource.username=postgres", "--spring.datasource.password=" + password,

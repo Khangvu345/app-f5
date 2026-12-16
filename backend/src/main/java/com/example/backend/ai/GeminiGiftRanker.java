@@ -60,6 +60,7 @@ class GeminiGiftRanker implements GiftRanker {
                 "description", p.profile() == null ? (p.description() == null ? "" : p.description())
                         : p.profile().kind() + " — " + String.join(", ", p.profile().purpose()),
                 "interests", p.profile() == null ? List.of() : p.profile().interests(),
+                "storeFacts", p.profile() == null ? List.of() : p.profile().storeFacts(),
                 "check", p.profile() == null ? List.of() : p.profile().avoid())).toList();
         var data = Map.of("criteria", criteria, "products", products);
         String instruction = """

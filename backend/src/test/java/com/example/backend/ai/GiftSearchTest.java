@@ -50,6 +50,15 @@ class GiftSearchTest {
     }
 
     @Test
+    void retrievesStoreSpecificationsAndHonorsExclusions() throws IOException {
+        var blender = catalog().get(6);
+        assertThat(blender.profile().storeFacts()).contains("Công suất: 700W");
+        var hits = new GiftSearch(query("700W", List.of())).rank(List.of(blender));
+        assertThat(hits.getFirst().matches()).contains("700W");
+        assertThat(new GiftSearch(query("sinh tố", List.of("700W"))).rank(List.of(blender))).isEmpty();
+    }
+
+    @Test
     void checksEveryEmbeddingAndIgnoresStaleOnes() throws IOException {
         var rows = catalog();
         assertThat(rows).hasSize(1000);

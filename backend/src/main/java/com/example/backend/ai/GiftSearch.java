@@ -105,7 +105,7 @@ final class GiftSearch {
             var tags = features.stream().map(GiftSearch::fold).filter(t -> !t.isBlank()).toList();
             String title = GiftCriteria.normalize(product.title());
             String words = profile == null ? fold(title + " " + (product.description() == null ? "" : product.description()))
-                    : fold(title + " " + profile.kind());
+                    : fold(title + " " + profile.kind() + " " + String.join(" ", profile.storeFacts()));
             if (excluded.stream().anyMatch(term -> contains(words, term)
                     || tags.stream().anyMatch(tag -> contains(tag, term)))) continue;
 

@@ -16,7 +16,7 @@ const lists = files.map((file) => {
   requests.add(requestId);
   assert.equal(status, 'GENERATED');
   assert.equal(catalogVersion, expectedVersion);
-  assert(['1000', '2000'].includes(catalogVersion), 'Chỉ dùng với cùng bộ mẫu 1.000 món.');
+  assert(['1000', '2000', '3000'].includes(catalogVersion), 'Chỉ dùng với cùng bộ mẫu 1.000 món.');
   assert.equal(suggestions.length, 5);
   const ids = new Set();
   for (const [i, gift] of suggestions.entries()) {
@@ -29,7 +29,7 @@ const lists = files.map((file) => {
     assert(decimal(productId) && !ids.has(productId), 'Mã sản phẩm thiếu hoặc trùng.');
     ids.add(productId);
     const source = catalog[Number(productId) - 1];
-    assert(source && gift.productVersion === (catalogVersion === '2000' ? 2 : 1), 'Sai mã hoặc phiên bản nguồn.');
+    assert(source && gift.productVersion === Number(catalogVersion) / 1000, 'Sai mã hoặc phiên bản nguồn.');
     for (const key of ['title', 'priceVnd', 'purchaseUrl', 'imageUrl', 'category']) {
       assert.equal(gift[key], source[key], 'Sai ' + key + ' ở sản phẩm ' + productId);
     }
@@ -38,7 +38,7 @@ const lists = files.map((file) => {
     const enriched = reader
       ? 'Khớp tiêu chí “đọc sách”. Có thể ' + source.giftProfile.purpose[0] + '.'
       : 'Gợi ý dùng để ' + source.giftProfile.purpose[0] + ', trong ngân sách đã chọn.';
-    if (catalogVersion === '2000' || gift.reason === enriched) {
+    if (catalogVersion !== '1000' || gift.reason === enriched) {
       assert.equal(gift.reason, enriched);
       continue;
     }

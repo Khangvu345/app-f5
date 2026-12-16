@@ -288,6 +288,18 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
             assertThat(jdbc.queryForObject("""
                     SELECT gift_profile->>'kind' FROM catalog_product_versions WHERE product_id=17 AND version=2
                     """, String.class)).isEqualTo("Áo thể thao");
+            // Restore the previous editorial profile for one product, as on the deployed database.
+            jdbc.update("UPDATE catalog_product_versions SET gift_profile=gift_profile - 'storeFacts' "
+                    + "WHERE product_id=7 AND version=2");
+            demo.run(null);
+            demo.run(null);
+            assertThat(jdbc.queryForObject("SELECT version FROM product_catalog_state", Long.class)).isEqualTo(2000);
+            assertThat(jdbc.queryForObject("""
+                    SELECT gift_profile->>'storeFacts' FROM catalog_product_versions WHERE product_id=7 AND version=3
+                    """, String.class)).contains("700W");
+            assertThat(jdbc.queryForObject("""
+                    SELECT gift_profile->>'storeFacts' FROM catalog_product_versions WHERE product_id=7 AND version=2
+                    """, String.class)).isNull();
         }, LargeDemo.class);
     }
 

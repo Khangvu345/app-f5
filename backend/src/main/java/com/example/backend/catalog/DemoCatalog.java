@@ -26,7 +26,11 @@ public class DemoCatalog implements ApplicationRunner {
     public record GiftProfile(String kind, String description, List<String> interests, List<String> occupations,
                               List<String> ageGroups, List<String> gender, List<String> relationships,
                               List<String> occasions, List<String> personality, List<String> style,
-                              List<String> purpose, List<String> avoid) {}
+                              List<String> purpose, List<String> avoid, List<String> storeFacts) {
+        public GiftProfile {
+            storeFacts = storeFacts == null ? List.of() : List.copyOf(storeFacts);
+        }
+    }
 
     private record Row(String title, long priceVnd, String category, List<String> tags,
                        String purchaseUrl, String imageUrl, String sourcePage, GiftProfile giftProfile) {}
@@ -136,6 +140,34 @@ public class DemoCatalog implements ApplicationRunner {
                       AND v.category=x->>'category' AND to_jsonb(v.tags)=x->'tags'
                       AND v.description=x->'giftProfile'->>'description'
                     """, data);
+            // Preserve the profile used by past suggestions. Only refresh matching seeded versions.
+            int refreshed = jdbc.update("""
+                    WITH source AS (
+                        SELECT x, x->'giftProfile' AS profile FROM jsonb_array_elements(CAST(? AS jsonb)) AS x
+                    ), matched AS (
+                        SELECT v.*, s.profile, row_number() OVER (ORDER BY v.product_id) AS step
+                        FROM catalog_products p JOIN catalog_product_versions v
+                          ON (p.id,p.current_version)=(v.product_id,v.version)
+                        JOIN source s ON v.purchase_url=s.x->>'purchaseUrl'
+                        WHERE v.version IN (1,2) AND v.active AND v.store_address IS NULL
+                          AND v.title=s.x->>'title' AND v.price_vnd=(s.x->>'priceVnd')::bigint
+                          AND v.category=s.x->>'category' AND v.image_url IS NOT DISTINCT FROM (s.x->>'imageUrl')
+                          AND to_jsonb(v.tags)=s.x->'tags' AND v.description=s.profile->>'description'
+                          AND v.gift_profile=(s.profile - 'storeFacts')
+                          AND jsonb_array_length(s.profile->'storeFacts')>0
+                    ), added AS (
+                        INSERT INTO catalog_product_versions(product_id,version,catalog_version,active,title,price_vnd,
+                            purchase_url,store_address,image_url,category,description,tags,gift_profile)
+                        SELECT product_id,version+1,(SELECT version FROM product_catalog_state WHERE singleton)+step,
+                               active,title,price_vnd,purchase_url,store_address,image_url,category,description,tags,profile
+                        FROM matched RETURNING product_id,version
+                    )
+                    UPDATE catalog_products p SET current_version=a.version FROM added a WHERE p.id=a.product_id
+                    """, data);
+            if (refreshed > 0) {
+                jdbc.update("UPDATE product_catalog_state SET version=version+? WHERE singleton", refreshed);
+                org.slf4j.LoggerFactory.getLogger(DemoCatalog.class).info("Store facts added to {} products", refreshed);
+            }
             org.slf4j.LoggerFactory.getLogger(DemoCatalog.class)
                     .info("Gift catalog enrichment: {} upgraded versions, {} profiles stored", upgraded, stored);
         }

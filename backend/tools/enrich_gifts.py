@@ -276,6 +276,9 @@ if __name__ == '__main__':
     products = json.loads(CATALOG.read_text('utf8'))
     assert len(products) == len({p['purchaseUrl'] for p in products}) == 1000
     for row in products:
+        facts = row.get('giftProfile', {}).get('storeFacts')
         row['giftProfile'] = profile(row)
+        if facts:
+            row['giftProfile']['storeFacts'] = facts
     CATALOG.write_text('[\n' + ',\n'.join('  ' + json.dumps(p, ensure_ascii=False) for p in products)
                        + '\n]\n', encoding='utf8', newline='\n')

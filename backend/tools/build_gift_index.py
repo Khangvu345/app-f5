@@ -58,7 +58,9 @@ for item in catalog:
     facets = ("interests", "purpose", "style", "personality", "occupations", "occasions",
               "relationships", "ageGroups", "gender")
     hints = list(dict.fromkeys(norm(t) for field in facets for t in profile[field]))
-    entries[key] = "passage: " + norm(profile["description"]) + " " + ", ".join(hints)
+    facts = profile.get("storeFacts", [])
+    entries[key] = "passage: " + norm(profile["description"]) + " " + ", ".join([*map(norm, facts), *hints])
+    phrases.update(norm(f) for f in facts if ":" not in f and not re.search(r"\d", f))
     phrases.add(norm(profile["kind"]))
     phrases.update(hints)
     phrases.update(tags)

@@ -55,7 +55,7 @@ class GiftSuggestionService {
         try {
             ranked = selection.products().isEmpty()
                     ? new Ranking(List.of(), new Usage(0, 0, 0, false, null))
-                    : ranker.rank(criteria, selection.products().stream().limit(40).toList(), limit);
+                    : ranker.rank(criteria, GiftSearch.shortlist(selection.products(), 40), limit);
         } catch (RuntimeException failure) {
             accounting.finish(userId, held.requestId(), FAILED, 0, new Usage(0, 0, 0, false, "MODEL_ERROR"));
             throw unavailable();
@@ -66,7 +66,10 @@ class GiftSuggestionService {
         try {
             result = tx.execute(transaction -> {
                 var settled = accounting.finish(userId, held.requestId(), status, count, ranked.usage());
-                if (settled.quotaConsumed()) suggestions.save(held.requestId(), ranked, selection.products());
+                if (settled.quotaConsumed()) {
+                    suggestions.save(held.requestId(), ranked,
+                            GiftSearch.replacements(selection.products(), ranked, limit));
+                }
                 return settled;
             });
         } catch (RuntimeException failure) {

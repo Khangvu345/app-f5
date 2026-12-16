@@ -1,0 +1,177 @@
+package com.example.backend.ai;
+
+import com.example.backend.ai.GiftRetrieval.Candidate;
+
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+
+/** Rank the whole eligible snapshot before limiting the Gemini prompt. */
+final class GiftSearch {
+    private static final Pattern MARKS = Pattern.compile("\\p{M}+");
+    private static final Pattern NON_WORD = Pattern.compile("[^\\p{L}\\p{N}]+");
+    private static final Map<String, String> ALIASES = Map.ofEntries(
+            Map.entry("da bong", "bong da"), Map.entry("tuc cau", "bong da"),
+            Map.entry("soccer", "bong da"), Map.entry("football", "bong da"),
+            Map.entry("choi nhac", "am nhac"),
+            Map.entry("mot sach", "doc sach"),
+            Map.entry("chup hinh", "chup anh"), Map.entry("photography", "nhiep anh"),
+            Map.entry("trong cay", "cham cay"), Map.entry("nau nuong", "nau an"),
+            Map.entry("quan vot", "tennis"), Map.entry("ve tranh", "hoi hoa"),
+            Map.entry("cafe", "ca phe"), Map.entry("luyen chay", "chay bo"),
+            Map.entry("di phuot", "du lich"), Map.entry("da banh", "bong da"));
+
+    // Listening to music does not imply playing an instrument. Use the activity,
+    // not just the broad "âm nhạc" tag, when distinguishing equipment.
+    private static final Map<String, List<String>> ACTIVITY_TERMS = Map.of(
+            "nghe nhac", List.of("tai nghe", "loa", "may nghe nhac", "dia than"),
+            "doc truyen", List.of("truyen", "tieu thuyet", "manga", "comic", "trinh tham"));
+    private static final Map<String, String> RELATED_TAG = Map.ofEntries(
+            Map.entry("nghe nhac", "am nhac"), Map.entry("doc truyen", "doc sach"), Map.entry("dau bep", "nau an"), Map.entry("lam banh", "nha bep"),
+            Map.entry("hoa si", "hoi hoa"), Map.entry("nhac si", "am nhac"),
+            Map.entry("nhiep anh gia", "nhiep anh"), Map.entry("giao vien", "viet tay"),
+            Map.entry("cam trai", "da ngoai"), Map.entry("chay marathon", "chay bo"),
+            Map.entry("trong hoa", "lam vuon"), Map.entry("tap gym", "the thao"),
+            Map.entry("thiet ke do hoa", "thiet ke"), Map.entry("lap ghep", "lap rap"));
+
+    private final float[] query = GiftVectorIndex.empty();
+    private final Map<String, String> preferences = new TreeMap<>();
+    private final List<String> excluded;
+    private final String occasion;
+    private final String note;
+    private final boolean adult;
+
+    GiftSearch(GiftCriteria criteria) {
+        excluded = criteria.avoid().stream().map(GiftSearch::fold).filter(t -> !t.isEmpty()).toList();
+        for (var terms : List.of(criteria.interests(), criteria.occupations())) {
+            for (String value : terms) {
+                String key = fold(value);
+                if (!key.isBlank() && !excluded.contains(key)) preferences.put(value, key);
+            }
+        }
+        preferences.keySet().forEach(term -> context(term, 1));
+        occasion = fold(criteria.occasion());
+        note = fold(criteria.additionalInstruction());
+        context(criteria.additionalInstruction(), 0.8f);
+        context(criteria.occasion(), 0.35f);
+        context(criteria.relationship(), 0.25f);
+        Integer age = criteria.age();
+        adult = age != null && age >= 18;
+        if (age != null) context(age < 12 ? "trẻ em" : age < 18 ? "thiếu niên"
+                : age < 60 ? "người trưởng thành" : "người lớn tuổi", 0.3f);
+        GiftVectorIndex.unit(query);
+    }
+
+    private void context(String value, float weight) {
+        if (value == null || value.isBlank()) return;
+        String normalized = GiftCriteria.normalize(value);
+        GiftVectorIndex.add(query, GiftVectorIndex.phrase(NON_WORD.matcher(normalized).replaceAll(" ").strip()), weight);
+    }
+
+    static String fold(String text) {
+        if (text == null) return "";
+        String value = Normalizer.normalize(GiftCriteria.normalize(text), Normalizer.Form.NFD);
+        value = NON_WORD.matcher(MARKS.matcher(value).replaceAll("").replace('đ', 'd')).replaceAll(" ").strip();
+        value = " " + value + " ";
+        for (var alias : ALIASES.entrySet()) {
+            value = value.replace(" " + alias.getKey() + " ", " " + alias.getValue() + " ");
+        }
+        return value.strip();
+    }
+
+    private static boolean contains(String text, String term) {
+        return !term.isBlank() && (" " + text + " ").contains(" " + term + " ");
+    }
+
+    private record Hit(Candidate product, double score) {}
+
+    List<Candidate> rank(List<Candidate> products) {
+        var hits = new ArrayList<Hit>();
+        boolean hasVector = GiftVectorIndex.dot(query, query) > 0;
+        for (var product : products) {
+            var tags = product.tags().stream().map(GiftSearch::fold).filter(t -> !t.isBlank()).toList();
+            String title = GiftCriteria.normalize(product.title());
+            String words = fold(title + " " + (product.description() == null ? "" : product.description()));
+            if (excluded.stream().anyMatch(term -> contains(words, term)
+                    || tags.stream().anyMatch(tag -> contains(tag, term)))) continue;
+
+            var evidence = new TreeSet<>(product.matches());
+            boolean unrelatedAccessory = false;
+            double score = 0;
+            for (var preference : preferences.entrySet()) {
+                String term = preference.getValue();
+                boolean direct = contains(words, term) || tags.stream().anyMatch(tag -> tag.equals(term)
+                        || (tag.contains(" ") && contains(term, tag)));
+                for (var activity : ACTIVITY_TERMS.entrySet()) {
+                    if (!contains(term, activity.getKey())) continue;
+                    direct |= activity.getValue().stream().anyMatch(noun -> contains(words, noun));
+                    if (!direct && activity.getKey().equals("nghe nhac") && tags.contains("nhac cu")) {
+                        unrelatedAccessory = true;
+                    }
+                }
+                if (direct) evidence.add(preference.getKey());
+                String related = RELATED_TAG.get(term);
+                if (related != null && tags.contains(related)) score += 0.45;
+            }
+            if (unrelatedAccessory && evidence.isEmpty() && note.isEmpty()) continue;
+            score += 2 * evidence.size();
+            if (tags.stream().anyMatch(tag -> contains(occasion, tag))) score += 0.65;
+            if (tags.stream().anyMatch(tag -> contains(note, tag))) score += 0.35;
+            if (adult && evidence.isEmpty() && (tags.contains("do choi") || tags.contains("thieu nhi"))) score -= 0.3;
+            float[] vector = GiftVectorIndex.product(title, product.tags());
+            if (vector != null && hasVector) {
+                score += (GiftVectorIndex.dot(query, vector) - 0.80) * 6;
+            } else {
+                // New/edited products are searchable immediately without reusing a stale title embedding.
+                float[] sum = GiftVectorIndex.empty();
+                for (var tag : product.tags()) GiftVectorIndex.add(sum, GiftVectorIndex.phrase(tag), 1);
+                // Keep equally supported tags tied rather than letting the wording of a role outweigh an interest.
+                if (evidence.isEmpty()) score += GiftVectorIndex.dot(query, GiftVectorIndex.unit(sum)) * 0.15;
+            }
+            hits.add(new Hit(product.withMatches(List.copyOf(evidence)), score));
+        }
+        hits.sort(Comparator.comparingDouble(Hit::score).reversed()
+                .thenComparingLong(hit -> Long.parseLong(hit.product().productId())));
+        // Surface distinct titles before variants. Preserve variants for later history pages.
+        var titles = new HashSet<String>();
+        var unique = new ArrayList<Candidate>();
+        var variants = new ArrayList<Candidate>();
+        for (var hit : hits) {
+            var item = hit.product();
+            (titles.add(GiftCriteria.normalize(item.title())) ? unique : variants).add(item);
+        }
+        unique.addAll(variants);
+        return unique;
+    }
+
+    // The phone fetches extra pages to replace previously seen items. Never fill a
+    // partial model response with arbitrary products just because they fit the budget.
+    static List<Candidate> replacements(List<Candidate> ranked, GiftRanker.Ranking result, int limit) {
+        if (result.picks().size() < limit) return List.of();
+        if (result.picks().stream().allMatch(p -> !p.product().matches().isEmpty())) {
+            return ranked.stream().filter(p -> !p.matches().isEmpty()).toList();
+        }
+        return ranked;
+    }
+
+    // Keep strong matches first and leave room for other categories in a broad search.
+    static List<Candidate> shortlist(List<Candidate> ranked, int limit) {
+        var selected = new ArrayList<Candidate>();
+        var overflow = new ArrayList<Candidate>();
+        var counts = new HashMap<String, Integer>();
+        for (var item : ranked) {
+            if (selected.size() == limit) break;
+            if (item.matches().isEmpty() && counts.merge(item.category(), 1, Integer::sum) > 8) overflow.add(item);
+            else selected.add(item);
+        }
+        selected.addAll(overflow.subList(0, Math.min(limit - selected.size(), overflow.size())));
+        return List.copyOf(selected);
+    }
+}

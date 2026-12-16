@@ -5,7 +5,6 @@ import com.example.backend.catalog.ProductCatalogService;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -22,19 +21,31 @@ class GiftRetrieval {
 
     record Candidate(String productId, long productVersion, String title, long priceVnd, String category,
                      String description, Set<String> tags, String purchaseUrl, String storeAddress, String imageUrl,
-                     List<String> matches) {}
+                     List<String> matches) {
+        Candidate withMatches(List<String> evidence) {
+            return new Candidate(productId, productVersion, title, priceVnd, category, description, tags,
+                    purchaseUrl, storeAddress, imageUrl, evidence);
+        }
+
+        String reason(String evidence) {
+            String match = matches.contains(evidence) ? evidence : matches.isEmpty() ? null : matches.getFirst();
+            if (category == null || category.isBlank()) {
+                return match == null ? "Trong ngân sách đã chọn và có nơi mua trong danh mục."
+                        : "Phù hợp với tiêu chí “" + match + "” và nằm trong ngân sách đã chọn.";
+            }
+            String group = "Nhóm " + category;
+            return match == null ? group + " nằm trong ngân sách và có nơi mua trong danh mục."
+                    : group + " phù hợp với tiêu chí “" + match + "” và nằm trong ngân sách.";
+        }
+    }
 
     record Selection(String version, List<Candidate> products) {}
 
     Selection search(GiftCriteria criteria) {
-        // Danh mục mẫu nhỏ. Lọc nguồn và xếp hạng theo thẻ trước khi giới hạn đầu vào mô hình.
         var snapshot = catalog.findCandidates(criteria.budgetMin(), criteria.budgetMax(), Integer.MAX_VALUE);
-        var ranked = snapshot.items().stream().map(product -> eligible(product, criteria))
-                .filter(java.util.Objects::nonNull)
-                .sorted(Comparator.comparingInt((Candidate item) -> item.matches().size()).reversed()
-                        .thenComparingLong(item -> Long.parseLong(item.productId())))
-                .toList();
-        return new Selection(snapshot.catalogVersion(), ranked);
+        var eligible = snapshot.items().stream().map(product -> eligible(product, criteria))
+                .filter(java.util.Objects::nonNull).toList();
+        return new Selection(snapshot.catalogVersion(), new GiftSearch(criteria).rank(eligible));
     }
 
     Candidate eligible(AdminProduct item, GiftCriteria criteria) {

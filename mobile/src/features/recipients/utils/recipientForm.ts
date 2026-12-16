@@ -96,7 +96,7 @@ export function normalizeTags(tags: readonly string[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const tag of tags) {
-    const value = tag.trim();
+    const value = tag.trim().replace(/\s+/g, ' ');
     const key = value.toLowerCase();
     if (!value || value.length > PREFERENCE_MAX || seen.has(key)) continue;
     seen.add(key);

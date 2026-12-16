@@ -2110,7 +2110,7 @@ paths:
       summary: Liệt kê lịch sử gợi ý của chính mình
       x-giftmate-use-case: UC-15
       x-giftmate-access: SELF
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-15. Chỉ lấy các yêu cầu thuộc tài khoản trong JWT, mới nhất trước.
         Lịch sử ghi nhận kết quả dịch vụ đã trả. Lịch sử thẻ thực sự đã xem được lưu riêng trên thiết bị.
@@ -2137,7 +2137,7 @@ paths:
       summary: Xem kết quả theo mã yêu cầu
       x-giftmate-use-case: UC-15
       x-giftmate-access: SELF
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-15. Chỉ chủ yêu cầu. Mã không tồn tại hoặc thuộc tài khoản khác đều trả 404.
         Đọc phiên bản sản phẩm tại thời điểm gợi ý, kể cả khi giá hoặc trạng thái sản phẩm đã đổi.
@@ -2165,7 +2165,7 @@ paths:
       summary: Lấy ứng viên thay thế trong cùng yêu cầu
       x-giftmate-use-case: UC-14
       x-giftmate-access: SELF
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-14. Chỉ chủ yêu cầu. Dùng nextCursor từ kết quả trước, ràng buộc với requestId và tài khoản.
         Duyệt tập đã lọc theo cùng ngân sách và phiên bản danh mục. Đọc lại cùng cursor trả cùng trang.
@@ -2251,7 +2251,7 @@ paths:
       summary: Gửi phản hồi theo suggestionId
       x-giftmate-use-case: UC-15
       x-giftmate-access: SELF
-      x-giftmate-implementation: planned
+      x-giftmate-implementation: implemented
       description: >
         UC-15. Kiểm tra chủ sở hữu qua yêu cầu gốc. Trả 404 khi không tồn tại hoặc không thuộc tài khoản.
         Một phản hồi mỗi gợi ý. Gửi lại cùng nội dung trả 200 với cùng ID. Nội dung khác trả 409 FEEDBACK_CONFLICT.

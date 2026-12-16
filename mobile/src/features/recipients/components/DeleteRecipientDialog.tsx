@@ -11,7 +11,7 @@ interface Props {
   impact: DeleteImpact | null;
   isDeleting: boolean;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: (removeViews: boolean) => void;
 }
 
 export function DeleteRecipientDialog({
@@ -75,12 +75,20 @@ export function DeleteRecipientDialog({
                 <Pressable
                   accessibilityRole="button"
                   disabled={isDeleting}
-                  onPress={onConfirm}
+                  onPress={() => onConfirm(false)}
                   style={[styles.button, styles.remove, styles.half, isDeleting && styles.dimmed]}
                 >
-                  <Text style={styles.removeLabel}>Xóa vĩnh viễn</Text>
+                  <Text style={styles.removeLabel}>Xóa, giữ lịch sử xem</Text>
                 </Pressable>
               </View>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isDeleting}
+                style={[styles.button, styles.remove]}
+                onPress={() => onConfirm(true)}
+              >
+                <Text style={styles.removeLabel}>Xóa cả hồ sơ và lịch sử xem</Text>
+              </Pressable>
             </>
           )}
         </View>

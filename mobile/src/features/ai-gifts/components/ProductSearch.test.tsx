@@ -13,6 +13,15 @@ jest.mock('expo-router', () => ({
     jest.requireActual('react').useEffect(effect, [effect]);
   },
 }));
+jest.mock('../services/result-storage', () => ({
+  currentSession: () => ({
+    profile: mockState.profile,
+    expectedUserId: mockState.user.id,
+    expectedSession: 1,
+  }),
+  recipientOccasions: async () => [],
+  proposals: async () => [],
+}));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => String(++mockKey)) }));
 jest.mock('@/components/ui/Icon', () => ({ Icon: jest.fn() }));
 jest.mock('@/services/api/client', () => ({ apiClient: { post: jest.fn() } }));
@@ -55,6 +64,41 @@ async function open() {
   expect(post).not.toHaveBeenCalled();
   return { refresh, view };
 }
+it('F01 chặn giá sai trước khi gọi API và cập nhật hạn mức', async () => {
+  const { refresh } = await open();
+  for (const [floor, ceiling] of [
+    ['', ''],
+    ['', '0'],
+    ['', '-1'],
+    ['-1', '500000'],
+    ['500001', '500000'],
+  ]) {
+    await fireEvent.changeText(screen.getByLabelText('Mức tối thiểu'), floor);
+    await fireEvent.changeText(screen.getByLabelText('Mức tối đa'), ceiling);
+    await fireEvent.press(screen.getByText('Gợi ý sản phẩm'));
+    expect(post).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  }
+});
+
+it('F02 và G16 gửi đúng lời nhắn, không kèm tên, tuổi chưa biết hoặc ghi chú riêng', async () => {
+  await open();
+  post.mockResolvedValueOnce(empty);
+  await fireEvent.press(screen.getByText('✓ Đọc sách'));
+  await fireEvent.changeText(screen.getByLabelText('Lời nhắn cho AI'), 'Quà dễ mang theo');
+  await fireEvent.press(screen.getByText('Gợi ý sản phẩm'));
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post.mock.calls[0][1]).toEqual({
+    occasion: 'Sinh nhật',
+    budgetMin: 0,
+    budgetMax: 500000,
+    interests: [],
+    occupations: [],
+    avoid: [],
+    additionalInstruction: 'Quà dễ mang theo',
+  });
+});
+
 it('R02 bỏ thẻ đã chọn, gộp thẻ trùng và ưu tiên giá trị cần tránh khi gửi', async () => {
   await open();
   post.mockResolvedValueOnce(empty);

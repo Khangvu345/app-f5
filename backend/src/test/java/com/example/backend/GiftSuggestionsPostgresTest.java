@@ -24,6 +24,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpMethod.POST;
+import static org.springframework.http.HttpMethod.GET;
 
 @EnabledIfEnvironmentVariable(named = "GIFTMATE_TEST_POSTGRES_PORT", matches = "[0-9]+")
 class GiftSuggestionsPostgresTest extends PostgresTestSupport {
@@ -87,7 +88,7 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
             assertThat(next.path("suggestions").path(0).path("productId").asString()).isEqualTo("2");
             assertThat(next.path("catalogVersion").asString()).isEqualTo("33");
             send(http, token, UUID.randomUUID().toString(), criteria, 429);
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_suggestions", Integer.class)).isEqualTo(6);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_suggestions WHERE result_page=0", Integer.class)).isEqualTo(6);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_requests WHERE quota_consumed", Integer.class)).isEqualTo(2);
         }, Demo.class);
     }
@@ -147,6 +148,51 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
                             : "Phù hợp với tiêu chí “" + reasons.get(i) + "” và nằm trong ngân sách đã chọn.");
                 }
             }
+        }, Demo.class);
+    }
+
+    @Test
+    void historyKeepsOriginalResultsAndFeedbackIsOwnerScopedAndIdempotent() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var jdbc = app.getBean(JdbcTemplate.class);
+            jdbc.execute(seed());
+            jdbc.execute("ALTER TABLE ai_suggestions ALTER COLUMN id RESTART WITH 9007199254740993");
+            var a = register(http);
+            var b = request(http, POST, "/auth/register", null, Map.of("displayName", "B",
+                    "email", "gift18b@example.invalid", "password", "test-gift-18"), 201).path("accessToken").asString();
+            var criteria = Map.<String,Object>of("occasion", "Sinh nhật", "budgetMax", 500000);
+            var initial = send(http, a, UUID.randomUUID().toString(), criteria, 200);
+            var id = initial.path("requestId").asString();
+            var detail = "/ai/requests/" + id;
+            var cursor = initial.path("nextCursor").asString();
+            var candidates = detail + "/candidates?cursor=" + cursor;
+            var extra = request(http, GET, candidates, a, null, 200);
+            assertThat(extra.path("items").size()).isPositive();
+            assertThat(request(http, GET, candidates, a, null, 200)).isEqualTo(extra);
+            request(http, GET, detail + "/candidates?cursor=invalid", a, null, 400);
+            request(http, GET, candidates, b, null, 404);
+            send(http, a, UUID.randomUUID().toString(), criteria, 200);
+            assertThat(request(http, GET, detail, a, null, 200)).isEqualTo(initial);
+            assertThat(request(http, GET, "/ai/requests?page=1&size=1", a, null, 200).path("items").path(0)).isEqualTo(initial);
+            request(http, GET, "/ai/requests?size=101", a, null, 400);
+            assertThat(request(http, GET, "/ai/requests", b, null, 200).path("total").asInt()).isZero();
+            request(http, GET, detail, b, null, 404);
+            request(http, GET, detail, null, null, 401);
+            var feedback = "/ai/suggestions/9007199254740993/feedback";
+            request(http, POST, feedback, b, Map.of(), 404);
+            request(http, POST, feedback, a, Map.of("reason", "INVALID"), 400);
+            var saved = request(http, POST, feedback, a, Map.of(), 201);
+            assertThat(saved.path("suggestionId").asString()).isEqualTo("9007199254740993");
+            assertThat(request(http, POST, feedback, a, Map.of(), 200)).isEqualTo(saved);
+            assertThat(request(http, POST, feedback, a, Map.of("reason","OTHER"), 409).path("code").asString())
+                    .isEqualTo("FEEDBACK_CONFLICT");
+            var extraId = extra.path("items").path(0).path("suggestionId").asString();
+            request(http, POST, "/ai/suggestions/" + extraId + "/feedback", a, Map.of("reason","ALREADY_GIVEN"), 201);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM suggestion_feedback", Integer.class)).isEqualTo(2);
+            jdbc.update("UPDATE users SET role='ADMIN' WHERE email='gift18b@example.invalid'");
+            request(http, GET, detail, b, null, 403);
+            request(http, POST, feedback, b, Map.of(), 403);
         }, Demo.class);
     }
 
@@ -239,6 +285,78 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
                 assertThat(product.path("imageUrl").asString()).startsWith("https://");
             }
         }, LargeDemo.class);
+    }
+
+    @Test
+    void rejectsInvalidCatalogPricesAndRechecksTheBudgetAfterAnAdminEdit() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var token = register(http);
+            var catalog = app.getBean(ProductCatalogService.class);
+            var json = app.getBean(tools.jackson.databind.ObjectMapper.class);
+            var jdbc = app.getBean(JdbcTemplate.class);
+            // D02. Không cho dữ liệu sai lọt vào phiên bản danh mục.
+            for (String price : new String[]{"", ",\"priceVnd\":null", ",\"priceVnd\":-1",
+                    ",\"priceVnd\":1.5", ",\"priceVnd\":\"450000\""}) {
+                var invalid = json.readTree("{\"title\":\"Sách\",\"storeAddress\":\"12 Lê Lợi\"" + price + "}");
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> catalog.create(invalid))
+                        .isInstanceOf(com.example.backend.common.ApiException.class);
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog_products", Integer.class)).isZero();
+            var item = catalog.create(json.valueToTree(Map.of("title", "Sách", "priceVnd", 450000,
+                    "storeAddress", "12 Lê Lợi", "tags", new String[]{"đọc sách"})));
+            var request = Map.of("occasion", "Sinh nhật", "relationship", "Bạn bè",
+                    "interests", new String[]{"đọc sách"}, "budgetMin", 300000, "budgetMax", 500000);
+            var key = UUID.randomUUID().toString();
+            var first = send(http, token, key, request, 200);
+            assertThat(first.path("suggestions").path(0).path("productId").asString()).isEqualTo(item.productId());
+            assertThat(first.path("suggestions").path(0).path("priceVnd").asInt()).isEqualTo(450000);
+            var edited = catalog.update(Long.parseLong(item.productId()),
+                    json.valueToTree(Map.of("expectedVersion", item.version(), "priceVnd", 550000)));
+            assertThat(send(http, token, key, request, 200)).isEqualTo(first);
+            var later = send(http, token, UUID.randomUUID().toString(), request, 200);
+            assertThat(later.path("requestId")).isNotEqualTo(first.path("requestId"));
+            assertThat(later.path("catalogVersion").asString()).isEqualTo(edited.catalogVersion());
+            assertThat(later.path("status").asString()).isEqualTo("EMPTY");
+            assertThat(later.path("suggestions").size()).isZero();
+            assertThat(later.path("quota").path("requestsRemainingToday").asInt()).isEqualTo(1);
+        }, Demo.class);
+    }
+
+    @Test
+    void threeIndependentFallbackRequestsKeepTheSameFiveSources() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var token = register(http);
+            var jdbc = app.getBean(JdbcTemplate.class);
+            jdbc.update("UPDATE public.user_settings SET plan_type = 'PREMIUM'");
+            var catalog = app.getBean(ProductCatalogService.class);
+            var json = app.getBean(tools.jackson.databind.ObjectMapper.class);
+            var sources = new java.util.HashSet<String>();
+            for (int i = 1; i <= 5; i++) {
+                var item = catalog.create(json.valueToTree(Map.of("title", "Sách " + i, "priceVnd", 300000 + i,
+                        "storeAddress", "12 Lê Lợi", "tags", new String[]{"đọc sách"})));
+                sources.add(item.productId());
+            }
+            var requests = new java.util.HashSet<String>();
+            for (int run = 0; run < 3; run++) {
+                var response = send(http, token, UUID.randomUUID().toString(), Map.of("occasion", "Sinh nhật",
+                        "relationship", "Bạn bè", "interests", new String[]{"đọc sách"},
+                        "budgetMin", 300000, "budgetMax", 500000), 200);
+                requests.add(response.path("requestId").asString());
+                assertThat(response.path("catalogVersion").asString()).isEqualTo("5");
+                var ids = new java.util.HashSet<String>();
+                for (var gift : response.path("suggestions")) {
+                    ids.add(gift.path("productId").asString());
+                    assertThat(gift.path("productVersion").asInt()).isOne();
+                    assertThat(gift.path("caution").asString()).contains("dự phòng");
+                }
+                assertThat(ids).isEqualTo(sources);
+            }
+            assertThat(requests).hasSize(3);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_operation_logs WHERE operation='AI_FALLBACK'",
+                    Integer.class)).isEqualTo(3);
+        }, Demo.class);
     }
 
     private String seed() {

@@ -1,13 +1,18 @@
 import {
   RELATIONSHIP_LABELS,
   type RecipientDetail,
+  type Relationship,
 } from '@/features/recipients/types/recipients.types';
 import type { AiQuota } from '@/services/api/ai.api';
 import { apiClient } from '@/services/api/client';
 import type { AccountRequest } from '@/types/account';
 
 export interface GiftDraft {
+  proposedName?: string;
+  proposedBirth?: string;
+  proposedRelationship?: Relationship;
   occasion: string;
+  occurrenceId?: string | null;
   minimum: string;
   maximum: string;
   instruction: string;
@@ -35,7 +40,9 @@ export interface ProductSuggestion {
 export interface GiftResult {
   requestId: string;
   catalogVersion: string;
-  status: 'GENERATED' | 'PARTIAL' | 'EMPTY';
+  status: 'GENERATED' | 'PARTIAL' | 'EMPTY' | 'FAILED' | 'QUEUED';
+  nextCursor?: string;
+  createdAt?: string;
   suggestions: ProductSuggestion[];
   quota: AiQuota;
 }
@@ -54,6 +61,7 @@ export function selectionTags(tags: string[]) {
 export function initialDraft(person: RecipientDetail): GiftDraft {
   return {
     occasion: person.nextOccasion?.label ?? '',
+    occurrenceId: person.nextOccasion?.occurrenceId ?? null,
     minimum: '',
     maximum: '',
     instruction: '',

@@ -1,4 +1,3 @@
-import { File } from 'expo-file-system';
 import * as SQLite from 'expo-sqlite';
 
 import type {
@@ -11,6 +10,7 @@ import type {
 
 import {
   LOCAL_MIGRATION_RECIPIENTS_V4,
+  LOCAL_MIGRATION_RESULTS_V5,
   LOCAL_MIGRATION_PREPARE_V1,
   LOCAL_MIGRATION_RESTORE_V2,
   LOCAL_MIGRATION_SNOOZE_V3,
@@ -73,7 +73,7 @@ export async function initialize(
     const readVersion = async () =>
       (await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version;
     const version = await readVersion();
-    if (version === undefined || version < 0 || version > 4) {
+    if (version === undefined || version < 0 || version > 5) {
       throw new Error('Unsupported profile schema');
     }
     if (!allowExisting && version !== 0) {
@@ -99,7 +99,7 @@ export async function initialize(
         await db.execAsync('PRAGMA foreign_keys=ON');
         const current = await readVersion();
         // Another opener may have completed the same upgrade while this connection waited.
-        if (current !== 2 && current !== 3 && current !== 4) throw error;
+        if (current !== 2 && current !== 3 && current !== 4 && current !== 5) throw error;
       }
     }
     if (version !== 3 && (await readVersion()) === 2) {
@@ -107,7 +107,7 @@ export async function initialize(
         await db.execAsync(LOCAL_MIGRATION_SNOOZE_V3);
       } catch (error) {
         await db.execAsync('ROLLBACK').catch(() => undefined);
-        if ((await readVersion()) !== 3) throw error;
+        if (((await readVersion()) ?? 0) < 3) throw error;
       }
     }
     if ((await readVersion()) === 3) {
@@ -116,7 +116,15 @@ export async function initialize(
       } catch (error) {
         await db.execAsync('ROLLBACK').catch(() => undefined);
         await db.execAsync('PRAGMA foreign_keys=ON');
-        if ((await readVersion()) !== 4) throw error;
+        if (((await readVersion()) ?? 0) < 4) throw error;
+      }
+    }
+    if ((await readVersion()) === 4) {
+      try {
+        await db.execAsync(LOCAL_MIGRATION_RESULTS_V5);
+      } catch (error) {
+        await db.execAsync('ROLLBACK').catch(() => undefined);
+        if ((await readVersion()) !== 5) throw error;
       }
     }
   } finally {
@@ -719,16 +727,12 @@ export function isRetiredProfileFile(dbName: string): boolean {
   return retiredProfileFiles.has(dbName);
 }
 
-function profileFile(dbName: string): File {
-  const directory = SQLite.defaultDatabaseDirectory;
-  return new File(directory.startsWith('file:') ? directory : `file://${directory}`, dbName);
-}
-
 async function profileNotificationIds(id: number, owner: string | null): Promise<string[]> {
-  const dbName = name(id);
-  if (!profileFile(dbName).exists) return [];
-  const db = await SQLite.openDatabaseAsync(dbName, { useNewConnection: true });
+  // Expo Go có thể báo File.exists=false ngay cả khi SQLite vẫn đọc được hồ sơ.
+  const db = await SQLite.openDatabaseAsync(name(id), { useNewConnection: true });
   try {
+    // Mở file đã mất sẽ tạo một DB rỗng. Chỉ bỏ qua kiểm tra chủ khi DB trống.
+    if (!(await db.getFirstAsync('SELECT 1 FROM sqlite_master LIMIT 1'))) return [];
     const metadata = await db.getFirstAsync<{ server_user_id: string | null }>(
       'SELECT server_user_id FROM local_profile WHERE slot=1',
     );
@@ -831,10 +835,14 @@ async function removeAccountFiles(owner: string, scheduler: DeletionScheduler) {
       throw new Error('Reminder cancellation is pending');
     }
     for (const dbName of dbNames) {
-      if (profileFile(dbName).exists) await SQLite.deleteDatabaseAsync(dbName);
-      for (const suffix of ['-journal', '-wal', '-shm']) {
-        const sidecar = profileFile(dbName + suffix);
-        if (sidecar.exists) sidecar.delete();
+      // expo-sqlite xóa cả journal, WAL và SHM. Lần chạy trước có thể đã xóa một số file.
+      try {
+        await SQLite.deleteDatabaseAsync(dbName);
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ERR_DATABASE_NOT_FOUND') {
+          continue;
+        }
+        throw error;
       }
     }
     await finishProfileDeletion(db, owner, plan);

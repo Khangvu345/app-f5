@@ -70,6 +70,19 @@ class AiQuotaRepository {
                 quota.requestsPerDay(), quota.suggestionsPerRequest(), Timestamp.from(now), Timestamp.from(reservedUntil));
     }
 
+    void snapshot(long requestId, AiQuota quota) {
+        jdbc.update("UPDATE ai_requests SET used_at_result=?, remaining_at_result=? WHERE id=?",
+                quota.requestsUsedToday(), quota.requestsRemainingToday(), requestId);
+    }
+
+    AiQuota snapshot(long userId, long id) {
+        return jdbc.queryForObject("""
+                SELECT quota_plan_type, used_at_result, quota_requests_per_day, remaining_at_result,
+                       quota_suggestions_per_request, quota_date FROM ai_requests WHERE user_id=? AND id=?
+                """, (rs, row) -> new AiQuota(rs.getString(1), rs.getInt(2), rs.getInt(3), rs.getInt(4),
+                rs.getInt(5), rs.getObject(6, LocalDate.class)), userId, id);
+    }
+
     void settle(long requestId, AiQuotaService.RequestStatus status, boolean consumed, Instant now) {
         jdbc.update("""
                 UPDATE public.ai_requests SET status = ?, quota_consumed = ?, completed_at = ? WHERE id = ?

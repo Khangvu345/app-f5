@@ -66,6 +66,7 @@ public class AiQuotaService {
         long id = requests.reserve(userId, idempotencyKey, requestFingerprint, quota, now, now.plus(RESERVATION_TTL));
         AiQuota reserved = new AiQuota(quota.planType(), quota.requestsUsedToday(), quota.requestsPerDay(),
                 quota.requestsRemainingToday() - 1, quota.suggestionsPerRequest(), quota.quotaDate());
+        requests.snapshot(id, reserved);
         return new Reservation(id, RequestStatus.QUEUED, reserved, false);
     }
 
@@ -122,7 +123,9 @@ public class AiQuotaService {
     private Reservation complete(long userId, StoredReservation reservation, RequestStatus status, boolean consumed,
                                  Instant now) {
         requests.settle(reservation.id(), status, consumed, now);
-        return result(userId, reservation, status, consumed, now);
+        var completed = result(userId, reservation, status, consumed, now);
+        requests.snapshot(reservation.id(), completed.quota());
+        return completed;
     }
 
     private Reservation result(long userId, StoredReservation reservation, RequestStatus status, boolean consumed,

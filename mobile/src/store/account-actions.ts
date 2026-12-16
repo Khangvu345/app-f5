@@ -116,10 +116,10 @@ async function finishDeletion(
     receipt.isConfirmed = true;
     await deletionReceipts.write(receipts);
   }
-  await useAuthStore.getState().endDeletedSession(receipt.userId);
+  await useAuthStore.getState().endDeletedSession(receipt.ownerKey ?? receipt.userId);
   try {
     deleteAccountExportFiles(receipt.userId);
-    await deleteLocalAccountProfile(receipt.userId, notificationScheduler);
+    await deleteLocalAccountProfile(receipt.ownerKey ?? receipt.userId, notificationScheduler);
     await forgetReceipt(receipts, receipt);
     receipts.splice(receipts.indexOf(receipt), 1);
     return 'deleted';
@@ -129,11 +129,11 @@ async function finishDeletion(
   }
 }
 
-export function recoverAccountDeletions(userId?: string) {
+export function recoverAccountDeletions(owner?: string) {
   return serializeDeletion(async () => {
     const receipts = await deletionReceipts.read();
     const matching = receipts.filter(
-      (receipt) => userId === undefined || receipt.userId === userId,
+      (receipt) => owner === undefined || (receipt.ownerKey ?? receipt.userId) === owner,
     );
     for (const receipt of matching.filter((candidate) => candidate.isConfirmed)) {
       await finishDeletion(receipts, receipt);
@@ -152,9 +152,9 @@ export function recoverAccountDeletions(userId?: string) {
   });
 }
 
-export async function hasPendingDeletion(userId: string) {
+export async function hasPendingDeletion(owner: string) {
   const receipts = await deletionReceipts.read();
-  return receipts.some((receipt) => receipt.userId === userId);
+  return receipts.some((receipt) => (receipt.ownerKey ?? receipt.userId) === owner);
 }
 
 export async function requestAccountDeletion(profile: LocalProfile, password: string) {
@@ -166,7 +166,10 @@ export async function requestAccountDeletion(profile: LocalProfile, password: st
     }
 
     const receipts = await deletionReceipts.read();
-    const existing = receipts.find((receipt) => receipt.userId === request.expectedUserId);
+    const existing = receipts.find(
+      (receipt) =>
+        (receipt.ownerKey ?? receipt.userId) === (profile.ownerKey ?? request.expectedUserId),
+    );
     if (
       existing &&
       (existing.isConfirmed ||
@@ -176,7 +179,7 @@ export async function requestAccountDeletion(profile: LocalProfile, password: st
     }
 
     assertCurrent(profile, request);
-    const receipt = existing ?? (await createReceipt(request.expectedUserId));
+    const receipt = existing ?? (await createReceipt(request.expectedUserId, profile.ownerKey));
     if (!existing) {
       receipts.push(receipt);
       await deletionReceipts.write(receipts);
@@ -211,10 +214,11 @@ export async function requestAccountDeletion(profile: LocalProfile, password: st
   });
 }
 
-async function createReceipt(userId: string): Promise<DeletionReceipt> {
+async function createReceipt(userId: string, ownerKey?: string): Promise<DeletionReceipt> {
   const bytes = await getRandomBytesAsync(32);
   return {
     userId,
+    ownerKey,
     secret: Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(''),
     isConfirmed: false,
   };

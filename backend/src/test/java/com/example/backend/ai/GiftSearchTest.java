@@ -40,6 +40,17 @@ class GiftSearchTest {
     }
 
     @Test
+    void sendsOnlySupportedChoicesWhenEnoughMatchAndKeepsBroadSearchOtherwise() throws IOException {
+        var eligible = catalog().stream().filter(p -> p.priceVnd() >= 300000 && p.priceVnd() <= 500000).toList();
+        var ranked = new GiftSearch(query("đọc sách", List.of())).rank(eligible);
+        var direct = ranked.stream().filter(p -> !p.matches().isEmpty()).toList();
+        assertThat(direct).hasSizeGreaterThanOrEqualTo(5);
+        assertThat(GiftSearch.forRanking(ranked, 5)).containsExactlyElementsOf(direct.stream().limit(40).toList());
+        var sparse = List.of(direct.getFirst(), ranked.stream().filter(p -> p.matches().isEmpty()).findFirst().orElseThrow());
+        assertThat(GiftSearch.forRanking(sparse, 2)).containsExactlyElementsOf(sparse);
+    }
+
+    @Test
     void doesNotDiluteRelevantResultsWhenThePhoneRequestsMore() throws IOException {
         var products = new GiftSearch(query("đá bóng", List.of())).rank(catalog());
         var picks = products.stream().limit(2).map(p -> new GiftRanker.Pick(p, p.reason(""))).toList();

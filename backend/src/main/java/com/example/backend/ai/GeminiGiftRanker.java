@@ -68,7 +68,7 @@ class GeminiGiftRanker implements GiftRanker {
                 cân nhắc tuổi, quan hệ, dịp và lời nhắn. Không chọn món mâu thuẫn với điều cần tránh.
                 Không cố chọn đủ số lượng nếu có ít món thực sự khớp. Không suy diễn người nghe nhạc biết chơi đàn.
                 Trường check là lưu ý để cân nhắc, không phải sở thích hay đặc tính chắc chắn của người nhận.
-                Khi phù hợp ngang nhau, chọn những món khác nhau về công dụng.
+                Khi phù hợp ngang nhau, giữ thứ tự trong products. Chỉ đổi thứ tự khi có căn cứ từ hồ sơ.
                 Với mỗi món chọn một thẻ trong matches làm căn cứ giải thích, nếu không có dùng chuỗi rỗng.
                 Trả JSON dạng [{"id":"123","evidence":"đọc sách"}], không lặp mã.
                 """.formatted(limit);

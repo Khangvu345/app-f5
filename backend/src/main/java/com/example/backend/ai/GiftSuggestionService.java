@@ -57,7 +57,7 @@ class GiftSuggestionService {
             products = retrieval.rank(criteria, start.snapshot());
             ranked = products.isEmpty()
                     ? new Ranking(List.of(), new Usage(0, 0, 0, false, null))
-                    : ranker.rank(criteria, GiftSearch.shortlist(products, 40), limit);
+                    : ranker.rank(criteria, GiftSearch.forRanking(products, limit), limit);
         } catch (RuntimeException failure) {
             accounting.finish(userId, held.requestId(), FAILED, 0, new Usage(0, 0, 0, false, "MODEL_ERROR"));
             throw unavailable();

@@ -183,6 +183,13 @@ final class GiftSearch {
         return ranked;
     }
 
+    // Keep the full pool for history, but do not let unrelated items displace
+    // supported choices when there are enough matches for the requested page.
+    static List<Candidate> forRanking(List<Candidate> ranked, int pageSize) {
+        var matches = ranked.stream().filter(item -> !item.matches().isEmpty()).limit(40).toList();
+        return matches.size() >= pageSize ? matches : shortlist(ranked, 40);
+    }
+
     // Keep strong matches first and leave room for other categories in a broad search.
     static List<Candidate> shortlist(List<Candidate> ranked, int limit) {
         var selected = new ArrayList<Candidate>();

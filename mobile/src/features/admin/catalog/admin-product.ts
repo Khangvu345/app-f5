@@ -10,7 +10,10 @@ const OPTIONAL_FIELDS = [
 
 export type ProductDraft = Record<keyof ProductInput, string>;
 
-export const PRODUCT_FIELDS: readonly { key: keyof ProductDraft; label: string }[] = [
+export const PRODUCT_FIELDS: readonly {
+  key: keyof ProductDraft;
+  label: string;
+}[] = [
   { key: 'title', label: 'Tên sản phẩm' },
   { key: 'priceVnd', label: 'Giá (VND)' },
   { key: 'purchaseUrl', label: 'Liên kết mua HTTPS' },
@@ -34,23 +37,36 @@ export function productDraft(product: Product | null): ProductDraft {
   };
 }
 
-export function productInput(draft: ProductDraft, product: Product | null): ProductInput | string {
+export function productInput(
+  draft: ProductDraft,
+  product: Product | null,
+): ProductInput | string {
   const title = draft.title.trim();
   const priceVnd = Number(draft.priceVnd.trim());
-  if (!title || title.length > 200) return 'Nhập tên sản phẩm từ 1 đến 200 ký tự.';
-  if (!/^\d+$/.test(draft.priceVnd.trim()) || !Number.isSafeInteger(priceVnd) || priceVnd < 1) {
+  if (!title || title.length > 200) {
+    return 'Nhập tên sản phẩm từ 1 đến 200 ký tự.';
+  }
+  if (
+    !/^\d+$/.test(draft.priceVnd.trim()) ||
+    !Number.isSafeInteger(priceVnd) ||
+    priceVnd < 1
+  ) {
     return 'Giá sản phẩm phải là số nguyên dương.';
   }
   const input: ProductInput = { title, priceVnd };
   for (const field of OPTIONAL_FIELDS) {
     const value = draft[field].trim();
     if (!value && product?.[field]) {
-      const label = PRODUCT_FIELDS.find((entry) => entry.key === field)?.label;
+      const label = PRODUCT_FIELDS.find(
+        (entry) => entry.key === field,
+      )?.label;
       return `Vui lòng giữ hoặc cập nhật trường ${label}.`;
     }
     if (value) input[field] = value;
   }
-  if (!input.purchaseUrl && !input.storeAddress) return 'Nhập liên kết mua hoặc địa chỉ cửa hàng.';
+  if (!input.purchaseUrl && !input.storeAddress) {
+    return 'Nhập liên kết mua hoặc địa chỉ cửa hàng.';
+  }
   if (
     [input.purchaseUrl, input.imageUrl].some(
       (url) => url && !/^https:\/\/[^/\s?#]+(?:[/?#]\S*)?$/.test(url),
@@ -66,7 +82,10 @@ export function productInput(draft: ProductDraft, product: Product | null): Prod
   return input;
 }
 
-export function productPatch(product: Product, input: ProductInput): ProductPatch | null {
+export function productPatch(
+  product: Product,
+  input: ProductInput,
+): ProductPatch | null {
   const patch: ProductPatch = { expectedVersion: product.version };
   if (input.title !== product.title) patch.title = input.title;
   if (input.priceVnd !== product.priceVnd) patch.priceVnd = input.priceVnd;
@@ -74,7 +93,10 @@ export function productPatch(product: Product, input: ProductInput): ProductPatc
     const value = input[field];
     if (value !== undefined && value !== product[field]) patch[field] = value;
   }
-  if (input.tags && JSON.stringify(input.tags) !== JSON.stringify(product.tags ?? [])) {
+  if (
+    input.tags &&
+    JSON.stringify(input.tags) !== JSON.stringify(product.tags ?? [])
+  ) {
     patch.tags = input.tags;
   }
   return Object.keys(patch).length > 1 ? patch : null;

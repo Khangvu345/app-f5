@@ -16,8 +16,13 @@ test('Chỉ gửi trường đã sửa và yêu cầu nơi mua hợp lệ', () =
     priceVnd: 550000,
     expectedVersion: 7,
   });
-  expect(typeof productInput({ ...draft, storeAddress: '' }, null)).toBe('string');
-  expect(typeof productInput({ ...draft, purchaseUrl: 'http://example.invalid' }, null)).toBe(
+  expect(typeof productInput({ ...draft, storeAddress: '' }, null)).toBe(
     'string',
   );
+  expect(
+    typeof productInput(
+      { ...draft, purchaseUrl: 'http://example.invalid' },
+      null,
+    ),
+  ).toBe('string');
 });

@@ -48,7 +48,8 @@ class AiRequestAccountingTest extends PostgresTestSupport {
             var stats = logs.stats(null, null, "gemini-test");
             assertThat(stats.stream().mapToLong(row -> row.requests()).sum()).isOne();
             assertThat(stats.stream().mapToLong(row -> row.totalTokensIn()).sum()).isEqualTo(40);
-            assertThat(stats.stream().mapToLong(row -> row.totalCostCents()).sum()).isEqualTo(5);
+            assertThat(stats.stream().mapToLong(row -> row.unpricedRequests()).sum()).isEqualTo(2);
+            assertThat(stats).allSatisfy(row -> assertThat(row.totalCostUsd()).isZero());
         });
     }
 }

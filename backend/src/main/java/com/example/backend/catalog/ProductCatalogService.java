@@ -42,13 +42,20 @@ public class ProductCatalogService {
         this.catalogRead.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
-    public AdminProductPage list(String search, boolean active, int page, int size) {
+    public AdminProductPage list(
+            String search,
+            String category,
+            boolean active,
+            int page,
+            int size) {
         return audited(Operation.PRODUCT_READ, null, () -> {
             if (page < 0 || size < 1 || size > 100) {
                 throw invalid("Trang hoặc kích thước trang không hợp lệ.");
             }
-            AdminProductPage result = products.list(search, active, page, size);
-            operations.recordProductSuccess(Operation.PRODUCT_READ, null, products.currentVersion());
+            AdminProductPage result = products.list(
+                    search, category, active, page, size);
+            operations.recordProductSuccess(
+                    Operation.PRODUCT_READ, null, products.currentVersion());
             return result;
         });
     }

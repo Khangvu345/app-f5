@@ -8,6 +8,7 @@ Thumbs.db
 *.log
 logs/
 !mobile/src/app/admin/logs/
+!mobile/src/features/admin/logs/
 .idea/
 *.iml
 .vscode/*

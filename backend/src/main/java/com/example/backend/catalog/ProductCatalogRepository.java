@@ -78,18 +78,53 @@ class ProductCatalogRepository {
                 Map.of("id", id), (rs, row) -> product(rs)).stream().findFirst();
     }
 
-    AdminProductPage list(String search, boolean active, int page, int size) {
+    // Đếm theo trạng thái bán trên toàn bộ danh mục.
+    private List<CategoryCount> categories(boolean active) {
+        String sql = """
+                SELECT coalesce(v.category, '') AS name, count(*) AS total
+                """ + CURRENT_PRODUCTS + """
+                WHERE v.active = :active
+                GROUP BY 1
+                ORDER BY 1
+                """;
+        return jdbc.query(
+                sql,
+                Map.of("active", active),
+                (rs, row) -> new CategoryCount(
+                        rs.getString("name"), rs.getLong("total")));
+    }
+
+    AdminProductPage list(
+            String search,
+            String category,
+            boolean active,
+            int page,
+            int size) {
         String filters = " WHERE v.active = :active";
         MapSqlParameterSource params = new MapSqlParameterSource("active", active);
+        if (category != null) {
+            filters += " AND coalesce(v.category, '') = :category";
+            params.addValue("category", category.strip());
+        }
         if (search != null && !search.isBlank()) {
-            filters += " AND (strpos(lower(v.title), lower(:search)) > 0 OR p.id::text = :search)";
+            filters += """
+                     AND (strpos(lower(v.title), lower(:search)) > 0
+                       OR strpos(lower(v.category), lower(:search)) > 0
+                       OR p.id::text = :search)
+                    """;
             params.addValue("search", search.strip());
         }
-        long total = jdbc.queryForObject("SELECT count(*) " + CURRENT_PRODUCTS + filters, params, Long.class);
+        String from = CURRENT_PRODUCTS + filters;
+        long total = jdbc.queryForObject(
+                "SELECT count(*) " + from, params, Long.class);
         params.addValue("size", size).addValue("offset", (long) page * size);
-        List<AdminProduct> items = jdbc.query("SELECT v.* " + CURRENT_PRODUCTS + filters
-                + " ORDER BY p.id DESC LIMIT :size OFFSET :offset", params, (rs, row) -> product(rs));
-        return new AdminProductPage(items, page, size, total);
+        List<AdminProduct> items = jdbc.query(
+                "SELECT v.* " + from
+                        + " ORDER BY p.id DESC LIMIT :size OFFSET :offset",
+                params,
+                (rs, row) -> product(rs));
+        return new AdminProductPage(
+                items, page, size, total, categories(active));
     }
 
     CatalogSnapshot findCandidates(long minPriceVnd, long maxPriceVnd, int limit) {

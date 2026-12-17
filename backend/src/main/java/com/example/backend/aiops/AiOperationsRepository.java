@@ -32,6 +32,13 @@ class AiOperationsRepository {
             )
             """;
 
+    private static final String SELECT_LOG = """
+            SELECT l.*, p.input_usd_per_million, p.output_usd_per_million,
+                   p.effective_at, p.created_by
+            FROM public.ai_operation_logs l
+            LEFT JOIN public.ai_price_versions p ON p.id = l.price_version_id
+            """;
+
     private final NamedParameterJdbcTemplate jdbc;
 
     AiOperationsRepository(NamedParameterJdbcTemplate jdbc) {
@@ -111,13 +118,39 @@ class AiOperationsRepository {
                     count(*) FILTER (WHERE status = 'PARTIAL') AS partial,
                     count(*) FILTER (WHERE status = 'EMPTY') AS empty,
                     count(*) FILTER (WHERE status = 'FAILED') AS failed,
-                    sum(token_input) AS token_input, sum(token_output) AS token_output, sum(cost_cents) AS cost_cents
+                    sum(token_input) AS token_input, sum(token_output) AS token_output,
+                    coalesce(sum(cost_usd), 0) AS total_usd,
+                    count(*) FILTER (WHERE cost_usd IS NULL AND status <> 'QUEUED') AS unpriced
                 FROM public.ai_operation_logs WHERE operation = 'AI_REQUEST'
                 """ + filters + " GROUP BY stat_date, model ORDER BY stat_date DESC, model", params,
                 (rs, row) -> new AdminAiStats(rs.getObject("stat_date", LocalDate.class), rs.getString("model"),
                         rs.getLong("requests"), rs.getLong("queued"), rs.getLong("generated"),
                         rs.getLong("partial"), rs.getLong("empty"), rs.getLong("failed"),
-                        rs.getLong("token_input"), rs.getLong("token_output"), rs.getLong("cost_cents")));
+                        rs.getLong("token_input"), rs.getLong("token_output"),
+                        rs.getBigDecimal("total_usd"), rs.getLong("unpriced")));
+    }
+
+    // Chỉ cộng bản ghi chính. Sự kiện dự phòng của cùng yêu cầu không tạo thêm chi phí.
+    List<AdminAiCost> costs(Instant from, Instant to, String model) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("from", timestamp(from))
+                .addValue("to", timestamp(to))
+                .addValue("model", model, Types.VARCHAR);
+        return jdbc.query("""
+                SELECT l.model, l.price_version_id, p.input_usd_per_million,
+                       p.output_usd_per_million, p.effective_at, p.created_by,
+                       count(*) AS requests, coalesce(sum(l.cost_usd), 0) AS total_usd,
+                       count(*) FILTER (WHERE l.cost_usd IS NULL) AS unpriced
+                FROM public.ai_operation_logs l
+                LEFT JOIN public.ai_price_versions p ON p.id = l.price_version_id
+                WHERE l.operation = 'AI_REQUEST' AND l.status <> 'QUEUED'
+                  AND l.created_at >= :from AND l.created_at < :to
+                  AND (:model IS NULL OR l.model = :model)
+                GROUP BY l.model, l.price_version_id, p.id
+                ORDER BY l.model, p.effective_at DESC NULLS LAST, p.id DESC
+                """, params, (rs, row) -> new AdminAiCost(
+                rs.getString("model"), AiPricingService.price(rs), rs.getLong("requests"),
+                rs.getBigDecimal("total_usd"), rs.getLong("unpriced")));
     }
 
     AdminAiLogPage logs(Instant from, Instant to, String model, String errorCode, AiStatus status,
@@ -126,21 +159,22 @@ class AiOperationsRepository {
         StringBuilder filters = new StringBuilder(" WHERE true");
         append(filters, params, "created_at >=", "from", timestamp(from));
         append(filters, params, "created_at <", "to", timestamp(to));
-        append(filters, params, "model =", "model", model);
+        append(filters, params, "l.model =", "model", model);
         append(filters, params, "error_code =", "errorCode", errorCode);
         append(filters, params, "status =", "status", status == null ? null : status.name());
         append(filters, params, "product_id =", "productId", productId);
         append(filters, params, "request_id =", "requestId", requestId);
-        long total = jdbc.queryForObject("SELECT count(*) FROM public.ai_operation_logs" + filters, params, Long.class);
+        long total = jdbc.queryForObject("SELECT count(*) FROM public.ai_operation_logs l" + filters,
+                params, Long.class);
         params.addValue("size", size).addValue("offset", (long) page * size);
-        List<AdminAiLog> items = jdbc.query("SELECT * FROM public.ai_operation_logs" + filters
-                + " ORDER BY created_at DESC, id DESC LIMIT :size OFFSET :offset", params,
+        List<AdminAiLog> items = jdbc.query(SELECT_LOG + filters
+                + " ORDER BY l.created_at DESC, l.id DESC LIMIT :size OFFSET :offset", params,
                 (rs, row) -> log(rs));
         return new AdminAiLogPage(items, page, size, total);
     }
 
     Optional<AdminAiLog> log(long id) {
-        return jdbc.query("SELECT * FROM public.ai_operation_logs WHERE id = :id", Map.of("id", id),
+        return jdbc.query(SELECT_LOG + " WHERE l.id = :id", Map.of("id", id),
                 (rs, row) -> log(rs)).stream().findFirst();
     }
 
@@ -162,7 +196,8 @@ class AiOperationsRepository {
                 completedAt == null ? null : completedAt.toInstant(), rs.getString("error_code"),
                 status == null ? null : AiStatus.valueOf(status), rs.getString("model"),
                 rs.getObject("token_input", Long.class), rs.getObject("token_output", Long.class),
-                rs.getObject("cost_cents", Long.class), rs.getString("build_sha"), rs.getString("catalog_version"),
+                rs.getBigDecimal("cost_usd"), AiPricingService.price(rs),
+                rs.getString("build_sha"), rs.getString("catalog_version"),
                 rs.getString("plan_type"), rs.getObject("requests_per_day", Integer.class),
                 rs.getObject("suggestions_per_request", Integer.class));
     }

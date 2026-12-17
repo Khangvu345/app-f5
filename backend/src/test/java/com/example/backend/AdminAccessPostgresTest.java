@@ -34,6 +34,8 @@ class AdminAccessPostgresTest extends PostgresTestSupport {
                     new Route(GET, "/admin/products"), new Route(POST, "/admin/products"),
                     new Route(GET, "/admin/products/1"), new Route(PATCH, "/admin/products/1"),
                     new Route(DELETE, "/admin/products/1"), new Route(GET, "/admin/ai/stats"),
+                    new Route(GET, "/admin/ai/config"), new Route(PATCH, "/admin/ai/config"),
+                    new Route(GET, "/admin/ai/costs?month=2026-01"),
                     new Route(GET, "/admin/ai/logs"), new Route(GET, "/admin/ai/logs/1"),
                     new Route(GET, "/admin/plan-limits"), new Route(PATCH, "/admin/plan-limits"));
             for (var route : routes) {

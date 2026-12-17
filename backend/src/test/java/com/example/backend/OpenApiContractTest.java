@@ -104,7 +104,7 @@ class OpenApiContractTest {
         assertThat(at(log, "properties")).containsOnlyKeys(
                 "operation", "outcome", "fallbackUsed",
                 "id", "requestId", "productId", "createdAt", "completedAt", "errorCode", "status",
-                "model", "tokenInput", "tokenOutput", "costCents", "buildSha", "catalogVersion",
+                "model", "tokenInput", "tokenOutput", "costUsd", "price", "buildSha", "catalogVersion",
                 "planType", "requestsPerDay", "suggestionsPerRequest");
     }
 

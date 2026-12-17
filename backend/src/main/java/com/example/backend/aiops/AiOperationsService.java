@@ -4,7 +4,9 @@ import static com.example.backend.aiops.AiOperationsDtos.*;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 import com.example.backend.common.ApiException;
@@ -21,10 +23,13 @@ public class AiOperationsService {
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final AiOperationsRepository operations;
+    private final AiPricingService pricing;
     private final String buildSha;
 
-    AiOperationsService(AiOperationsRepository operations, @Value("${app.build-sha:${BUILD_SHA:local}}") String buildSha) {
+    AiOperationsService(AiOperationsRepository operations, AiPricingService pricing,
+                        @Value("${app.build-sha:${BUILD_SHA:local}}") String buildSha) {
         this.operations = operations;
+        this.pricing = pricing;
         this.buildSha = buildSha.isBlank() ? "local" : buildSha;
     }
 
@@ -32,11 +37,13 @@ public class AiOperationsService {
     @Transactional
     public void recordRequest(AiLogEvent event) {
         operations.writeAiLog(Operation.AI_REQUEST, event, buildSha);
+        pricing.recordRequest(event);
     }
 
     @Transactional
     public void recordFallback(AiLogEvent event) {
         operations.writeAiLog(Operation.AI_FALLBACK, event, buildSha);
+        pricing.copyToLogs(event.requestId());
     }
 
     @Transactional
@@ -59,6 +66,23 @@ public class AiOperationsService {
         }
         return operations.stats(from == null ? null : from.atStartOfDay(VIETNAM).toInstant(),
                 to == null ? null : to.plusDays(1).atStartOfDay(VIETNAM).toInstant(), model);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminAiCost> costs(String month, String model) {
+        if (model != null && model.isBlank()) {
+            throw invalid("Tên model không hợp lệ.");
+        }
+        if (month == null || !month.matches("[0-9]{4}-[0-9]{2}") || month.startsWith("0000")) {
+            throw invalid("Tháng phải có dạng năm-tháng, ví dụ 2026-12.");
+        }
+        try {
+            LocalDate first = YearMonth.parse(month).atDay(1);
+            return operations.costs(first.atStartOfDay(VIETNAM).toInstant(),
+                    first.plusMonths(1).atStartOfDay(VIETNAM).toInstant(), model);
+        } catch (DateTimeParseException ex) {
+            throw invalid("Tháng không hợp lệ.");
+        }
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

@@ -6,15 +6,22 @@ import { colors, fonts, fontSize, spacing } from '@/theme';
 
 interface Props {
   isVisible: boolean;
+  animationType?: 'slide' | 'fade';
   title?: string;
   onClose: () => void;
   children: ReactNode;
 }
 
-export function BottomSheet({ isVisible, title, onClose, children }: Props) {
+export function BottomSheet({
+  isVisible,
+  title,
+  onClose,
+  children,
+  animationType = 'slide',
+}: Props) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal transparent animationType="slide" visible={isVisible} onRequestClose={onClose}>
+    <Modal transparent animationType={animationType} visible={isVisible} onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable
           accessibilityRole="button"

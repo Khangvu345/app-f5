@@ -13,14 +13,124 @@ import java.util.Map;
 import com.example.backend.aiops.AiOperationsDtos.AiLogEvent;
 import com.example.backend.aiops.AiOperationsDtos.AiStatus;
 import com.example.backend.aiops.AiOperationsService;
+import com.example.backend.aiops.AiPricingService;
 import com.example.backend.catalog.ProductCatalogService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 @EnabledIfEnvironmentVariable(named = "GIFTMATE_TEST_POSTGRES_PORT", matches = "[0-9]+")
 class PostgresAdminOperationsTest extends PostgresTestSupport {
+
+    @TestConfiguration
+    static class PricingConfig {
+        @Bean
+        @Primary
+        AiPricingService samplePricing(JdbcTemplate db) {
+            return new AiPricingService(db, "gemini-test");
+        }
+    }
+
+    @Test
+    void publishesPriceHistoryAndSeparatesVietnamMonths() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var db = app.getBean(JdbcTemplate.class);
+            String access = administrator(http, db);
+            String path = "/admin/ai/config";
+            var config = request(http, GET, path, access, null, 200);
+            assertThat(config.path("model").asString()).isEqualTo("gemini-test");
+            assertThat(config.has("current")).isFalse();
+            assertThat(config.has("apiKey")).isFalse();
+            request(http, PATCH, path, access, Map.of("model", "other",
+                    "inputUsdPerMillion", 1, "outputUsdPerMillion", 2), 409);
+            request(http, PATCH, path, access, Map.of("model", "gemini-test",
+                    "inputUsdPerMillion", -1, "outputUsdPerMillion", 2), 400);
+            for (int rate : new int[]{0, 1}) {
+                request(http, PATCH, path, access, Map.of("model", "gemini-test",
+                        "inputUsdPerMillion", rate, "outputUsdPerMillion", 2), 200);
+            }
+            var updated = request(http, GET, path, access, null, 200);
+            assertThat(updated.path("history").size()).isEqualTo(2);
+            assertThat(updated.path("current")).isEqualTo(updated.at("/history/0"));
+            assertThat(updated.at("/history/1/inputUsdPerMillion").asDouble()).isZero();
+
+            var operations = app.getBean(AiOperationsService.class);
+            Instant midnight = Instant.parse("2026-01-31T17:00:00Z");
+            operations.recordRequest(event(11, GENERATED, midnight.minusSeconds(1), null, 1, 1, 0));
+            operations.recordRequest(event(12, GENERATED, midnight, null, 1, 1, 0));
+            operations.recordRequest(event(13, QUEUED, midnight, null, 0, 0, 0));
+            String costs = "/admin/ai/costs?month=";
+            request(http, GET, costs + "2026-13", access, null, 400);
+            var feb = request(http, GET, costs + "2026-02&model=gemini-test", access, null, 200);
+            assertThat(feb.size()).isOne();
+            assertThat(feb.at("/0/requests").asLong()).isOne();
+            assertThat(feb.at("/0/unpricedRequests").asLong()).isOne();
+            assertThat(feb.get(0).has("price")).isFalse();
+            var jan = request(http, GET, costs + "2026-01", access, null, 200);
+            assertThat(jan.at("/0/requests").asLong()).isOne();
+        }, PricingConfig.class);
+    }
+
+    @Test
+    void searchesCurrentCategoriesBeforePagination() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var jdbc = app.getBean(JdbcTemplate.class);
+            String access = administrator(http, jdbc);
+            String path = "/admin/products";
+            var first = request(http, POST, path, access, Map.of(
+                    "title", "Bình giữ nhiệt",
+                    "category", "Nhà bếp",
+                    "priceVnd", 120_000,
+                    "storeAddress", "Hà Nội"), 201);
+            String id = first.path("productId").asString();
+            request(http, POST, path, access, Map.of(
+                    "title", "Bộ dao",
+                    "category", "Nhà bếp",
+                    "priceVnd", 200_000,
+                    "storeAddress", "Hà Nội"), 201);
+            request(http, POST, path, access, Map.of(
+                    "title", "Bút mực",
+                    "priceVnd", 30_000,
+                    "storeAddress", "Hà Nội"), 201);
+
+            var products = app.getBean(ProductCatalogService.class);
+            var secondPage = products.list(" BẾP ", null, true, 1, 1);
+            assertThat(secondPage.total()).isEqualTo(2);
+            assertThat(secondPage.categories()).hasSize(2);
+            assertThat(products.list(null, "Nhà bếp", true, 0, 10).total())
+                    .isEqualTo(2);
+            assertThat(products.list("dao", "Nhà bếp", true, 0, 10).total())
+                    .isOne();
+            assertThat(products.list(null, "bếp", true, 0, 10).total())
+                    .isZero();
+            assertThat(products.list(null, "", true, 0, 10).total()).isOne();
+            var response = request(
+                    http, GET, path + "?category=", access, null, 200);
+            assertThat(response.path("total").asLong()).isOne();
+            assertThat(response.path("categories").size()).isEqualTo(2);
+            assertThat(secondPage.items())
+                    .singleElement()
+                    .satisfies(item ->
+                            assertThat(item.productId()).isEqualTo(id));
+
+            request(http, PATCH, path + "/" + id, access, Map.of(
+                    "expectedVersion", 1,
+                    "category", "Thể thao"), 200);
+            assertThat(products.list("bếp", null, true, 0, 10).total()).isOne();
+            assertThat(products.list("thể thao", null, true, 0, 10).total())
+                    .isOne();
+            assertThat(products.list("mực", null, true, 0, 10).total()).isOne();
+            assertThat(products.list(id, null, true, 0, 10).total()).isOne();
+            assertThat(products.list("bếp", null, false, 0, 10).total())
+                    .isZero();
+        });
+    }
 
     @Test
     void editsTheCatalogWithoutChangingOldSnapshotsAndAuditsRejectedEdits() {
@@ -116,7 +226,8 @@ class PostgresAdminOperationsTest extends PostgresTestSupport {
             assertThat(day.path("failedRequests").asLong()).isOne();
             assertThat(day.path("totalTokensIn").asLong()).isEqualTo(30);
             assertThat(day.path("totalTokensOut").asLong()).isEqualTo(8);
-            assertThat(day.path("totalCostCents").asLong()).isEqualTo(8);
+            assertThat(day.path("totalCostUsd").asLong()).isZero();
+            assertThat(day.path("unpricedRequests").asLong()).isEqualTo(3);
 
             String log = "/admin/ai/logs?requestId=" + requestId + "&status=GENERATED&to=" + newDay;
             var matches = request(http, GET, log, access, null, 200);

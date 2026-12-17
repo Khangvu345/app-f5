@@ -33,6 +33,12 @@ Ví dụ thân PATCH với số liệu minh họa. Thay model bằng giá trị 
 - Mỗi lượt có giá được tính bằng tổng hai tích số token và đơn giá tương ứng, chia 1.000.000. Lưu tối đa 10 chữ số thập phân. Chỉ làm tròn tổng hiển thị sau khi cộng.
 - Có token nhưng thiếu giá thì chi phí để trống. Giá 0 là miễn phí. V14 quy đổi khoản cũ dương từ cent sang USD, giữ trống khoản cũ bằng 0 do không phân biệt được thiếu giá và làm tròn. Không áp giá mới cho lịch sử.
 
+## Ghép bài kiểm thử chuyển profile của #57
+
+`MobileCloudPostgresTest.protectsExistingRecordsAndKeepsAiHistory` dựng DB mặc định mới nhất rồi nạp thêm thư mục mobile-cloud. Sau khi có V14, Flyway dừng ở bước kiểm tra thứ tự vì V13.1–V13.3 chưa chạy trên DB mặc định. Do đó ca này chưa đi đến bước kiểm tra bảng người nhận.
+
+Trong #57, thêm `.outOfOrder(true)` **chỉ cho đối tượng Flyway cục bộ của ca kiểm thử này**, trước `.locations(...)`. Giữ toàn bộ kiểm tra dữ liệu, liên kết và lịch sử. Không bật tùy chọn này trong cấu hình ứng dụng, Compose hay DB chung. DB mới của profile mobile-cloud vẫn chạy tuần tự V13, V13.1–V13.3 rồi V14.
+
 ## Đối chiếu M20 và X08–X10
 
 Thử hai lần đổi giá cùng tháng, gồm một lần trong khi đang chờ phản hồi. Đối chiếu mã yêu cầu, phiên bản giá và token với nhật ký. Kiểm tra tháng tiếp theo bắt đầu lúc 00:00 giờ Việt Nam, model mới chưa có giá và khi đổi lại model cũ. Không dùng khóa hoặc thông tin cá nhân làm bằng chứng.

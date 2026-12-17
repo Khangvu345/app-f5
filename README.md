@@ -67,8 +67,6 @@ GIFT_AI_DEMO_CATALOG=true
 GIFT_AI_ALLOW_FALLBACK=true
 GEMINI_API_KEY=
 GEMINI_MODEL=
-GEMINI_INPUT_CENTS_PER_MILLION=0
-GEMINI_OUTPUT_CENTS_PER_MILLION=0
 ```
 
 ### Chỉ khi cần tạo lại DB thử cũ
@@ -142,23 +140,21 @@ SELECT p.current_version, e.version, octet_length(e.embedding) AS bytes,
 
 1. Đăng nhập [Google AI Studio](https://aistudio.google.com/apikey), chọn hoặc tạo dự án, tạo API key theo [hướng dẫn của Google](https://ai.google.dev/gemini-api/docs/api-key). Chọn [model](https://ai.google.dev/gemini-api/docs/models) mà dự án được phép gọi, hỗ trợ generateContent và đầu ra JSON có schema. Dùng ID model không kèm tiền tố `models/`.
 2. Trong `.env` ở gốc repo, đặt `GEMINI_API_KEY` bằng khóa riêng và `GEMINI_MODEL` bằng ID đã chọn. Ví dụ dưới chỉ minh họa định dạng. Đặt `GIFT_AI_ALLOW_FALLBACK=false` để kiểm tra Gemini thật. Yêu cầu có thể tiêu hạn mức hoặc phát sinh phí của dự án Google. Tuyệt đối không commit key, đưa vào mobile, ảnh chụp hoặc log. Lệnh `docker compose config` có thể in bí mật, dùng `config --quiet` để kiểm tra.
-3. Tra [bảng giá Google](https://ai.google.dev/gemini-api/docs/pricing) theo model, loại token văn bản và gói đang dùng. Nhân giá USD mỗi triệu token với 100 để nhập **cent USD mỗi triệu token**. Ví dụ giả định 0,25 USD đầu vào và 1,50 USD đầu ra tương ứng 25 và 150. Backend tính (token vào × đơn giá vào + token ra × đơn giá ra) / 1.000.000, làm tròn tới cent gần nhất cho từng yêu cầu. Giá trị 0 có thể do chưa nhập đơn giá hoặc do làm tròn. Đây là số ước tính cho Admin, không phải hóa đơn Google.
+3. Trên bản đã tích hợp [#66](https://github.com/Khangvu345/app-f5/pull/66) và migration V14, vào **Hạn mức AI → Cấu hình chi phí** trong Admin. Tra [bảng giá Google](https://ai.google.dev/gemini-api/docs/pricing) cho đúng model và gói. Nhập USD trên một triệu token, ví dụ giả định 0,25 đầu vào và 1,50 đầu ra. Chi phí ước tính bằng (token vào × giá vào + token ra × giá ra) / 1.000.000. Mỗi yêu cầu giữ phiên bản giá lúc giữ lượt. Đổi giá chỉ áp dụng cho yêu cầu mới. Có token nhưng chưa có giá thì để trống chi phí, giá 0 là miễn phí. Khi chưa ghép #66, chưa dùng số tiền trên #57 để nghiệm thu.
 
 ```dotenv
 GEMINI_API_KEY=THAY_BANG_KHOA_RIENG
 GEMINI_MODEL=THAY_BANG_ID_MODEL
 GIFT_AI_ALLOW_FALLBACK=false
-GEMINI_INPUT_CENTS_PER_MILLION=25
-GEMINI_OUTPUT_CENTS_PER_MILLION=150
 ```
 
 Compose nội suy biến từ shell hoặc `.env` gốc vào `services.backend.environment`. Biến đã đặt trong shell được ưu tiên. `backend/.env` dành cho chạy backend trực tiếp. Sau khi thay cấu hình, tạo lại container bằng `docker compose -p $project up -d --force-recreate backend`. Không cần xóa DB.
 
-Gửi yêu cầu mới từ tài khoản thường với ngân sách có món phù hợp. Để thử dự phòng mà không gọi Google, đặt `GIFT_AI_ALLOW_FALLBACK=true`, để trống cả key lẫn model, tạo lại container rồi gửi yêu cầu với khóa mới. Nếu có key và model hợp lệ, bật dự phòng vẫn ưu tiên gọi Gemini. Kiểm tra Nhật ký vận hành trong Admin hoặc chạy truy vấn sau trong psql.
+Gửi yêu cầu mới từ tài khoản thường với ngân sách có món phù hợp. Để thử dự phòng mà không gọi Google, đặt `GIFT_AI_ALLOW_FALLBACK=true`, để trống cả key lẫn model, tạo lại container rồi gửi yêu cầu với khóa mới. Nếu có key và model hợp lệ, bật dự phòng vẫn ưu tiên gọi Gemini. Kiểm tra Nhật ký vận hành trong Admin hoặc chạy truy vấn sau trong psql sau V14. Trước V14, bỏ hai cột price_version_id và cost_usd khi kiểm tra token.
 
 ```sql
 SELECT request_id, operation, status, model, fallback_used, error_code,
-       token_input, token_output, cost_cents, catalog_version
+       token_input, token_output, price_version_id, cost_usd, catalog_version
  FROM ai_operation_logs WHERE operation IN ('AI_REQUEST','AI_FALLBACK')
  ORDER BY id DESC LIMIT 10;
 ```

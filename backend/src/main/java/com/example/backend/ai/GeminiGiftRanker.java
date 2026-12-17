@@ -8,8 +8,6 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -88,7 +86,10 @@ class GeminiGiftRanker implements GiftRanker {
     Ranking decode(JsonNode response, List<Candidate> candidates, int limit) {
         var meta = response.path("usageMetadata");
         int in = Math.max(0, meta.path("promptTokenCount").asInt(0));
-        int out = Math.max(0, meta.path("totalTokenCount").asInt(0) - in);
+        int out = meta.hasNonNull("totalTokenCount")
+                ? Math.max(0, meta.path("totalTokenCount").asInt(0) - in)
+                : Math.max(0, meta.path("candidatesTokenCount").asInt(0))
+                    + Math.max(0, meta.path("thoughtsTokenCount").asInt(0));
         var items = new ArrayList<Pick>();
         var used = new HashSet<String>();
         try {
@@ -122,9 +123,7 @@ class GeminiGiftRanker implements GiftRanker {
     }
 
     private Usage usage(int in, int out, boolean fallback, String error) {
-        int cents = settings.inputCentsPerMillion().multiply(BigDecimal.valueOf(in))
-                .add(settings.outputCentsPerMillion().multiply(BigDecimal.valueOf(out)))
-                .movePointLeft(6).setScale(0, RoundingMode.HALF_UP).intValueExact();
-        return new Usage(in, out, cents, fallback, error);
+        // #19 applies the price version reserved for this request. Keep the legacy field at zero.
+        return new Usage(in, out, 0, fallback, error);
     }
 }

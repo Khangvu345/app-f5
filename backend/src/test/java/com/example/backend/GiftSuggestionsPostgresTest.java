@@ -16,7 +16,6 @@ import com.example.backend.catalog.ProductCatalogService;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
@@ -35,7 +34,7 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
         @Bean
         @Primary
         GiftAiProperties demoAi() {
-            return new GiftAiProperties("", "", true, Set.of(PURCHASE_URL), BigDecimal.ZERO, BigDecimal.ZERO, false);
+            return new GiftAiProperties("", "", true, Set.of(PURCHASE_URL), false);
         }
     }
 
@@ -257,7 +256,7 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
         @Bean
         @Primary
         GiftAiProperties catalogAi() {
-            return new GiftAiProperties("", "", true, Set.of(), BigDecimal.ZERO, BigDecimal.ZERO, true);
+            return new GiftAiProperties("", "", true, Set.of(), true);
         }
     }
 

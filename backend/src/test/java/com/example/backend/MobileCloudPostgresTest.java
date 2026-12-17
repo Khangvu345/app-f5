@@ -19,6 +19,7 @@ class MobileCloudPostgresTest extends PostgresTestSupport {
         withDatabase("fresh", app -> {
             var jdbc = app.getBean(JdbcTemplate.class);
             var migration = Flyway.configure().dataSource(app.getBean(DataSource.class))
+                    .outOfOrder(true)
                     .locations("classpath:db/migration", "classpath:db/mobile-cloud").load();
             jdbc.update("""
                     INSERT INTO users (full_name, auth_provider, provider_subject)

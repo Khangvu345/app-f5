@@ -5,7 +5,6 @@ import com.example.backend.common.ApiException;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,8 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class GiftRetrievalTest {
     private static final String URL = "https://shop.test/item";
     private final ObjectMapper json = new ObjectMapper();
-    private final GiftAiProperties settings = new GiftAiProperties("", "", true, Set.of(URL),
-            BigDecimal.ZERO, BigDecimal.ZERO, false);
+    private final GiftAiProperties settings = new GiftAiProperties("", "", true, Set.of(URL), false);
     private final GiftRetrieval retrieval = new GiftRetrieval(null, settings, java.util.Optional.empty());
     private final GiftCriteria criteria = parse("""
             {"occasion":"Sinh nhật", "budgetMin":300000, "budgetMax":500000,
@@ -105,5 +103,18 @@ class GiftRetrievalTest {
         var fallback = ranker.decode(json.readTree("{}"), List.of(source), 3);
         assertThat(fallback.usage().fallbackUsed()).isTrue();
         assertThat(fallback.picks().getFirst().product()).isEqualTo(source);
+    }
+
+    @Test
+    void preservesKnownTokensOnFallbackWithoutComputingMoneyInTheRanker() {
+        var ranker = new GeminiGiftRanker(settings, json);
+        var candidates = List.of(retrieval.eligible(product("Đèn", 420000, URL, null), criteria));
+        var invalid = json.readTree("""
+                {"usageMetadata":{"promptTokenCount":31,"candidatesTokenCount":4,"thoughtsTokenCount":6}}
+                """);
+        assertThat(ranker.decode(invalid, candidates, 3).usage())
+                .isEqualTo(new AiRequestAccounting.Usage(31, 10, 0, true, "INVALID_MODEL_OUTPUT"));
+        assertThat(ranker.rank(criteria, candidates, 3).usage())
+                .isEqualTo(new AiRequestAccounting.Usage(0, 0, 0, true, "AI_NOT_CONFIGURED"));
     }
 }

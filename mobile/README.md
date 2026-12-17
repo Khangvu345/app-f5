@@ -10,7 +10,7 @@ Stack: Expo (managed) · TypeScript · Expo Router · Zustand · Axios · expo-s
 
 ```bash
 npm ci
-cp .env.example .env        # rồi chỉnh EXPO_PUBLIC_API_BASE_URL
+cp -n .env.example .env     # giữ lại .env nếu đã có, sau đó chỉnh EXPO_PUBLIC_API_BASE_URL
 npm run android             # hoặc: npm start rồi mở bằng Expo Go
 ```
 
@@ -35,7 +35,7 @@ src/
   app/                 # Expo Router (file-based)
     _layout.tsx        # root: hydrate session + route guard (Stack.Protected)
     (auth)/            # login, register (chỉ khi chưa đăng nhập)
-    (app)/             # tabs: index, profile (chỉ khi đã đăng nhập)
+    (app)/             # tabs: index, profile (khách và tài khoản)
   components/ui/       # Button, TextField, Screen
   config/env.ts        # đọc biến EXPO_PUBLIC_*
   services/api/        # axios client (+interceptor token/401), auth.api
@@ -52,4 +52,51 @@ src/
 - Emulator Android gọi máy host qua `10.0.2.2`; thiết bị thật dùng IP LAN của máy chạy backend.
 - Build release dùng HTTPS; HTTP thuần chỉ nên dùng khi phát triển.
 - Chỉ biến có tiền tố `EXPO_PUBLIC_` được đưa vào bundle, tuyệt đối không để secret trong `.env` của app.
-- Hợp đồng API (đường dẫn `/auth/login`, `/auth/register`, `/users/me`, dạng `AuthResponse`) là đề xuất, sẽ đồng bộ với backend ở Phase 2.
+- Hợp đồng API và trạng thái triển khai nằm trong [hướng dẫn API](../docs/api/README.md); bộ đếm khách và hồ sơ SQLite được mô tả trong [bàn giao lưu trữ](../docs/api/local-storage.md).
+
+## Expo Go trên iPhone cùng Wi-Fi
+
+1. Dùng chung mạng Wi-Fi tin cậy với máy tính. Khởi động backend trên máy tính ở cổng 8080. Chạy `npm ci` khi mới lấy mã. Dừng Metro cũ và chạy `npm run ios:go` từ thư mục `mobile`. Lệnh dùng một IPv4 LAN cho cả QR Metro và API, giữ nguyên `.env`. Nếu máy có VPN hoặc nhiều card mạng, chọn đúng IPv4 của Wi-Fi, ví dụ `npm run ios:go -- 192.168.1.20`.
+2. Trên iPhone, dùng Camera quét QR và mở bằng Expo Go tương thích SDK 58. Cho phép quyền Mạng cục bộ. Nếu đã từ chối, bật lại quyền cho Expo Go trong Cài đặt của iPhone.
+3. Mở URL mà lệnh in ra bằng Safari trên điện thoại, dạng `http://<IPv4-máy-tính>:8080/api/v1/auth/oauth/google/config`. HTTP 200 hoặc 503 với `OAUTH_NOT_CONFIGURED` nghĩa là đã tới đúng API. Mã 503 báo thiếu cấu hình Google, vẫn thử được email. Nếu hết thời gian chờ, kiểm tra tường lửa cho mạng riêng và bảo đảm Wi-Fi cho phép hai thiết bị giao tiếp. Metro thường dùng cổng 8081, API dùng 8080. Không dùng `localhost` hoặc `10.0.2.2` trên iPhone.
+4. Thử tạo dữ liệu Khách, đăng ký email, đăng xuất, đăng nhập lại, đóng và mở app, đổi tài khoản. Kiểm tra tách hồ sơ. Trên cả hai màn, Apple hiển thị nhưng bị khóa. Google bị khóa kèm hướng dẫn vì Expo Go không chứa SDK Google Sign-In. Để xác thực Google thật, dùng bản cài native có cấu hình OAuth.
+
+Nếu API và Metro ở hai máy khác nhau, đặt `EXPO_PUBLIC_API_BASE_URL` theo máy API và chạy `npx expo start --go --lan` trên máy Metro.
+
+## Đăng nhập Google trên Android
+
+Cả màn Đăng nhập và Tạo tài khoản đều có nút Google. Lần đầu đăng nhập Google tạo tài khoản Free. Những lần sau dùng lại tài khoản theo danh tính Google. Apple vẫn hiện ở cả hai màn với trạng thái “chưa hỗ trợ” và không mở đăng nhập.
+
+### Chuẩn bị bản cài
+
+1. Trong cùng dự án Google Cloud, tạo OAuth client loại **Web application** và **Android**. Nếu màn hình đồng ý còn ở chế độ thử nghiệm, thêm tài khoản thử theo cấu hình của dự án.
+2. Đặt `GOOGLE_CLIENT_ID` bằng mã **Web** ở `.env` gốc nếu dùng Docker Compose, hoặc `backend/.env` nếu chạy Gradle. Chạy lại backend, ví dụ `docker compose up -d --build backend` ở gốc. Mở `http://127.0.0.1:8080/api/v1/auth/oauth/google/config` trên máy tính. HTTP 200 phải trả đúng `webClientId`. Mã 503 báo thiếu hoặc sai định dạng. Không nhập client secret.
+3. Android cần Android SDK, JDK phù hợp với Gradle của Android và Platform Tools. Trong `mobile`, chạy `npm ci`. Nếu chưa có thư mục `android`, chạy `npx expo prebuild --platform android`. Từ `mobile/android` chạy `./gradlew :app:signingReport` hoặc `.\gradlew.bat :app:signingReport` trên Windows. Dùng SHA-1 của đúng biến thể đang cài, ví dụ `debug`, cùng package hiện tại `com.example.myapp` cho OAuth client **Android**. Nếu dùng bản phân phối có khóa ký khác, đăng ký đúng SHA-1 tương ứng. Không đổi package tùy tiện vì dữ liệu trên điện thoại gắn với bản cài.
+4. Có thể để trống `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. App lấy Web client ID công khai từ API khi bấm Google. Nếu đã đặt biến này, giá trị phải khớp backend. Kiểm tra và xóa giá trị cũ khi đổi dự án, rồi khởi động lại Metro.
+5. Cài bản native mới sau khi thay đổi plugin. Máy cần Google Play Services và Internet để xác thực. Trên iOS bản native còn cần `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` khớp bundle identifier để tạo URL scheme.
+
+### Điện thoại Android cắm USB
+
+Bật USB debugging, xác nhận máy tính trên điện thoại và kiểm tra `adb devices` có đúng một điện thoại USB ở trạng thái `device`. Nếu thiếu `adb`, thêm Android SDK Platform Tools vào PATH hoặc đặt `ANDROID_HOME`. Backend chạy tại cổng 8080. Dừng Metro cũ trước khi chuyển chế độ. Chọn một lệnh trong thư mục `mobile`.
+
+| Lệnh                          | Kiểm tra                                                                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run android:usb`         | Build và mở bản Android trực tiếp trên điện thoại. Dùng bản này để thử Google.                                                                     |
+| `npm run android:usb -- --go` | Chạy Metro cho Expo Go. Dùng Expo Go tương thích SDK 58, mở `exp://127.0.0.1:8081` trên máy đã nối USB. Thử email, dùng thử và trạng thái hai nút. |
+
+Hai lệnh dùng `adb reverse` cho 8080 (API) và 8081 (Metro), đặt `EXPO_PUBLIC_API_BASE_URL=http://127.0.0.1:8080/api/v1` riêng cho tiến trình đang chạy. Có thể xem bằng `adb -d reverse --list`. Nếu rút cáp, kết nối lại rồi chạy lại lệnh. Khi chạy từ Android Studio với Metro riêng, đặt URL trên trong `mobile/.env`, chạy `adb -d reverse tcp:8080 tcp:8080` và khởi động lại Metro. Kiểm tra URL cấu hình trên trình duyệt điện thoại để tách lỗi kết nối khỏi lỗi Google.
+
+`10.0.2.2` dành cho Android Emulator. Nếu dùng Wi-Fi, đặt địa chỉ LAN của máy chạy API rồi dùng `npm run android:native` cho bản có Google. Chỉ nên dùng HTTP nội bộ cho bản debug. Dùng HTTPS khi phát hành.
+
+### Phân biệt lỗi
+
+| Dấu hiệu                               | Kiểm tra                                                                                                    |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Expo Go hiện hướng dẫn, Google bị khóa | Expo Go thiếu SDK Google native. Dùng đăng nhập email hoặc cài bản native.                                  |
+| Không kết nối được API kể cả email     | Địa chỉ máy chủ, cổng 8080, chuyển tiếp USB và backend.                                                     |
+| Không có đường dẫn cấu hình, HTTP 404  | Cập nhật backend và kiểm tra tiền tố `/api/v1`.                                                             |
+| Google báo lỗi 10 hoặc DEVELOPER_ERROR | Đối chiếu package, SHA-1 của bản cài và dự án chứa Web client ID.                                           |
+| HTTP 401 INVALID_ID_TOKEN              | Xác nhận Web client ID trùng với backend, thời gian máy chủ đúng và backend lấy được khóa công khai Google. |
+| HTTP 409 EMAIL_ALREADY_USED            | Đăng nhập bằng phương thức ban đầu. Ứng dụng không tự liên kết tài khoản qua email.                         |
+
+Xem [hợp đồng API và kiểm thử tài khoản](../docs/api/README.md#kiểm-tra-cấu-hình-oauth). Không đưa ID token, refresh token, mật khẩu, khóa ký hoặc client secret vào log và ảnh bàn giao.

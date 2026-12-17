@@ -1,110 +1,441 @@
+import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
+
 import { authApi } from '@/services/api/auth.api';
-import { tokenStorage } from '@/services/storage/token-storage';
-import type { AuthResponse, User } from '@/types/auth';
+import { apiClient } from '@/services/api/client';
+import {
+  linkGuestProfile,
+  openAccountProfile,
+  openGuestProfile,
+} from '@/services/storage/local-storage';
+import { sessionStorage } from '@/services/storage/session-storage';
+import type { AuthResponse, StoredSession, User } from '@/types/auth';
 import { ApiError } from '@/utils/api-error';
 
 import { useAuthStore } from './auth.store';
 
 jest.mock('@/services/api/auth.api', () => ({
-  authApi: { login: jest.fn(), register: jest.fn(), me: jest.fn() },
+  authApi: {
+    login: jest.fn(),
+    register: jest.fn(),
+    google: jest.fn(),
+    me: jest.fn(),
+    refresh: jest.fn(),
+    logout: jest.fn(),
+  },
 }));
-jest.mock('@/services/storage/token-storage', () => ({
-  tokenStorage: { getAccessToken: jest.fn(), setAccessToken: jest.fn(), clear: jest.fn() },
+jest.mock('@/services/storage/local-storage', () => ({
+  openGuestProfile: jest.fn(),
+  openAccountProfile: jest.fn(),
+  linkGuestProfile: jest.fn(),
 }));
-
+jest.mock('@/services/storage/session-storage', () => ({
+  sessionStorage: { get: jest.fn(), set: jest.fn(), clear: jest.fn() },
+}));
 const api = jest.mocked(authApi);
-const storage = jest.mocked(tokenStorage);
+const storage = jest.mocked(sessionStorage);
+const guest = { dbName: 'guest.db', serverUserId: null };
+const account = { dbName: 'account.db', serverUserId: '9007199254740993' };
+const user: User = {
+  id: '9007199254740993',
+  email: null,
+  displayName: 'Người dùng',
+  planType: 'FREE',
+};
+const jwt = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 60 })).toString('base64url')}.signature`;
+const session: StoredSession = {
+  user,
+  accessToken: jwt,
+  expiresAt: Date.now() + 60000,
+  pendingLink: false,
+  pendingSource: null,
+};
+const refreshable = { ...session, refreshToken: 'refresh-original' };
+const rotated: AuthResponse = {
+  accessToken: jwt,
+  refreshToken: 'refresh-rotated',
+  tokenType: 'Bearer',
+  expiresIn: 60,
+  user,
+};
+const defaultAdapter = apiClient.defaults.adapter;
 
-const user: User = { id: 'u-1', email: 'user@example.com', fullName: 'Test User' };
-const authResponse: AuthResponse = { accessToken: 'token-123', user };
+function rejectUnauthorized(config: InternalAxiosRequestConfig, code = 'UNAUTHENTICATED') {
+  return new AxiosError('Unauthorized', AxiosError.ERR_BAD_REQUEST, config, undefined, {
+    status: 401,
+    statusText: 'Unauthorized',
+    headers: {},
+    data: code ? { code } : undefined,
+    config,
+  });
+}
 
-describe('auth store', () => {
-  beforeEach(() => {
-    jest.resetAllMocks();
-    useAuthStore.setState({ status: 'loading', user: null });
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.resetAllMocks();
+  jest.mocked(openGuestProfile).mockResolvedValue(guest);
+  jest.mocked(openAccountProfile).mockResolvedValue(account);
+  jest.mocked(linkGuestProfile).mockResolvedValue(account);
+  storage.get.mockResolvedValue(null);
+  storage.set.mockImplementation(async (value) => {
+    storage.get.mockResolvedValue(value);
+  });
+  storage.clear.mockImplementation(async () => {
+    storage.get.mockResolvedValue(null);
+  });
+  useAuthStore.setState({ status: 'loading', user: null, profile: null, pendingLink: false });
+});
+
+afterEach(() => {
+  apiClient.defaults.adapter = defaultAdapter;
+  jest.clearAllTimers();
+  jest.useRealTimers();
+});
+
+test('opens a guest profile on first launch without network', async () => {
+  storage.get.mockResolvedValue(null);
+  await useAuthStore.getState().hydrate();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'guest', profile: guest });
+  expect(api.me).not.toHaveBeenCalled();
+});
+
+test('restores exact account profile offline while session remains valid', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.me.mockRejectedValue(new ApiError('offline', undefined, 'NETWORK_ERROR'));
+  await useAuthStore.getState().hydrate();
+  expect(openAccountProfile).toHaveBeenCalledWith('9007199254740993');
+  expect(api.refresh).not.toHaveBeenCalled();
+  expect(useAuthStore.getState()).toMatchObject({
+    status: 'authenticated',
+    user,
+    profile: account,
+  });
+});
+
+test('expired session returns to guest without opening account data', async () => {
+  storage.get.mockResolvedValue({ ...session, expiresAt: Date.now() - 1 });
+  await useAuthStore.getState().hydrate();
+  expect(storage.clear).toHaveBeenCalled();
+  expect(openAccountProfile).not.toHaveBeenCalled();
+  expect(useAuthStore.getState().status).toBe('guest');
+});
+
+test('wrong login preserves guest data and session', async () => {
+  useAuthStore.setState({ status: 'guest', profile: guest });
+  api.login.mockRejectedValue(new ApiError('Sai mật khẩu', 401));
+  await expect(
+    useAuthStore.getState().login({ email: 'a@b.com', password: 'wrong' }),
+  ).rejects.toThrow();
+  expect(storage.clear).not.toHaveBeenCalled();
+  expect(useAuthStore.getState().profile).toEqual(guest);
+});
+
+test('failed local link keeps successful login pending for the same account', async () => {
+  useAuthStore.setState({ status: 'guest', profile: guest });
+  api.login.mockResolvedValue(rotated);
+  jest.mocked(linkGuestProfile).mockRejectedValueOnce(new Error('disk'));
+  await expect(
+    useAuthStore.getState().login({ email: 'a@b.com', password: 'correct' }),
+  ).rejects.toMatchObject({ code: 'LOCAL_LINK_FAILED' });
+  expect(useAuthStore.getState()).toMatchObject({
+    status: 'guest',
+    profile: guest,
+    pendingLink: true,
+  });
+  storage.get.mockResolvedValue({ ...session, pendingLink: true, pendingSource: guest });
+  await useAuthStore.getState().retryLink();
+  expect(linkGuestProfile).toHaveBeenLastCalledWith(user.id, guest);
+  expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', profile: account });
+});
+
+test('a logout during login prevents the delayed response from selecting an account', async () => {
+  let resolveLogin: ((value: AuthResponse) => void) | undefined;
+  api.login.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolveLogin = resolve;
+      }),
+  );
+  useAuthStore.setState({ status: 'guest', profile: guest });
+  const request = useAuthStore.getState().login({ email: 'a@b.com', password: 'correct' });
+  await useAuthStore.getState().logout();
+  if (!resolveLogin) throw new Error('Login did not start');
+  resolveLogin(rotated);
+  await request;
+  expect(linkGuestProfile).not.toHaveBeenCalled();
+  expect(useAuthStore.getState().status).toBe('guest');
+});
+
+test('an online rejection of a pending link requires reauthentication', async () => {
+  storage.get.mockResolvedValue({ ...session, pendingLink: true, pendingSource: guest });
+  api.me.mockRejectedValue(new ApiError('revoked', 401, 'UNAUTHENTICATED'));
+  await useAuthStore.getState().hydrate();
+  expect(storage.clear).toHaveBeenCalled();
+  expect(linkGuestProfile).not.toHaveBeenCalled();
+  expect(useAuthStore.getState().status).toBe('guest');
+});
+
+test('does not open account data if the session expires while checking the server', async () => {
+  storage.get.mockResolvedValue({ ...session, expiresAt: Date.now() + 1000 });
+  api.me.mockImplementation(async () => {
+    jest.setSystemTime(Date.now() + 2000);
+    return user;
+  });
+  await useAuthStore.getState().hydrate();
+  expect(openAccountProfile).not.toHaveBeenCalled();
+  expect(useAuthStore.getState().status).toBe('guest');
+  expect(storage.clear).toHaveBeenCalled();
+});
+
+test('foreground check clears an expired session', async () => {
+  storage.get.mockResolvedValue({ ...session, expiresAt: Date.now() - 1 });
+  useAuthStore.setState({ status: 'authenticated', profile: account, user });
+  await useAuthStore.getState().checkExpiry();
+  expect(storage.clear).toHaveBeenCalled();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'guest', profile: guest });
+});
+
+test('failed secure deletion immediately closes account access and retries clearing before restore', async () => {
+  useAuthStore.setState({ status: 'authenticated', profile: account, user });
+  storage.clear
+    .mockRejectedValueOnce(new Error('secure store unavailable'))
+    .mockResolvedValue(undefined);
+  await expect(useAuthStore.getState().logout()).rejects.toThrow();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'error', user: null, profile: null });
+  storage.get.mockResolvedValue(null);
+  await useAuthStore.getState().hydrate();
+  expect(storage.clear).toHaveBeenCalledTimes(2);
+  expect(useAuthStore.getState().status).toBe('guest');
+});
+
+test('missing secure session closes account access on foreground', async () => {
+  storage.get.mockResolvedValue(null);
+  useAuthStore.setState({ status: 'authenticated', profile: account, user });
+  await useAuthStore.getState().checkExpiry();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'guest', user: null, profile: guest });
+});
+
+test('retains the issued refresh token after linking and revokes it on online logout', async () => {
+  useAuthStore.setState({ status: 'guest', profile: guest });
+  api.login.mockResolvedValue({ ...rotated, refreshToken: refreshable.refreshToken });
+  await useAuthStore.getState().login({ email: 'a@b.com', password: 'correct' });
+  expect(await storage.get()).toMatchObject({
+    refreshToken: refreshable.refreshToken,
+    pendingLink: false,
   });
 
-  describe('hydrate', () => {
-    it('becomes unauthenticated when there is no stored token', async () => {
-      storage.getAccessToken.mockResolvedValue(null);
+  await useAuthStore.getState().logout();
+  expect(api.logout).toHaveBeenCalledWith(jwt, refreshable.refreshToken);
+  expect(await storage.get()).toBeNull();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'guest', profile: guest });
 
-      await useAuthStore.getState().hydrate();
+  await useAuthStore.getState().hydrate();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'guest', profile: guest });
+});
 
-      expect(useAuthStore.getState().status).toBe('unauthenticated');
-      expect(api.me).not.toHaveBeenCalled();
-    });
+test('refreshes an expired access token before opening its account on startup', async () => {
+  storage.get.mockResolvedValue({ ...refreshable, expiresAt: Date.now() - 1 });
+  api.refresh.mockResolvedValue(rotated);
+  api.me.mockResolvedValue(user);
+  await useAuthStore.getState().hydrate();
+  expect(api.refresh).toHaveBeenCalledTimes(1);
+  expect(api.refresh).toHaveBeenCalledWith(refreshable.refreshToken);
+  expect(await storage.get()).toMatchObject({ refreshToken: rotated.refreshToken });
+  expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', profile: account });
+});
 
-    it('restores the session when the stored token is valid', async () => {
-      storage.getAccessToken.mockResolvedValue('token-123');
-      api.me.mockResolvedValue(user);
+test('preserves an expired session for the next foreground check after a network failure', async () => {
+  storage.get.mockResolvedValue({ ...refreshable, expiresAt: Date.now() - 1 });
+  api.refresh
+    .mockRejectedValueOnce(new ApiError('offline', undefined, 'NETWORK_ERROR'))
+    .mockResolvedValueOnce(rotated);
+  api.me.mockResolvedValue(user);
 
-      await useAuthStore.getState().hydrate();
+  await useAuthStore.getState().hydrate();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'guest', profile: guest });
+  expect(openAccountProfile).not.toHaveBeenCalled();
+  expect(storage.clear).not.toHaveBeenCalled();
 
-      expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', user });
-    });
+  await useAuthStore.getState().checkExpiry();
+  expect(api.refresh).toHaveBeenCalledTimes(2);
+  expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', profile: account });
+});
 
-    it('clears the token when the server rejects it with 401', async () => {
-      storage.getAccessToken.mockResolvedValue('expired');
-      api.me.mockRejectedValue(new ApiError('Unauthorized', 401));
+test('a revoked refresh credential clears the secure session', async () => {
+  storage.get.mockResolvedValue({ ...refreshable, expiresAt: Date.now() - 1 });
+  api.refresh.mockRejectedValue(new ApiError('revoked', 401, 'INVALID_REFRESH_TOKEN'));
 
-      await useAuthStore.getState().hydrate();
+  await useAuthStore.getState().hydrate();
 
-      expect(storage.clear).toHaveBeenCalledTimes(1);
-      expect(useAuthStore.getState().status).toBe('unauthenticated');
-    });
+  expect(storage.clear).toHaveBeenCalledTimes(1);
+  expect(openAccountProfile).not.toHaveBeenCalled();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'guest', profile: guest });
+});
 
-    it('keeps the token when the failure is only a network error', async () => {
-      storage.getAccessToken.mockResolvedValue('token-123');
-      api.me.mockRejectedValue(new ApiError('offline', undefined, 'NETWORK_ERROR'));
+test('a rejected logout bearer is refreshed before revoking the rotated token', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.logout.mockRejectedValueOnce(new ApiError('expired', 401, 'UNAUTHENTICATED'));
+  api.refresh.mockResolvedValue(rotated);
 
-      await useAuthStore.getState().hydrate();
+  await useAuthStore.getState().logout();
 
-      expect(storage.clear).not.toHaveBeenCalled();
-      expect(useAuthStore.getState().status).toBe('unauthenticated');
-    });
+  expect(api.refresh).toHaveBeenCalledTimes(1);
+  expect(api.logout.mock.calls).toEqual([
+    [jwt, refreshable.refreshToken],
+    [rotated.accessToken, rotated.refreshToken],
+  ]);
+  expect(await storage.get()).toBeNull();
+});
+
+test('offline logout closes the local profile and reports the unconfirmed server operation', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.logout.mockRejectedValue(new ApiError('offline', undefined, 'NETWORK_ERROR'));
+
+  await expect(useAuthStore.getState().logout()).rejects.toHaveProperty(
+    'code',
+    'SERVER_LOGOUT_UNCONFIRMED',
+  );
+
+  expect(await storage.get()).toBeNull();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'guest', profile: guest });
+});
+
+test('startup deletion recovery clears only the matching stored account and does not log out remotely', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  await useAuthStore.getState().endDeletedSession('2');
+  expect(storage.clear).not.toHaveBeenCalled();
+
+  await useAuthStore.getState().endDeletedSession(user.id);
+  await useAuthStore.getState().hydrate();
+
+  expect(await storage.get()).toBeNull();
+  expect(api.logout).not.toHaveBeenCalled();
+  expect(openAccountProfile).not.toHaveBeenCalled();
+});
+
+test('a wrong deletion password keeps the account session and skips refresh', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.me.mockResolvedValue(user);
+  await useAuthStore.getState().hydrate();
+  apiClient.defaults.adapter = async (config) => {
+    throw rejectUnauthorized(config, 'WRONG_PASSWORD');
+  };
+  await expect(apiClient.delete('/users/me', { expectedUserId: user.id })).rejects.toMatchObject({
+    status: 401,
+    code: 'WRONG_PASSWORD',
   });
+  expect(api.refresh).not.toHaveBeenCalled();
+  expect(storage.clear).not.toHaveBeenCalled();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', profile: account });
+});
 
-  describe('login / register', () => {
-    it('stores the token and authenticates on login', async () => {
-      api.login.mockResolvedValue(authResponse);
-
-      await useAuthStore.getState().login({ email: user.email, password: 'password123' });
-
-      expect(storage.setAccessToken).toHaveBeenCalledWith('token-123');
-      expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', user });
-    });
-
-    it('stores the token and authenticates on register', async () => {
-      api.register.mockResolvedValue(authResponse);
-
-      await useAuthStore
-        .getState()
-        .register({ email: user.email, password: 'password123', fullName: user.fullName });
-
-      expect(storage.setAccessToken).toHaveBeenCalledWith('token-123');
-      expect(useAuthStore.getState().status).toBe('authenticated');
-    });
-
-    it('stays unauthenticated and rethrows when login fails', async () => {
-      api.login.mockRejectedValue(new ApiError('Sai mật khẩu', 401, 'INVALID_CREDENTIALS'));
-
-      await expect(
-        useAuthStore.getState().login({ email: user.email, password: 'wrong-password' }),
-      ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
-
-      expect(storage.setAccessToken).not.toHaveBeenCalled();
-      expect(useAuthStore.getState().status).not.toBe('authenticated');
-    });
+test('concurrent rejected bearer tokens share one rotation and each request replays once', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.me.mockResolvedValue(user);
+  api.refresh.mockResolvedValue(rotated);
+  await useAuthStore.getState().hydrate();
+  const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => {
+    if (!config.sessionRetried) throw rejectUnauthorized(config);
+    return { data: {}, status: 200, statusText: 'OK', headers: {}, config };
   });
+  apiClient.defaults.adapter = adapter;
 
-  describe('logout', () => {
-    it('clears the token and the user', async () => {
-      useAuthStore.setState({ status: 'authenticated', user });
+  await Promise.all([apiClient.get('/users/me'), apiClient.get('/users/me/settings')]);
+  expect(api.refresh).toHaveBeenCalledTimes(1);
+  expect(api.refresh).toHaveBeenCalledWith(refreshable.refreshToken);
+  expect(adapter).toHaveBeenCalledTimes(4);
+  expect(await storage.get()).toMatchObject({ refreshToken: rotated.refreshToken });
+  expect(storage.clear).not.toHaveBeenCalled();
+});
 
-      await useAuthStore.getState().logout();
-
-      expect(storage.clear).toHaveBeenCalledTimes(1);
-      expect(useAuthStore.getState()).toMatchObject({ status: 'unauthenticated', user: null });
-    });
+test('a rejected retry clears the rotated session without a second refresh', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.me.mockResolvedValue(user);
+  api.refresh.mockResolvedValue(rotated);
+  await useAuthStore.getState().hydrate();
+  const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => {
+    throw rejectUnauthorized(config);
   });
+  apiClient.defaults.adapter = adapter;
+
+  await expect(apiClient.get('/users/me')).rejects.toMatchObject({ status: 401 });
+  expect(api.refresh).toHaveBeenCalledTimes(1);
+  expect(adapter).toHaveBeenCalledTimes(2);
+  expect(await storage.get()).toBeNull();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'guest', profile: guest });
+});
+
+test('a network error during refresh keeps the locally valid profile open', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.me.mockResolvedValue(user);
+  api.refresh.mockRejectedValue(new ApiError('offline', undefined, 'NETWORK_ERROR'));
+  await useAuthStore.getState().hydrate();
+  apiClient.defaults.adapter = async (config) => {
+    throw rejectUnauthorized(config);
+  };
+
+  await expect(apiClient.get('/users/me')).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
+  expect(await storage.get()).toMatchObject({ refreshToken: refreshable.refreshToken });
+  expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', profile: account });
+});
+
+test('logout during rotation revokes the rotated server token without reopening its profile', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.me.mockResolvedValue(user);
+  await useAuthStore.getState().hydrate();
+  let resolveRotation!: (response: AuthResponse) => void;
+  let started!: () => void;
+  const rotationStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  api.refresh.mockImplementation(
+    async () =>
+      new Promise((resolve) => {
+        resolveRotation = resolve;
+        started();
+      }),
+  );
+  apiClient.defaults.adapter = async (config) => {
+    throw rejectUnauthorized(config);
+  };
+
+  const request = expect(apiClient.get('/users/me')).rejects.toMatchObject({ status: 401 });
+  await rotationStarted;
+  const logout = useAuthStore.getState().logout();
+  resolveRotation(rotated);
+  await Promise.all([request, logout]);
+
+  expect(api.logout).toHaveBeenCalledTimes(1);
+  expect(api.logout).toHaveBeenCalledWith(rotated.accessToken, rotated.refreshToken);
+  expect(await storage.get()).toBeNull();
+  expect(useAuthStore.getState()).toMatchObject({ status: 'guest', profile: guest });
+});
+
+test('an old 401 cannot rotate or clear the subsequently logged-in account', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.me.mockResolvedValue(user);
+  await useAuthStore.getState().hydrate();
+  let deliver!: () => void;
+  let started!: () => void;
+  const requestStarted = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  apiClient.defaults.adapter = async (config) =>
+    new Promise((_, reject) => {
+      deliver = () => reject(rejectUnauthorized(config));
+      started();
+    });
+  const request = apiClient.get('/users/me');
+  const failed = expect(request).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  await requestStarted;
+  await useAuthStore.getState().logout();
+  const nextUser = { ...user, id: '2' };
+  const nextProfile = { dbName: 'new.db', serverUserId: '2' };
+  jest.mocked(linkGuestProfile).mockResolvedValueOnce(nextProfile);
+  api.login.mockResolvedValue({ ...rotated, user: nextUser });
+  await useAuthStore.getState().login({ email: 'new@example.com', password: 'correct' });
+  deliver();
+  await failed;
+  expect(api.refresh).not.toHaveBeenCalled();
+  expect(storage.clear).toHaveBeenCalledTimes(1);
+  expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', profile: nextProfile });
 });

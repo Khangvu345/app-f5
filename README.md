@@ -24,22 +24,16 @@ Yêu cầu duy nhất: Docker Desktop đang chạy. Không cần cài Java hay P
 - Bấm Add New Server, tab General đặt Name là `app-f5 db`.
 - Tab Connection điền: Host name/address là `db`, Port là `5432`, Username là giá trị `DB_USER` trong `.env`, Password là giá trị `DB_PASSWORD` trong `.env`, tích chọn Save password rồi Save.
 - Host phải là `db`.
-- Mở Servers > app-f5 db > Databases > appdb > Schemas > public > Tables, phải thấy bảng `users`.
+- Mở **Servers → app-f5 db → Databases → appdb → Schemas → public → Tables**. Sau khi Flyway chạy, ở đây có 19 bảng từ ERD, gồm `users` và `user_settings`, cùng với `refresh_tokens` và `flyway_schema_history`. [Hướng dẫn kiểm tra Flyway](FLYWAY.md).
 
 ## Chạy mobile trên host (kết nối tới backend trong Docker)
 
 Mobile không chạy trong Docker. Backend và database chạy bằng Docker theo phần trên, mobile chạy trên máy phát triển và kết nối tới backend đó.
 
-Yêu cầu: Node, Android Emulator mở từ Android Studio, hoặc điện thoại thật cùng mạng Wi-Fi/LAN với máy chạy backend và đã cài Expo Go.
+Khi backend đã chạy ở cổng 8080, mở terminal mới, vào `cd mobile` và chạy `npm ci` để cài thư viện.
 
-1. Đảm bảo backend đã chạy bằng Docker theo phần trên.
-2. Mở terminal mới, chạy:
-   ```bash
-   cd mobile
-   cp .env.example .env
-   npm ci
-   npm run android
-   ```
-3. Đặt `EXPO_PUBLIC_API_BASE_URL` trong `mobile/.env` theo thiết bị đang dùng:
-   - Emulator: `http://10.0.2.2:8080/api/v1`
-   - Điện thoại thật: `http://<IP-LAN-của-máy-chạy-backend>:8080/api/v1`
+- **iPhone dùng Expo Go cùng Wi-Fi**. Chạy `npm run ios:go`, quét QR bằng Camera và cấp quyền Mạng cục bộ. Lệnh tự chọn địa chỉ LAN cho Metro và API. Dùng email để thử tài khoản và phiên. [Hướng dẫn kết nối iPhone](mobile/README.md#expo-go-trên-iphone-cùng-wi-fi).
+- **Android cắm USB**. Cấu hình `GOOGLE_CLIENT_ID` trên backend rồi chạy `npm run android:usb` để kiểm tra Google trên bản cài native. [Cấu hình Android, SHA-1 và kiểm tra đăng nhập](mobile/README.md#đăng-nhập-google-trên-android).
+- **Android Emulator**. Tạo `mobile/.env` từ `mobile/.env.example` nếu chưa có. Đặt `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8080/api/v1` rồi chạy `npm run android`.
+
+Expo Go không có SDK Google Sign-In. Nút Apple hiện ở trạng thái chưa hỗ trợ.

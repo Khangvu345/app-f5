@@ -1,12 +1,14 @@
 package com.example.backend.ai;
 
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.example.backend.ai.AiQuotaService.RequestStatus;
 import com.example.backend.ai.AiQuotaService.Reservation;
 import com.example.backend.aiops.AiOperationsDtos.AiLogEvent;
 import com.example.backend.aiops.AiOperationsDtos.AiStatus;
 import com.example.backend.aiops.AiOperationsService;
+import com.example.backend.catalog.ProductCatalogDtos.CatalogSnapshot;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +36,22 @@ public class AiRequestAccounting {
 
     @Transactional
     public Reservation begin(long userId, UUID key, String fingerprint, String model, String catalogVersion) {
-        Reservation result = quota.reserve(userId, key, fingerprint);
+        return track(quota.reserve(userId, key, fingerprint), model, catalogVersion);
+    }
+
+    record Start(Reservation reservation, CatalogSnapshot snapshot) {}
+
+    /** Only a new reservation reads the catalog. A failed read rolls back the hold. */
+    @Transactional
+    public Start beginWithCatalog(long userId, UUID key, String fingerprint, String model,
+                                  Supplier<CatalogSnapshot> load) {
+        Reservation held = quota.reserve(userId, key, fingerprint);
+        CatalogSnapshot snapshot = held.status() == RequestStatus.QUEUED ? load.get() : null;
+        track(held, model, snapshot == null ? null : snapshot.catalogVersion());
+        return new Start(held, snapshot);
+    }
+
+    private Reservation track(Reservation result, String model, String catalogVersion) {
         if (result.status() == RequestStatus.QUEUED) {
             if (model == null || !model.matches("[a-zA-Z0-9._:/-]{1,100}")
                     || catalogVersion == null || !catalogVersion.matches("[a-zA-Z0-9._-]{1,100}")) {

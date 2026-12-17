@@ -88,6 +88,8 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
             assertThat(next.path("suggestions").path(0).path("productId").asString()).isEqualTo("2");
             assertThat(next.path("catalogVersion").asString()).isEqualTo("33");
             send(http, token, UUID.randomUUID().toString(), criteria, 429);
+            // Even at zero quota, the old key replays version 32 and its original quota snapshot.
+            assertThat(send(http, token, key, criteria, 200)).isEqualTo(first);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_suggestions WHERE result_page=0", Integer.class)).isEqualTo(6);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_requests WHERE quota_consumed", Integer.class)).isEqualTo(2);
         }, Demo.class);

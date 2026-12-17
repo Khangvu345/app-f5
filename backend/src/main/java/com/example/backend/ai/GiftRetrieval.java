@@ -3,6 +3,7 @@ package com.example.backend.ai;
 import com.example.backend.catalog.DemoCatalog;
 import com.example.backend.catalog.DemoCatalog.GiftProfile;
 import com.example.backend.catalog.ProductCatalogDtos.AdminProduct;
+import com.example.backend.catalog.ProductCatalogDtos.CatalogSnapshot;
 import com.example.backend.catalog.ProductCatalogService;
 import org.springframework.stereotype.Service;
 
@@ -64,14 +65,15 @@ class GiftRetrieval {
         }
     }
 
-    record Selection(String version, List<Candidate> products) {}
+    CatalogSnapshot load(GiftCriteria criteria) {
+        return catalog.findCandidates(criteria.budgetMin(), criteria.budgetMax(), Integer.MAX_VALUE);
+    }
 
-    Selection search(GiftCriteria criteria) {
-        var snapshot = catalog.findCandidates(criteria.budgetMin(), criteria.budgetMax(), Integer.MAX_VALUE);
+    List<Candidate> rank(GiftCriteria criteria, CatalogSnapshot snapshot) {
         var eligible = snapshot.items().stream().map(product -> eligible(product, criteria))
                 .filter(java.util.Objects::nonNull).toList();
         var vectors = embeddings.map(CatalogEmbeddings::vectors).orElseGet(Map::of);
-        return new Selection(snapshot.catalogVersion(), new GiftSearch(criteria).rank(eligible, vectors));
+        return new GiftSearch(criteria).rank(eligible, vectors);
     }
 
     Candidate eligible(AdminProduct item, GiftCriteria criteria) {

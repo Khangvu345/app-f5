@@ -2287,6 +2287,80 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /admin/ai/config:
+    get:
+      tags: [Admin]
+      operationId: getAdminAiConfig
+      summary: Xem model Gemini và lịch sử đơn giá theo model hiện hành
+      x-giftmate-use-case: UC-16
+      x-giftmate-access: ADMIN
+      x-giftmate-implementation: implemented
+      responses:
+        '200':
+          description: Không trả khóa API. Thiếu model khi máy chủ chưa cấu hình model hợp lệ.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminAiConfig'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      tags: [Admin]
+      operationId: updateAdminAiConfig
+      summary: Tạo phiên bản đơn giá mới, chỉ áp dụng cho yêu cầu mới
+      x-giftmate-use-case: UC-16
+      x-giftmate-access: ADMIN
+      x-giftmate-implementation: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminAiPriceRequest'}
+      responses:
+        '200':
+          description: Đơn giá hiện hành và lịch sử sau khi lưu
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminAiConfig'}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/ai/costs:
+    get:
+      tags: [Admin]
+      operationId: getAdminAiCosts
+      summary: Chi phí USD ước tính theo tháng Việt Nam, model và phiên bản giá
+      x-giftmate-use-case: UC-16
+      x-giftmate-access: ADMIN
+      x-giftmate-implementation: implemented
+      parameters:
+        - name: month
+          in: query
+          required: true
+          schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
+        - name: model
+          in: query
+          schema: {type: string, minLength: 1}
+      responses:
+        '200':
+          description: Theo thời điểm tạo yêu cầu, không cộng lặp sự kiện dự phòng
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AdminAiCost'}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /admin/ai/stats:
     get:
       tags: [Admin]
@@ -2297,7 +2371,7 @@ paths:
       x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. Khoảng ngày from đến to tính cả hai biên theo Asia/Ho_Chi_Minh.
-        Tách số lượt tiêu hạn mức khỏi số lần lỗi, rỗng và tổng chi phí thực phát sinh.
+        Tách số lượt tiêu hạn mức khỏi số lần lỗi, rỗng và tổng chi phí USD ước tính.
       parameters:
         - name: from
           in: query
@@ -2420,7 +2494,14 @@ paths:
       x-giftmate-implementation: implemented
       description: >
         UC-16. Chỉ ADMIN. Mặc định trả sản phẩm đang hoạt động.
+        Tìm theo một phần tên hoặc danh mục, không phân biệt hoa thường, hoặc theo mã sản phẩm chính xác.
+        Danh sách nhóm và số lượng tính theo trạng thái bán, độc lập với trang và từ khóa.
       parameters:
+        - name: category
+          in: query
+          description: Tên danh mục chính xác. Bỏ qua để lấy tất cả, gửi chuỗi rỗng để lấy sản phẩm chưa phân loại.
+          allowEmptyValue: true
+          schema: {type: string}
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
         - name: search
@@ -4643,11 +4724,61 @@ components:
         createdAt:
           type: string
           format: date-time
+    AdminAiRate:
+      type: number
+      description: USD trên một triệu token
+      minimum: 0
+      maximum: 999999.9999
+      multipleOf: 0.0001
+    AdminAiPriceRequest:
+      type: object
+      additionalProperties: false
+      required: [model, inputUsdPerMillion, outputUsdPerMillion]
+      properties:
+        model:
+          type: string
+          description: Model đã đọc từ máy chủ để đối chiếu khi lưu, không dùng để đổi model
+          minLength: 1
+        inputUsdPerMillion: {$ref: '#/components/schemas/AdminAiRate'}
+        outputUsdPerMillion: {$ref: '#/components/schemas/AdminAiRate'}
+    AdminAiPrice:
+      type: object
+      additionalProperties: false
+      required: [id, model, inputUsdPerMillion, outputUsdPerMillion, effectiveAt, createdBy]
+      properties:
+        id: {$ref: '#/components/schemas/ServerId'}
+        model: {type: string}
+        inputUsdPerMillion: {$ref: '#/components/schemas/AdminAiRate'}
+        outputUsdPerMillion: {$ref: '#/components/schemas/AdminAiRate'}
+        effectiveAt: {type: string, format: date-time}
+        createdBy: {$ref: '#/components/schemas/ServerId'}
+    AdminAiConfig:
+      type: object
+      additionalProperties: false
+      required: [history]
+      properties:
+        model: {type: string}
+        current: {$ref: '#/components/schemas/AdminAiPrice'}
+        history:
+          type: array
+          description: Phiên bản mới nhất đứng đầu, rỗng khi chưa có giá
+          items: {$ref: '#/components/schemas/AdminAiPrice'}
+    AdminAiCost:
+      type: object
+      additionalProperties: false
+      description: Chỉ tính yêu cầu đã kết thúc. Tổng USD chỉ cộng chi phí đã xác định.
+      required: [model, requests, totalCostUsd, unpricedRequests]
+      properties:
+        model: {type: string}
+        price: {$ref: '#/components/schemas/AdminAiPrice'}
+        requests: {type: integer, minimum: 0, format: int64}
+        totalCostUsd: {type: number, minimum: 0}
+        unpricedRequests: {type: integer, minimum: 0, format: int64}
     AdminAiStats:
       type: object
       additionalProperties: false
-      description: Theo ngày Việt Nam và model. requests là tổng GENERATED và PARTIAL. Tính token và chi phí thực tế của mọi trạng thái, không cộng lặp theo số dòng log.
-      required: [statDate, model, requests, queuedRequests, generatedRequests, partialRequests, emptyRequests, failedRequests, totalTokensIn, totalTokensOut, totalCostCents]
+      description: Theo ngày Việt Nam và model. requests là tổng GENERATED và PARTIAL. Cộng chi phí USD đã xác định, đếm riêng yêu cầu đã kết thúc chưa tính được phí.
+      required: [statDate, model, requests, queuedRequests, generatedRequests, partialRequests, emptyRequests, failedRequests, totalTokensIn, totalTokensOut, totalCostUsd, unpricedRequests]
       properties:
         statDate: {type: string, format: date}
         model: {type: string, pattern: '\S', minLength: 1}
@@ -4659,7 +4790,8 @@ components:
         failedRequests: {type: integer, minimum: 0, format: int64}
         totalTokensIn: {type: integer, minimum: 0, format: int64}
         totalTokensOut: {type: integer, minimum: 0, format: int64}
-        totalCostCents: {type: integer, minimum: 0, format: int64}
+        totalCostUsd: {type: number, minimum: 0}
+        unpricedRequests: {type: integer, minimum: 0, format: int64}
     AdminAiLog:
       type: object
       additionalProperties: false
@@ -4686,7 +4818,8 @@ components:
         model: {type: string, pattern: '\S', minLength: 1}
         tokenInput: {type: integer, minimum: 0, format: int64}
         tokenOutput: {type: integer, minimum: 0, format: int64}
-        costCents: {type: integer, minimum: 0, format: int64}
+        costUsd: {type: number, minimum: 0, description: 'Chi phí USD ước tính. Bỏ trống khi chưa xác định.'}
+        price: {$ref: '#/components/schemas/AdminAiPrice'}
         buildSha: {type: string, pattern: '\S', minLength: 1}
         catalogVersion: {type: string, pattern: '\S', minLength: 1}
         planType: {type: string, enum: [FREE, PREMIUM]}
@@ -4696,7 +4829,7 @@ components:
         properties:
           operation: {enum: [AI_REQUEST, AI_FALLBACK]}
       then:
-        required: [requestId, status, fallbackUsed, planType, requestsPerDay, suggestionsPerRequest, model, tokenInput, tokenOutput, costCents]
+        required: [requestId, status, fallbackUsed, planType, requestsPerDay, suggestionsPerRequest, model, tokenInput, tokenOutput]
         if:
           properties:
             operation: {const: AI_FALLBACK}
@@ -4799,8 +4932,16 @@ components:
     AdminProductPage:
       type: object
       additionalProperties: false
-      required: [items, page, size, total]
+      required: [items, page, size, total, categories]
       properties:
+        categories:
+          type: array
+          items:
+            type: object
+            required: [name, count]
+            properties:
+              name: {type: string, description: Tên rỗng cho sản phẩm chưa phân loại.}
+              count: {type: integer, minimum: 0, format: int64}
         items: {type: array, items: {$ref: '#/components/schemas/AdminProduct'}}
         page: {type: integer, minimum: 0}
         size: {type: integer, minimum: 1}

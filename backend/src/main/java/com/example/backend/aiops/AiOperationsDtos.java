@@ -2,6 +2,7 @@ package com.example.backend.aiops;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -24,13 +25,19 @@ public final class AiOperationsDtos {
     public record AdminAiStats(
             LocalDate statDate, String model, long requests, long queuedRequests, long generatedRequests,
             long partialRequests, long emptyRequests, long failedRequests, long totalTokensIn,
-            long totalTokensOut, long totalCostCents) {}
+            long totalTokensOut, BigDecimal totalCostUsd, long unpricedRequests) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AdminAiCost(
+            String model, AiPricingService.Price price, long requests,
+            BigDecimal totalCostUsd, long unpricedRequests) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record AdminAiLog(
             String id, Operation operation, Outcome outcome, Boolean fallbackUsed, String requestId,
             String productId, Instant createdAt, Instant completedAt, String errorCode, AiStatus status,
-            String model, Long tokenInput, Long tokenOutput, Long costCents, String buildSha,
+            String model, Long tokenInput, Long tokenOutput,
+            BigDecimal costUsd, AiPricingService.Price price, String buildSha,
             String catalogVersion, String planType, Integer requestsPerDay, Integer suggestionsPerRequest) {}
 
     public record AdminAiLogPage(List<AdminAiLog> items, int page, int size, long total) {}

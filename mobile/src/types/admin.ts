@@ -20,12 +20,37 @@ export interface LogFilters extends AiStatsFilter {
   status?: AiStatus;
 }
 
-export type AiStatus = 'QUEUED' | 'GENERATED' | 'PARTIAL' | 'EMPTY' | 'FAILED';
+export type AiStatus =
+  'QUEUED' | 'GENERATED' | 'PARTIAL' | 'EMPTY' | 'FAILED';
 
-export interface AiStats {
-  statDate: string;
+export interface AiRates {
   model: string;
+  inputUsdPerMillion: number;
+  outputUsdPerMillion: number;
+}
+
+export interface AiPrice extends AiRates {
+  id: string;
+  effectiveAt: string;
+  createdBy: string;
+}
+
+export interface AiConfig {
+  model?: string;
+  current?: AiPrice;
+  history: AiPrice[];
+}
+
+export interface AiCost {
+  model: string;
+  price?: AiPrice;
+  totalCostUsd: number;
+  unpricedRequests: number;
   requests: number;
+}
+
+export interface AiStats extends Omit<AiCost, 'price'> {
+  statDate: string;
   queuedRequests: number;
   generatedRequests: number;
   partialRequests: number;
@@ -33,7 +58,6 @@ export interface AiStats {
   failedRequests: number;
   totalTokensIn: number;
   totalTokensOut: number;
-  totalCostCents: number;
 }
 
 export interface AiLog {
@@ -58,7 +82,8 @@ export interface AiLog {
   model?: string;
   tokenInput?: number;
   tokenOutput?: number;
-  costCents?: number;
+  costUsd?: number;
+  price?: AiPrice;
   planType?: User['planType'];
   requestsPerDay?: number;
   suggestionsPerRequest?: number;
@@ -82,12 +107,24 @@ export interface Product extends ProductInput {
   catalogVersion: string;
 }
 
+export interface CategoryCount {
+  name: string;
+  count: number;
+}
+
+export interface ProductPage extends Page<Product> {
+  categories: CategoryCount[];
+}
+
 export interface ProductPatch extends Partial<ProductInput> {
   expectedVersion: number;
 }
 
 export type LimitKey =
-  'recipient_limit' | 'ai_requests_per_day' | 'ai_suggestions_per_request' | 'active_gift_ideas';
+  | 'recipient_limit'
+  | 'ai_requests_per_day'
+  | 'ai_suggestions_per_request'
+  | 'active_gift_ideas';
 
 export interface LimitValue {
   limitKey: LimitKey;
@@ -99,7 +136,10 @@ export interface PlanLimit extends LimitValue {
   unit?: string | null;
 }
 
-export interface AdminUser extends Pick<User, 'id' | 'email' | 'displayName' | 'planType'> {
+export interface AdminUser extends Pick<
+  User,
+  'id' | 'email' | 'displayName' | 'planType'
+> {
   role: 'USER' | 'ADMIN';
   status: 'ACTIVE' | 'DISABLED' | 'DELETED';
 }

@@ -59,6 +59,8 @@ Kiểm tra từng API bằng cả phiên thường và phiên Admin. Thiếu xá
 | Màn hình | API và hành vi |
 | --- | --- |
 | Thống kê và nhật ký | Từ `GET /admin/ai/stats` mở `GET /admin/ai/logs`, lọc theo thời gian, mã lỗi và sản phẩm. Xem `GET /admin/ai/logs/{id}` để đối chiếu mã yêu cầu. |
+| Chi phí Gemini | `GET` và `PATCH /admin/ai/config` quản lý giá theo model. `GET /admin/ai/costs?month=2026-12` tách chi phí USD theo model và phiên bản giá. Xem [hướng dẫn ghép #17 và #19](gd2/don-gia-ai.md). |
+| Bộ lọc sản phẩm | `GET /admin/products` tìm theo tên, mã chính xác hoặc một phần danh mục qua `search`. Tham số `category` lọc đúng tên, để trống chọn nhóm chưa phân loại, bỏ tham số để lấy tất cả. `categories` đếm theo trạng thái bán trên mọi trang, độc lập với từ khóa. |
 | Danh mục RAG | `GET` và `POST /admin/products`. Dùng `GET`, `PATCH`, `DELETE` trên `/admin/products/{id}`. Gửi `expectedVersion` trong thân PATCH hoặc query DELETE. Khi gặp `409 VERSION_CONFLICT`, đọc lại trước khi sửa. Ngừng sản phẩm vẫn giữ lịch sử. |
 | Hạn mức | `GET` và `PATCH /admin/plan-limits`. Giữ FREE ở 2 lượt và 3 món. PREMIUM cho chỉnh lượt/ngày và 1–10 món/lượt. Ngoài phạm vi trả `400`. |
 | Gói tài khoản | `GET /admin/users` và `PATCH /admin/users/{id}/plan`. Chỉ đổi gói cho USER, giữ nguyên vai trò. Chọn tài khoản đích ADMIN trả `400`. Gói và hạn mức mới áp dụng từ yêu cầu tiếp theo, giữ số lượt đã dùng trong ngày. |
@@ -71,7 +73,7 @@ Theo [#20](https://github.com/Khangvu345/app-f5/issues/20), thử tranh lượt 
 
 1. Dùng ID tài khoản từ phiên đã xác thực. Lấy ứng viên qua `ProductCatalogService.findCandidates(min, max, limit)`. Giá tính bằng VND và bao gồm cả hai biên. Giữ `catalogVersion` của tập ứng viên và cặp `productId`, `version` của từng món.
 2. Gọi `AiRequestAccounting.begin(userId, key, fingerprint, model, catalogVersion)` ở ngoài giao dịch dài. `key` là UUID của lần xin danh sách. `fingerprint` là SHA-256 chữ thường của nội dung đã chuẩn hóa. Chỉ gọi Gemini khi nhận `QUEUED` sau khi giao dịch kết thúc. Nếu nhận trạng thái cuối, đọc lại kết quả theo `requestId`. Khóa đang chạy trả 409. Sau 15 phút, lượt giữ chỗ hết hiệu lực và khi thử lại cùng khóa yêu cầu đó chuyển sang `FAILED`.
-3. Ghi kết quả và gọi `finish(userId, requestId, status, validProducts, usage)` trong cùng giao dịch. Chỉ lưu món hợp lệ nếu kết quả xác nhận `quotaConsumed`. `Usage` chứa tổng token vào, token ra, cent, cờ dự phòng và mã lỗi chuẩn hóa. Ghi cả chi phí dự phòng trong tổng này. Khi lỗi, truyền `FAILED`, 0 món và mã lỗi. Không gửi prompt, hồ sơ, thông báo lỗi thô hoặc khóa vào nhật ký.
+3. Ghi kết quả và gọi `finish(userId, requestId, status, validProducts, usage)` trong cùng giao dịch. Chỉ lưu món hợp lệ nếu kết quả xác nhận `quotaConsumed`. Truyền tổng token thực tế của yêu cầu, kể cả khi chuyển sang dự phòng. Sau khi ghép #19, dùng `new Usage(inputTokens, outputTokens, 0, fallbackUsed, errorCode)`. Tham số thứ ba giữ tương thích với mã cũ. Backend tính USD từ token và giá đã chốt. Khi lỗi, truyền `FAILED`, 0 món và mã lỗi. Không gửi prompt, hồ sơ, thông báo lỗi thô hoặc khóa vào nhật ký.
 4. Dùng `GET /admin/ai/logs?requestId=…` để đối chiếu. Thống kê tính một dòng `AI_REQUEST` cho từng yêu cầu. Dòng `AI_FALLBACK` chỉ phục vụ tra cứu. Đặt biến môi trường `BUILD_SHA` khi chạy bản nghiệm thu. Mặc định là `local`.
 
 Màn Khám phá dùng `useAiQuota` và `AiQuotaStatus` trong `features/ai-gifts`. Form #17 gọi `refresh()` sau khi nhận kết quả hoặc lỗi, kể cả 429. Lịch sử và phản hồi dùng phiên USER và giữ ID dưới dạng chuỗi thập phân trong JSON.

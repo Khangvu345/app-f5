@@ -13,11 +13,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 record GiftCriteria(String occasion, long budgetMin, long budgetMax, Integer age, String relationship,
                     List<String> interests, List<String> occupations, List<String> avoid, String additionalInstruction) {
     private static final Set<String> ALLOWED = Set.of("occasion", "budgetMin", "budgetMax", "age", "relationship",
             "interests", "occupations", "avoid", "additionalInstruction");
+    private static final Pattern SPACES = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
 
     static GiftCriteria parse(JsonNode body) {
         if (!body.isObject() || !ALLOWED.containsAll(body.propertyNames())) throw invalid();
@@ -47,7 +49,8 @@ record GiftCriteria(String occasion, long budgetMin, long budgetMax, Integer age
     }
 
     static String normalize(String value) {
-        return Normalizer.normalize(value.strip().toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
+        String compact = SPACES.matcher(value).replaceAll(" ").strip();
+        return Normalizer.normalize(compact.toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
     }
 
     private static List<String> list(JsonNode body, String field, List<String> excluded) {
@@ -55,7 +58,11 @@ record GiftCriteria(String occasion, long budgetMin, long budgetMax, Integer age
         JsonNode values = body.get(field);
         if (!values.isArray()) throw invalid();
         var unique = new TreeSet<String>();
-        for (JsonNode item : values) unique.add(normalize(text(item)));
+        for (JsonNode item : values) {
+            String tag = normalize(text(item));
+            if (tag.isEmpty()) throw invalid();
+            unique.add(tag);
+        }
         unique.removeAll(excluded);
         return List.copyOf(unique);
     }

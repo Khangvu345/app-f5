@@ -4,6 +4,7 @@ import static com.example.backend.gift.GiftDtos.*;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Validated
 @RestController
+@Profile("!mobile-cloud")
 @RequestMapping("/api/v1")
 public class GiftController {
 

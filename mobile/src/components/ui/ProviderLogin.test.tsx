@@ -111,12 +111,10 @@ async function pressGoogle() {
 }
 
 test.each([LoginScreen, RegisterScreen])(
-  '%p hiển thị Apple bị khóa và đăng nhập Google bằng cấu hình từ backend',
+  '%p ẩn Apple và đăng nhập Google bằng cấu hình từ backend',
   async (Screen) => {
     await render(<Screen />);
-    const apple = screen.getByRole('button', { name: /Apple/ });
-    expect(apple).toBeDisabled();
-    await fireEvent.press(apple);
+    expect(screen.queryByRole('button', { name: /Apple/ })).toBeNull();
     expect(apiClient.get).not.toHaveBeenCalled();
     expect(apiClient.post).not.toHaveBeenCalled();
 
@@ -183,7 +181,7 @@ test.each(
     { platform, screenName: 'Đăng ký', component: RegisterScreen, path: '/auth/register' },
   ]),
 )(
-  'Expo Go • $platform • $screenName giữ email hoạt động, không gọi Google hay Apple',
+  'Expo Go • $platform • $screenName giữ email hoạt động, không gọi Google và ẩn Apple',
   async ({ platform, screenName, component: Screen, path }) => {
     jest.replaceProperty(Platform, 'OS', platform);
     jest.replaceProperty(env, 'googleIosClientId', iosClientId);
@@ -192,11 +190,9 @@ test.each(
     await render(<Screen />);
     expect(screen.getByText(/Expo Go/)).toBeOnTheScreen();
     const googleButton = screen.getByRole('button', { name: /Google/ });
-    const appleButton = screen.getByRole('button', { name: /Apple/ });
+    expect(screen.queryByRole('button', { name: /Apple/ })).toBeNull();
     expect(googleButton).toBeDisabled();
-    expect(appleButton).toBeDisabled();
     await fireEvent.press(googleButton);
-    await fireEvent.press(appleButton);
     expect(google.configure).not.toHaveBeenCalled();
     expect(google.signIn).not.toHaveBeenCalled();
     expect(apiClient.get).not.toHaveBeenCalled();

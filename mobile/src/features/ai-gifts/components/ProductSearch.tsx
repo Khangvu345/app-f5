@@ -7,6 +7,7 @@ import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
 import { useProductSearch } from '../hooks/useProductSearch';
 import { resultDestination } from '../services/result-storage';
+import { selectionTags } from '../services/suggestions';
 
 import { ProfileAdditions } from './ProfileAdditions';
 import { ResultViewer } from './ResultViewer';
@@ -180,8 +181,9 @@ export function ProductSearch({ refresh, exhausted }: Props) {
               <View key={person.id + field} style={styles.group}>
                 <Text style={styles.label}>{label}</Text>
                 <View style={styles.wrap}>
-                  {[...new Set([...options, ...draft[field]])].map((tag) => {
-                    const isSelected = draft[field].includes(tag);
+                  {selectionTags([...options, ...draft[field]]).map((tag) => {
+                    const matches = (value: string) => value.toLowerCase() === tag.toLowerCase();
+                    const isSelected = draft[field].some(matches);
                     return (
                       <Choice
                         key={tag}
@@ -190,7 +192,7 @@ export function ProductSearch({ refresh, exhausted }: Props) {
                         onPress={() =>
                           change({
                             [field]: isSelected
-                              ? draft[field].filter((value) => value !== tag)
+                              ? draft[field].filter((value) => !matches(value))
                               : [...draft[field], tag],
                           })
                         }
@@ -202,9 +204,8 @@ export function ProductSearch({ refresh, exhausted }: Props) {
                   label={label}
                   onAdd={(value) => {
                     const current = draft[field];
-                    if (!current.some((tag) => tag.toLowerCase() === value.toLowerCase())) {
-                      change({ [field]: [...current, value] });
-                    }
+                    const next = selectionTags([...current, value]);
+                    if (next.length !== current.length) change({ [field]: next });
                   }}
                 />
               </View>

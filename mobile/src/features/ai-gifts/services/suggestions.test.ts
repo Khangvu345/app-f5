@@ -42,6 +42,32 @@ it('F02 và G16 chỉ gửi tiêu chí cho phép, không gửi ngày sinh, tên,
     relationship: 'Bạn bè',
   });
 });
+it('R02 gộp thẻ trùng, ưu tiên tránh và chỉ gửi trường đơn đã xác nhận', () => {
+  const draft = {
+    ...form,
+    interests: ['  Đọc   sách ', 'đọc sách', 'Cà phê'.normalize('NFD'), '  '],
+    occupations: ['Giáo  viên', 'GIÁO VIÊN', 'Biên dịch', 'Pha chế'],
+    avoid: [' CÀ  PHÊ ', 'cà phê', 'pha  chế'],
+    proposedName: 'Tên đang chờ',
+    proposedBirth: '01/01/2000',
+    proposedRelationship: 'FAMILY' as const,
+  };
+  const criteria = buildCriteria({ ...person, age: 31 }, draft);
+  expect(criteria).toEqual({
+    occasion: 'Sinh nhật',
+    budgetMin: 0,
+    budgetMax: 500000,
+    interests: ['Đọc sách'],
+    occupations: ['Giáo viên', 'Biên dịch'],
+    avoid: ['CÀ PHÊ', 'pha chế'],
+    relationship: 'Bạn bè',
+    age: 31,
+  });
+  const missing = buildCriteria({ ...person, relationship: null }, draft);
+  expect(missing).not.toHaveProperty('age');
+  expect(missing).not.toHaveProperty('relationship');
+});
+
 it('G17 giữ nguyên hồ sơ khi bỏ chip, chấp nhận hai biên trùng nhau', () => {
   const edited = { ...form, minimum: '500000', interests: [], instruction: '  Nhỏ gọn  ' };
   expect(buildCriteria({ ...person, age: 25 }, edited)).toMatchObject({

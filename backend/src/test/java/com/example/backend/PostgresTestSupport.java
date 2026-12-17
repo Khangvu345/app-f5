@@ -15,7 +15,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.JsonNode;
 
-abstract class PostgresTestSupport {
+public abstract class PostgresTestSupport {
     private final String baseUrl = "jdbc:postgresql://127.0.0.1:" + System.getenv("GIFTMATE_TEST_POSTGRES_PORT") + "/";
     private final String password = System.getenv("GIFTMATE_TEST_POSTGRES_PASSWORD");
 
@@ -33,6 +33,11 @@ abstract class PostgresTestSupport {
     }
 
     void withDatabase(String history, Consumer<ConfigurableApplicationContext> verify, Class<?>... testConfig) {
+        withProfiles(history, new String[0], verify, testConfig);
+    }
+
+    protected void withProfiles(String history, String[] profiles, Consumer<ConfigurableApplicationContext> verify,
+                      Class<?>... testConfig) {
         String database = "giftmate_test_" + UUID.randomUUID().toString().replace("-", "");
         JdbcTemplate admin = jdbc("postgres");
         admin.execute("CREATE DATABASE " + database);
@@ -40,7 +45,7 @@ abstract class PostgresTestSupport {
             if (!history.equals("fresh")) {
                 seedExistingAccount(database, history);
             }
-            try (var app = new SpringApplicationBuilder(BackendApplication.class).sources(testConfig).run(
+            try (var app = new SpringApplicationBuilder(BackendApplication.class).sources(testConfig).profiles(profiles).run(
                     "--app.oauth.google-client-id=" + GoogleTestKeys.CLIENT_ID,
                     "--server.port=0", "--spring.datasource.url=" + baseUrl + database,
                     "--spring.datasource.username=postgres", "--spring.datasource.password=" + password,

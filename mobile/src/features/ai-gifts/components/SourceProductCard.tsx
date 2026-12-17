@@ -6,17 +6,18 @@ import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 import type { ProductSuggestion } from '../services/suggestions';
 
 export function SourceProductCard({ product }: { product: ProductSuggestion }) {
-  const [hasFailed, setFailed] = useState(false);
-  const [hasLinkError, setLinkError] = useState(false);
+  const [failedImage, setFailedImage] = useState<string>();
+  const [failedLink, setFailedLink] = useState<string>();
   const { imageUrl, purchaseUrl, storeAddress } = product;
   return (
     <View style={styles.card}>
       <View style={styles.row}>
-        {imageUrl?.startsWith('https://') && !hasFailed ? (
+        {imageUrl?.startsWith('https://') && failedImage !== imageUrl ? (
           <Image
+            key={imageUrl}
             style={styles.picture}
             source={{ uri: imageUrl }}
-            onError={() => setFailed(true)}
+            onError={() => setFailedImage(imageUrl)}
             accessibilityLabel={product.title}
           />
         ) : (
@@ -38,12 +39,17 @@ export function SourceProductCard({ product }: { product: ProductSuggestion }) {
       {purchaseUrl?.startsWith('https://') ? (
         <Pressable
           accessibilityRole="link"
-          onPress={() => void Linking.openURL(purchaseUrl).catch(() => setLinkError(true))}
+          onPress={() => {
+            setFailedLink(undefined);
+            void Linking.openURL(purchaseUrl).catch(() => setFailedLink(purchaseUrl));
+          }}
         >
           <Text style={styles.link}>Xem nơi mua ↗</Text>
         </Pressable>
       ) : null}
-      {hasLinkError ? <Text accessibilityRole="alert">Không mở được liên kết.</Text> : null}
+      {purchaseUrl && failedLink === purchaseUrl ? (
+        <Text accessibilityRole="alert">Không mở được liên kết.</Text>
+      ) : null}
     </View>
   );
 }

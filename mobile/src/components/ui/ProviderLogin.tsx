@@ -48,12 +48,6 @@ export function ProviderLogin({ needsConsent = false }: { needsConsent?: boolean
         <Text style={styles.hint}>Đồng ý với Điều khoản sử dụng để tiếp tục với Google.</Text>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Button
-        title="Tiếp tục với Apple (chưa hỗ trợ)"
-        variant="secondary"
-        disabled
-        onPress={() => {}}
-      />
     </>
   );
 }

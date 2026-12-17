@@ -1293,6 +1293,104 @@ const eventDraft: EventDraft = {
   notes: '',
 };
 
+test('G06 giữ dịp, lịch nhắc và quà từ Khách sang Free, chỉ tính một khoản khi mua rồi tặng', async () => {
+  const guest = await openGuestProfile();
+  await createRecipient(
+    guest,
+    {
+      name: 'Linh',
+      relationship: 'FRIEND',
+      ageGroup: null,
+      birthDay: '20',
+      birthMonth: '12',
+      birthYear: '2000',
+      likes: ['Đọc sách'],
+      avoids: [],
+      notes: '',
+    },
+    'g06-person',
+  );
+  await createEvent(
+    guest,
+    {
+      ...eventDraft,
+      recipientIds: ['1'],
+      primaryRecipientId: '1',
+      defaultBudget: 500000,
+    },
+    'g06-event',
+  );
+  const [event] = await listOccurrencesBetween(guest, '2026-12-20', '2026-12-20');
+  const scheduled = new Set<string>();
+  await saveReminderRules(
+    guest,
+    event.eventId,
+    [{ daysBefore: 1, reminderTime: '09:00', isEnabled: true }],
+    {
+      now: new Date('2026-12-15T00:00:00Z'),
+      scheduler: {
+        async ensureScheduled(key) {
+          scheduled.add(key);
+          return true;
+        },
+        async cancelScheduled(key) {
+          scheduled.delete(key);
+          return true;
+        },
+      },
+    },
+  );
+  expect(scheduled.size).toBe(1);
+  await createCollectionIdea(
+    guest,
+    {
+      recipientId: '1',
+      occurrenceId: event.id,
+      name: 'Sách',
+      category: null,
+      estimatedVnd: 500000,
+      productUrl: null,
+      note: null,
+    },
+    'g06-idea',
+  );
+  const usage = { recipient: 1, event: 1, reminder: 1, idea: 1 };
+  expect(await getTrialUsage()).toEqual(usage);
+  const account = await linkGuestProfile('106', guest);
+  const [gift] = (await loadGiftBook(account)).gifts;
+  const date = '2026-12-20';
+  await transitionGift(account, gift.id, { to: 'SELECTED', date });
+  const purchase = { to: 'PURCHASED' as const, date, amountVnd: 450000 };
+  await transitionGift(account, gift.id, purchase);
+  await transitionGift(account, gift.id, purchase);
+  await transitionGift(account, gift.id, { to: 'GIVEN', date });
+  const reopened = await openAccountProfile('106');
+  expect(await listGivenGifts(reopened, '1')).toMatchObject([
+    { pricesByCurrency: { VND: '45000000' } },
+  ]);
+  expect(
+    await queryFirst(
+      reopened,
+      "SELECT actual_spend_x100 FROM v_occurrence_spend WHERE occurrence_id=? AND currency='VND'",
+      [event.id],
+    ),
+  ).toEqual({ actual_spend_x100: 45000000 });
+  expect(
+    await queryFirst(
+      reopened,
+      "SELECT actual_spend_x100 FROM v_annual_spend WHERE scope_year=2026 AND currency='VND'",
+    ),
+  ).toEqual({ actual_spend_x100: 45000000 });
+  expect(
+    await queryFirst(
+      reopened,
+      'SELECT local_notification_id FROM notification_schedules WHERE occurrence_id=?',
+      [event.id],
+    ),
+  ).toEqual({ local_notification_id: [...scheduled][0] });
+  expect(await getTrialUsage()).toEqual(usage);
+}, 60000);
+
 test('event created offline keeps all 64-bit links when changing the date and retries the same result', async () => {
   const profile = await openGuestProfile();
   const f = event12Fixture;

@@ -38,8 +38,6 @@ app:
     model: ${GEMINI_MODEL:}
     allow-fallback: ${GIFT_AI_ALLOW_FALLBACK:false}
     verified-urls: ${GIFT_AI_VERIFIED_URLS:}
-    input-cents-per-million: ${GEMINI_INPUT_CENTS_PER_MILLION:0}
-    output-cents-per-million: ${GEMINI_OUTPUT_CENTS_PER_MILLION:0}
   jwt:
     secret: ${JWT_SECRET}
     issuer: ${JWT_ISSUER:app-backend}

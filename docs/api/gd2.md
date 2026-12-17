@@ -2,6 +2,12 @@
 
 [OpenAPI v2](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml) dùng tiền tố HTTP `/api/v1`. Từ #19, `GET /ai/quota` và 12 thao tác quản trị có controller và được đánh dấu `implemented`. #17 và #18 đã triển khai gửi yêu cầu gợi ý, đọc lịch sử, lấy thêm ứng viên và gửi phản hồi. Xem [phạm vi đã chạy trong GĐ1](README.md#phạm-vi-http-và-sqlite-trong-gđ1).
 
+## Bản triển khai mobile-cloud
+
+Theo [phân chia dữ liệu GĐ2](https://github.com/Khangvu345/app-f5/issues/9), app đọc và ghi người nhận, sự kiện, dịp, quà, chi tiêu, ngân sách và lịch nhắc bằng SQLite trên máy. Với `SPRING_PROFILES_ACTIVE=mobile-cloud`, backend tắt các API `/recipients`, `/gifts` và các đường dẫn con, kể cả chi tiêu. Các API tài khoản, hạn mức, danh mục và AI vẫn dùng PostgreSQL.
+
+Flyway V13.1 chỉ chạy với profile này. Migration khóa và kiểm tra 13 bảng, 3 cột liên kết AI rồi mới bỏ các đối tượng dành cho điện thoại. Nếu còn bản ghi, liên kết cũ hoặc phụ thuộc ngoài dự kiến, giao dịch bị hủy. Khi đó cần kiểm tra dữ liệu với nhóm trước khi chạy lại. Migration không chuyển dữ liệu sang SQLite. Giữ profile này cho các lần triển khai tiếp theo trên cùng database. Các môi trường dùng CRUD cũ cần database riêng và không bật profile này.
+
 ## Quyền của người dùng
 
 Khách chưa đăng nhập. FREE và PREMIUM là hai gói của tài khoản thường (`role=USER`). **ADMIN chỉ có UC-16, bất kể `planType`.** Đây là quy tắc thiết kế của v2, cần kiểm thử trên bản triển khai.

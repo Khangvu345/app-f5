@@ -36,7 +36,7 @@ class GiftSuggestionRepository {
         for (var p : candidates) {
             if (picked.contains(p.productId())) continue;
             rows.add(row(requestId, p, 1 + extra / 10, 1 + extra % 10,
-                    "Sản phẩm trong ngân sách, có nơi mua trong danh mục.", null));
+                    p.reason(""), caution));
             extra++;
         }
         jdbc.batchUpdate("""

@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 import com.example.backend.aiops.AiOperationsDtos.Operation;
 import com.example.backend.aiops.AiOperationsService;
 import com.example.backend.common.ApiException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,13 +26,15 @@ public class ProductCatalogService {
     private static final Set<String> PRODUCT_FIELDS = Set.of("title", "priceVnd", "purchaseUrl", "storeAddress",
             "imageUrl", "category", "description", "tags");
 
+    private final ApplicationEventPublisher events;
     private final ProductCatalogRepository products;
     private final AiOperationsService operations;
     private final TransactionTemplate transaction;
     private final TransactionTemplate catalogRead;
 
     ProductCatalogService(ProductCatalogRepository products, AiOperationsService operations,
-                          PlatformTransactionManager manager) {
+                          PlatformTransactionManager manager, ApplicationEventPublisher events) {
+        this.events = events;
         this.products = products;
         this.operations = operations;
         this.transaction = new TransactionTemplate(manager);
@@ -65,6 +68,7 @@ public class ProductCatalogService {
             ProductFields fields = readFields(request, new ProductFields(null, 0, null, null, null, null, null, null));
             long id = products.createProduct();
             AdminProduct created = products.insertVersion(id, 1, true, products.nextVersion(), fields);
+            events.publishEvent(created);
             operations.recordProductSuccess(Operation.PRODUCT_CREATE, id, created.catalogVersion());
             return created;
         });
@@ -130,6 +134,7 @@ public class ProductCatalogService {
         long version = current.version() + 1;
         AdminProduct updated = products.insertVersion(id, version, active, products.nextVersion(), fields);
         products.setCurrentVersion(id, version);
+        events.publishEvent(updated);
         return updated;
     }
 

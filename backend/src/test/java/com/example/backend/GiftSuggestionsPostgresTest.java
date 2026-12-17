@@ -12,10 +12,10 @@ import tools.jackson.databind.JsonNode;
 
 import com.example.backend.ai.GiftAiProperties;
 import com.example.backend.catalog.DemoCatalog;
+import com.example.backend.catalog.ProductCatalogService;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
@@ -27,12 +27,14 @@ import static org.springframework.http.HttpMethod.GET;
 
 @EnabledIfEnvironmentVariable(named = "GIFTMATE_TEST_POSTGRES_PORT", matches = "[0-9]+")
 class GiftSuggestionsPostgresTest extends PostgresTestSupport {
+    private static final String PURCHASE_URL = "https://shop.test/nib?ref=demo&item=42";
+
     @TestConfiguration
     static class Demo {
         @Bean
         @Primary
         GiftAiProperties demoAi() {
-            return new GiftAiProperties("", "", true, Set.of(), BigDecimal.ZERO, BigDecimal.ZERO, false);
+            return new GiftAiProperties("", "", true, Set.of(PURCHASE_URL), false);
         }
     }
 
@@ -85,8 +87,68 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
             assertThat(next.path("suggestions").path(0).path("productId").asString()).isEqualTo("2");
             assertThat(next.path("catalogVersion").asString()).isEqualTo("33");
             send(http, token, UUID.randomUUID().toString(), criteria, 429);
+            // Even at zero quota, the old key replays version 32 and its original quota snapshot.
+            assertThat(send(http, token, key, criteria, 200)).isEqualTo(first);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_suggestions WHERE result_page=0", Integer.class)).isEqualTo(6);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_requests WHERE quota_consumed", Integer.class)).isEqualTo(2);
+        }, Demo.class);
+    }
+
+    @Test
+    void returnsOnlyVerifiedSourcesAndGroundsEachReasonRegardlessOfTagOrder() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var token = register(http);
+            var catalog = app.getBean(ProductCatalogService.class);
+            var json = app.getBean(tools.jackson.databind.ObjectMapper.class);
+            // D03, D05. Không có mô tả, mỗi món chỉ có một cách mua.
+            var online = catalog.create(json.valueToTree(Map.of("title", "Ngòi bút Kakimori", "priceVnd", 450000,
+                    "purchaseUrl", PURCHASE_URL, "imageUrl", "https://shop.test/broken.jpg",
+                    "tags", new String[]{"viết tay"})));
+            var local = catalog.create(json.valueToTree(Map.of("title", "Sổ điểm", "priceVnd", 300000,
+                    "storeAddress", "40 Nguyễn Huệ", "tags", new String[]{"Giáo viên"})));
+            var near = catalog.create(json.valueToTree(Map.of("title", "Túi vải", "priceVnd", 500000,
+                    "storeAddress", "12 Lê Lợi")));
+            catalog.create(json.valueToTree(Map.of("title", "Bút", "priceVnd", 400000,
+                    "purchaseUrl", PURCHASE_URL + "&other=1", "tags", new String[]{"viết tay"})));
+            catalog.create(json.valueToTree(Map.of("title", "Bình cà phê", "priceVnd", 410000,
+                    "storeAddress", "12 Lê Lợi", "tags", new String[]{"viết tay", "cà phê"})));
+            catalog.create(json.valueToTree(Map.of("title", "Cặp da", "priceVnd", 500001,
+                    "storeAddress", "12 Lê Lợi", "tags", new String[]{"giáo viên"})));
+
+            var first = Map.of("occasion", "Tết", "budgetMin", 300000, "budgetMax", 500000,
+                    "interests", new String[]{"Viết  tay", "Vẽ", "VIẾT TAY", "Cà phê"},
+                    "occupations", new String[]{"Giáo viên", "Biên dịch", "GIÁO VIÊN"},
+                    "avoid", new String[]{"CÀ   PHÊ"});
+            var reordered = Map.of("occasion", "Tết", "budgetMin", 300000, "budgetMax", 500000,
+                    "interests", new String[]{"vẽ", "viết tay"},
+                    "occupations", new String[]{"biên dịch", "giáo viên"}, "avoid", new String[]{"cà phê"});
+            var key = UUID.randomUUID().toString();
+            var result = send(http, token, key, first, 200);
+            // R02. Kiểm tra cả khóa gửi lại và thứ tự của lần xếp hạng độc lập.
+            assertThat(send(http, token, key, reordered, 200)).isEqualTo(result);
+            var next = send(http, token, UUID.randomUUID().toString(), reordered, 200);
+            assertThat(next.path("requestId")).isNotEqualTo(result.path("requestId"));
+            var sources = java.util.List.of(online, local, near);
+            var reasons = java.util.List.of("viết tay", "giáo viên", "");
+            for (var response : java.util.List.of(result, next)) {
+                var gifts = response.path("suggestions");
+                assertThat(gifts.size()).isEqualTo(sources.size());
+                for (int i = 0; i < gifts.size(); i++) {
+                    var gift = gifts.path(i);
+                    var source = sources.get(i);
+                    assertThat(gift.path("productId").asString()).isEqualTo(source.productId());
+                    assertThat(gift.path("productVersion").asLong()).isEqualTo(source.version());
+                    assertThat(gift.path("title").asString()).isEqualTo(source.title());
+                    assertThat(gift.path("priceVnd").asLong()).isEqualTo(source.priceVnd());
+                    assertThat(gift.path("purchaseUrl").asString(null)).isEqualTo(source.purchaseUrl());
+                    assertThat(gift.path("storeAddress").asString(null)).isEqualTo(source.storeAddress());
+                    assertThat(gift.path("imageUrl").asString(null)).isEqualTo(source.imageUrl());
+                    assertThat(gift.path("reason").asString()).isEqualTo(reasons.get(i).isEmpty()
+                            ? "Trong ngân sách đã chọn và có nơi mua trong danh mục."
+                            : "Phù hợp với tiêu chí “" + reasons.get(i) + "” và nằm trong ngân sách đã chọn.");
+                }
+            }
         }, Demo.class);
     }
 
@@ -194,8 +256,55 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
         @Bean
         @Primary
         GiftAiProperties catalogAi() {
-            return new GiftAiProperties("", "", true, Set.of(), BigDecimal.ZERO, BigDecimal.ZERO, true);
+            return new GiftAiProperties("", "", true, Set.of(), true);
         }
+    }
+
+    @Test
+    void upgradesOriginalCatalogOnceAndLeavesAdminAndHistoryIntact() {
+        withProfiles("fresh", new String[]{"mobile-cloud"}, app -> {
+            var jdbc = app.getBean(JdbcTemplate.class);
+            var demo = app.getBean(DemoCatalog.class);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM catalog_embeddings WHERE passage IS NULL AND octet_length(embedding)=384
+                    """, Integer.class)).isEqualTo(1000);
+            String count = """
+                    SELECT count(*) FROM catalog_products p JOIN catalog_product_versions v
+                    ON (p.id,p.current_version)=(v.product_id,v.version)
+                    WHERE v.description=v.gift_profile->>'description'
+                      AND jsonb_array_length(v.gift_profile->'purpose')>0
+                    """;
+            assertThat(jdbc.queryForObject(count, Integer.class)).isEqualTo(1000);
+            // Reproduce the original catalog before the enrichment, including one manual edit.
+            jdbc.update("UPDATE catalog_product_versions SET description=NULL, gift_profile=NULL");
+            jdbc.update("UPDATE catalog_product_versions SET title='Admin item' WHERE product_id=1");
+            demo.run(null);
+            demo.run(null);
+            assertThat(jdbc.queryForObject(count, Integer.class)).isEqualTo(999);
+            assertThat(jdbc.queryForObject("SELECT version FROM product_catalog_state", Long.class)).isEqualTo(1999);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog_products", Integer.class)).isEqualTo(1000);
+            assertThat(jdbc.queryForObject("""
+                    SELECT count(*) FROM catalog_product_versions WHERE version=1
+                        AND gift_profile IS NULL AND description IS NULL
+                    """, Integer.class)).isEqualTo(1000);
+            assertThat(jdbc.queryForObject("SELECT title FROM catalog_product_versions WHERE product_id=1",
+                    String.class)).isEqualTo("Admin item");
+            assertThat(jdbc.queryForObject("""
+                    SELECT gift_profile->>'kind' FROM catalog_product_versions WHERE product_id=17 AND version=2
+                    """, String.class)).isEqualTo("Áo thể thao");
+            // Restore the previous editorial profile for one product, as on the deployed database.
+            jdbc.update("UPDATE catalog_product_versions SET gift_profile=gift_profile - 'storeFacts' "
+                    + "WHERE product_id=7 AND version=2");
+            demo.run(null);
+            demo.run(null);
+            assertThat(jdbc.queryForObject("SELECT version FROM product_catalog_state", Long.class)).isEqualTo(2000);
+            assertThat(jdbc.queryForObject("""
+                    SELECT gift_profile->>'storeFacts' FROM catalog_product_versions WHERE product_id=7 AND version=3
+                    """, String.class)).contains("700W");
+            assertThat(jdbc.queryForObject("""
+                    SELECT gift_profile->>'storeFacts' FROM catalog_product_versions WHERE product_id=7 AND version=2
+                    """, String.class)).isNull();
+        }, LargeDemo.class);
     }
 
     @Test
@@ -224,6 +333,78 @@ class GiftSuggestionsPostgresTest extends PostgresTestSupport {
                 assertThat(product.path("imageUrl").asString()).startsWith("https://");
             }
         }, LargeDemo.class);
+    }
+
+    @Test
+    void rejectsInvalidCatalogPricesAndRechecksTheBudgetAfterAnAdminEdit() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var token = register(http);
+            var catalog = app.getBean(ProductCatalogService.class);
+            var json = app.getBean(tools.jackson.databind.ObjectMapper.class);
+            var jdbc = app.getBean(JdbcTemplate.class);
+            // D02. Không cho dữ liệu sai lọt vào phiên bản danh mục.
+            for (String price : new String[]{"", ",\"priceVnd\":null", ",\"priceVnd\":-1",
+                    ",\"priceVnd\":1.5", ",\"priceVnd\":\"450000\""}) {
+                var invalid = json.readTree("{\"title\":\"Sách\",\"storeAddress\":\"12 Lê Lợi\"" + price + "}");
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> catalog.create(invalid))
+                        .isInstanceOf(com.example.backend.common.ApiException.class);
+            }
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog_products", Integer.class)).isZero();
+            var item = catalog.create(json.valueToTree(Map.of("title", "Sách", "priceVnd", 450000,
+                    "storeAddress", "12 Lê Lợi", "tags", new String[]{"đọc sách"})));
+            var request = Map.of("occasion", "Sinh nhật", "relationship", "Bạn bè",
+                    "interests", new String[]{"đọc sách"}, "budgetMin", 300000, "budgetMax", 500000);
+            var key = UUID.randomUUID().toString();
+            var first = send(http, token, key, request, 200);
+            assertThat(first.path("suggestions").path(0).path("productId").asString()).isEqualTo(item.productId());
+            assertThat(first.path("suggestions").path(0).path("priceVnd").asInt()).isEqualTo(450000);
+            var edited = catalog.update(Long.parseLong(item.productId()),
+                    json.valueToTree(Map.of("expectedVersion", item.version(), "priceVnd", 550000)));
+            assertThat(send(http, token, key, request, 200)).isEqualTo(first);
+            var later = send(http, token, UUID.randomUUID().toString(), request, 200);
+            assertThat(later.path("requestId")).isNotEqualTo(first.path("requestId"));
+            assertThat(later.path("catalogVersion").asString()).isEqualTo(edited.catalogVersion());
+            assertThat(later.path("status").asString()).isEqualTo("EMPTY");
+            assertThat(later.path("suggestions").size()).isZero();
+            assertThat(later.path("quota").path("requestsRemainingToday").asInt()).isEqualTo(1);
+        }, Demo.class);
+    }
+
+    @Test
+    void threeIndependentFallbackRequestsKeepTheSameFiveSources() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var token = register(http);
+            var jdbc = app.getBean(JdbcTemplate.class);
+            jdbc.update("UPDATE public.user_settings SET plan_type = 'PREMIUM'");
+            var catalog = app.getBean(ProductCatalogService.class);
+            var json = app.getBean(tools.jackson.databind.ObjectMapper.class);
+            var sources = new java.util.HashSet<String>();
+            for (int i = 1; i <= 5; i++) {
+                var item = catalog.create(json.valueToTree(Map.of("title", "Sách " + i, "priceVnd", 300000 + i,
+                        "storeAddress", "12 Lê Lợi", "tags", new String[]{"đọc sách"})));
+                sources.add(item.productId());
+            }
+            var requests = new java.util.HashSet<String>();
+            for (int run = 0; run < 3; run++) {
+                var response = send(http, token, UUID.randomUUID().toString(), Map.of("occasion", "Sinh nhật",
+                        "relationship", "Bạn bè", "interests", new String[]{"đọc sách"},
+                        "budgetMin", 300000, "budgetMax", 500000), 200);
+                requests.add(response.path("requestId").asString());
+                assertThat(response.path("catalogVersion").asString()).isEqualTo("5");
+                var ids = new java.util.HashSet<String>();
+                for (var gift : response.path("suggestions")) {
+                    ids.add(gift.path("productId").asString());
+                    assertThat(gift.path("productVersion").asInt()).isOne();
+                    assertThat(gift.path("caution").asString()).contains("dự phòng");
+                }
+                assertThat(ids).isEqualTo(sources);
+            }
+            assertThat(requests).hasSize(3);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_operation_logs WHERE operation='AI_FALLBACK'",
+                    Integer.class)).isEqualTo(3);
+        }, Demo.class);
     }
 
     private String seed() {

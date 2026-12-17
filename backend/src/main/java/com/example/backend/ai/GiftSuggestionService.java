@@ -45,28 +45,33 @@ class GiftSuggestionService {
     }
 
     Result suggest(long userId, UUID key, GiftCriteria criteria) {
-        var selection = retrieval.search(criteria);
         String hash = criteria.fingerprint(mapper);
-        var held = accounting.begin(userId, key, hash, ranker.model(), selection.version());
+        var start = accounting.beginWithCatalog(userId, key, hash, ranker.model(), () -> retrieval.load(criteria));
+        var held = start.reservation();
         if (held.status() != QUEUED) return read(userId, held);
 
         int limit = held.quota().suggestionsPerRequest();
+        List<GiftRetrieval.Candidate> products;
         Ranking ranked;
         try {
-            ranked = selection.products().isEmpty()
+            products = retrieval.rank(criteria, start.snapshot());
+            ranked = products.isEmpty()
                     ? new Ranking(List.of(), new Usage(0, 0, 0, false, null))
-                    : ranker.rank(criteria, selection.products().stream().limit(40).toList(), limit);
+                    : ranker.rank(criteria, GiftSearch.forRanking(products, limit), limit);
         } catch (RuntimeException failure) {
             accounting.finish(userId, held.requestId(), FAILED, 0, new Usage(0, 0, 0, false, "MODEL_ERROR"));
             throw unavailable();
         }
         int count = ranked.picks().size();
-        var status = selection.products().isEmpty() ? EMPTY : count == 0 ? FAILED : count < limit ? PARTIAL : GENERATED;
+        var status = products.isEmpty() ? EMPTY : count == 0 ? FAILED : count < limit ? PARTIAL : GENERATED;
         Reservation result;
         try {
             result = tx.execute(transaction -> {
                 var settled = accounting.finish(userId, held.requestId(), status, count, ranked.usage());
-                if (settled.quotaConsumed()) suggestions.save(held.requestId(), ranked, selection.products());
+                if (settled.quotaConsumed()) {
+                    suggestions.save(held.requestId(), ranked,
+                            GiftSearch.replacements(products, ranked, limit));
+                }
                 return settled;
             });
         } catch (RuntimeException failure) {

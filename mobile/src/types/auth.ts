@@ -1,8 +1,13 @@
-// NOTE: these shapes are a proposal. Align them with the backend contract in Phase 2.
+import type { LocalProfile } from './local-storage';
+
 export interface User {
   id: string;
-  email: string;
-  fullName: string;
+  email: string | null;
+  displayName: string;
+  role?: 'USER' | 'ADMIN';
+  status?: 'ACTIVE' | 'DISABLED' | 'DELETED';
+  planType: 'FREE' | 'PREMIUM';
+  canDeleteWithPassword?: boolean;
 }
 
 export interface LoginPayload {
@@ -11,10 +16,22 @@ export interface LoginPayload {
 }
 
 export interface RegisterPayload extends LoginPayload {
-  fullName: string;
+  displayName: string;
 }
 
 export interface AuthResponse {
   accessToken: string;
+  refreshToken: string;
+  tokenType: 'Bearer';
+  expiresIn: number;
   user: User;
+}
+
+export interface StoredSession {
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt: number;
+  user: User;
+  pendingLink: boolean;
+  pendingSource: LocalProfile | null;
 }

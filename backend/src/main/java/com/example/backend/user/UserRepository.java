@@ -11,8 +11,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByEmail(String email);
 
-    @Query("select u.role from User u where u.id = :id and u.status = 'ACTIVE'")
-    Optional<String> findActiveRole(long id);
+    interface ActiveSession {
+        String getRole();
+        long getResetVersion();
+    }
+
+    @Query("""
+            select u.role as role, u.resetVersion as resetVersion from User u
+            where u.id = :id and u.status = 'ACTIVE'
+            """)
+    Optional<ActiveSession> findActiveSession(long id);
 
     @Query("""
             select u from User u left join fetch u.settings s

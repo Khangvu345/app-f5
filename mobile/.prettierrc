@@ -10,6 +10,7 @@
     {
       "files": [
         "src/features/admin/**/*.{ts,tsx}",
+        "src/features/password-reset/**/*.{ts,tsx}",
         "src/services/api/admin.api.ts",
         "src/types/admin.ts",
         "src/components/ui/SearchBar.tsx"

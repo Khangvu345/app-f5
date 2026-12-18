@@ -6,6 +6,7 @@ import java.util.List;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -42,6 +43,8 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/forgot-password",
+                                "/api/v1/auth/reset-password").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/oauth/google/config").permitAll()
                         .requestMatchers("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/oauth/*", "/api/v1/auth/refresh", "/api/v1/users/deletion-status").permitAll()
                         .requestMatchers("/swagger-ui/**", "/openapi/**", "/swagger-ui.html", "/v3/api-docs/swagger-config").permitAll()
@@ -68,8 +71,15 @@ public class SecurityConfig {
                                 throw new org.springframework.security.oauth2.server.resource.InvalidBearerTokenException(
                                         "Invalid subject");
                             }
-                            String role = users.findActiveRole(id)
+                            var session = users.findActiveSession(id)
                                     .orElseThrow(() -> new DisabledException("Inactive account"));
+                            // JWT đã cấp trước V15 thuộc phiên bản 0.
+                            Number version = token.getClaim("rv");
+                            long issued = version == null ? 0 : version.longValue();
+                            if (issued != session.getResetVersion()) {
+                                throw new InvalidBearerTokenException("Session revoked");
+                            }
+                            String role = session.getRole();
                             return new JwtAuthenticationToken(token, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
                         })));
         return http.build();

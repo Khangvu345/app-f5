@@ -3,6 +3,10 @@
 Module xử lý đăng ký, đăng nhập và cấp access token. Bắt đầu từ [code auth](../../../src/main/java/com/example/backend/auth/). Xem [backend README](../../../README.md) để chạy ứng dụng và thử API.
 
 ## Hiện trạng
+- [Khôi phục mật khẩu qua email](../../../../docs/api/password-reset.md) nằm trong `auth/reset`.
+  Mỗi tài khoản có một mã hiệu lực ở PostgreSQL. Chỉ lưu HMAC, không lưu mã rõ.
+  Khi đặt lại thành công, tăng `reset_version` và thu hồi refresh token trong cùng giao dịch.
+  JWT không có claim `rv` được xem là phiên bản 0 để giữ phiên trước V15.
 - Đăng ký, đăng nhập và refresh trả access token, refresh token cùng thông tin user. Refresh token được lưu dạng hash, xoay một lần khi refresh và có hạn 30 ngày. Logout thu hồi refresh token gửi kèm của tài khoản; access token còn hiệu lực đến hết hạn.
 - Auth dùng dữ liệu tài khoản của [module user](../user/README.md). Khi sửa thông tin user trong phản hồi hoặc cấu trúc token, kiểm tra cả nơi mobile sử dụng.
 - Khi thay đổi xử lý lỗi, đối chiếu mã lỗi, HTTP status và quy ước lỗi trong [CONVENTIONS.md](../../../CONVENTIONS.md).

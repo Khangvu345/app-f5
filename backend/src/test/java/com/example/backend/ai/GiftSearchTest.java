@@ -45,9 +45,26 @@ class GiftSearchTest {
         var ranked = new GiftSearch(query("đọc sách", List.of())).rank(eligible);
         var direct = ranked.stream().filter(p -> !p.matches().isEmpty()).toList();
         assertThat(direct).hasSizeGreaterThanOrEqualTo(5);
-        assertThat(GiftSearch.forRanking(ranked, 5)).containsExactlyElementsOf(direct.stream().limit(40).toList());
+        assertThat(GiftSearch.forRanking(ranked, 5, "Sinh nhật")).containsExactlyElementsOf(direct.stream().limit(40).toList());
         var sparse = List.of(direct.getFirst(), ranked.stream().filter(p -> p.matches().isEmpty()).findFirst().orElseThrow());
-        assertThat(GiftSearch.forRanking(sparse, 2)).containsExactlyElementsOf(sparse);
+        assertThat(GiftSearch.forRanking(sparse, 2, "Sinh nhật")).containsExactlyElementsOf(sparse);
+    }
+
+    @Test
+    void offersGraduationAlternativesWithoutInventingMusicEvidenceOrRepeatingHeadphones() throws IOException {
+        var criteria = new GiftCriteria("Tốt nghiệp", 250000, 500000, 23, "Bạn bè",
+                List.of("âm nhạc"), List.of(), List.of("tai nghe"), "Đã tặng tai nghe, tránh lặp lại.");
+        var eligible = catalog().stream().filter(p -> p.priceVnd() >= criteria.budgetMin()
+                && p.priceVnd() <= criteria.budgetMax()).toList();
+        var ranked = new GiftSearch(criteria).rank(eligible);
+        var direct = ranked.stream().filter(p -> !p.matches().isEmpty()).toList();
+        assertThat(direct.size()).isBetween(5, 39);
+        var options = GiftSearch.forRanking(ranked, 5, criteria.occasion());
+        assertThat(options).startsWith(direct.toArray(Candidate[]::new)).doesNotHaveDuplicates()
+                .hasSizeLessThanOrEqualTo(40).noneMatch(p -> GiftSearch.fold(p.title()).contains("tai nghe"));
+        assertThat(options.subList(direct.size(), options.size())).hasSizeGreaterThanOrEqualTo(2)
+                .allMatch(p -> p.matches().isEmpty() && p.profile().occasions().contains("tốt nghiệp")
+                        && !p.reason("âm nhạc").contains("Khớp tiêu chí"));
     }
 
     @Test

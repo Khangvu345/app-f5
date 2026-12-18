@@ -12,7 +12,7 @@ Các kết quả dưới đây ghi rõ tầng kiểm thử. Chỉ nhóm nghiệm
 | F02 | Đạt tự động | Trần 500.000, bỏ trống sàn cho ra 0. Không gửi tuổi nếu thiếu năm sinh. Có thể bỏ toàn bộ thẻ. |
 | D01 | Đạt tự động | Khoảng 300.000–500.000 nhận cả hai biên, loại 299.999 và 500.001. |
 | D02 | Đạt tự động | Từ chối giá thiếu, null, âm, số thập phân và chuỗi. Danh mục vẫn rỗng sau năm lần thử. |
-| D03 | Đã đối chiếu [1.000 link mua trực tiếp](link-mua-1000.csv). Đã mở đúng sản phẩm 234 trên Redmi. | API phân biệt chỉ có địa chỉ và chỉ có URL được duyệt. Cả 1.000 trang khớp sản phẩm, 48 báo hết hàng. Lan Anh dùng link bán lẻ. Tiêu chí affiliate gốc của #20 chưa được kiểm tra. |
+| D03 | Đạt 2/2 ngày 18/12 | [Mã 234 mở đúng trang bán lẻ, mã 1 hiển thị đúng địa chỉ](#d03-kiểm-tra-hai-cách-mua). |
 | D04 | Đạt tự động | Loại món thiếu cả hai cách mua, URL sai, URL giả và URL bị đổi tham số nếu không có địa chỉ hợp lệ. |
 | D05 | Đạt tự động | Tên trống bị loại. Thiếu mô tả vẫn có kết quả. Ảnh thiếu hoặc lỗi dùng hình thay thế và thử lại khi thay URL. |
 | D06 | Đạt tự động | Sau khi đổi giá 450.000 lên 550.000, yêu cầu mới ở trần 500.000 trả EMPTY, không tiêu thêm lượt. Gửi lại cùng khóa giữ kết quả gốc. |
@@ -34,6 +34,19 @@ Bằng chứng nằm trong [kiểm thử API](../../../backend/src/test/java/com
 | G16 | Đã kiểm tra hai ghi chú khác nhau, API, log và màn Admin trên Redmi. | Đối chiếu lại trên bản ghép cuối. |
 | G17 | Đã kiểm tra bỏ thẻ, hủy, phản hồi muộn và gửi lại từ form trên Redmi. | Cần thử tay toàn bộ giao diện bản cuối. |
 
+## D03 kiểm tra hai cách mua
+
+**Đạt 2/2 ngày 18/12/2026.** Theo [xác nhận của Khang](https://github.com/Khangvu345/app-f5/pull/67#issuecomment-7838171712) và [#20](https://github.com/Khangvu345/app-f5/issues/20), link bán lẻ trực tiếp được chấp nhận, không yêu cầu affiliate. Kiểm tra thẻ sản phẩm tại [c55a81d](https://github.com/Khangvu345/app-f5/commit/c55a81dbdbd08662639502abcab987274d2d5b4c) bằng hai phản hồi API mẫu từ **hai danh mục riêng**.
+
+| Trường hợp | Nguồn | Kết quả |
+| --- | --- | --- |
+| Chỉ có link bán lẻ | [Danh mục 1000, mã 234](examples/12-suggestions-1000-200.json) · Kiến Trúc Nội Thất Tất Tần Tật Về Dự Án | Không có `storeAddress`. Bấm **Xem nơi mua** gọi `Linking.openURL` đúng một lần với [URL Artbook](https://artbook.com.vn/products/tat-tan-tat-ve-du-an-kien-truc-noi-that). Kiểm tra HTTP riêng trả 200, URL cuối giữ nguyên, tiêu đề trang khớp tên sách. |
+| Chỉ có địa chỉ | [Danh mục 32, mã 1](examples/11-suggestions-catalog-200.json) · Đèn kẹp sách | Không có `purchaseUrl`. Thẻ hiển thị đúng **FAHASA, 40 Nguyễn Huệ, TP.HCM** theo [dữ liệu mẫu](../../../backend/src/main/resources/db/setup/demo-gift-catalog.sql), không hiện nút **Xem nơi mua** hoặc liên kết. |
+
+Trên Redmi 2201117TG, Android 13, Expo Go tại [c582fe8](https://github.com/Khangvu345/app-f5/commit/c582fe8061a4ae58ada56b2efe8bd8394d2d9ade) ngày 16/12, Mi Browser đã mở đúng trang sách mã 234. [SourceProductCard](../../../mobile/src/features/ai-gifts/components/SourceProductCard.tsx) không đổi giữa hai SHA. Lần đối chiếu ngày 18/12 dùng Jest với `Linking.openURL` giả lập và kiểm tra trang bán riêng. Trường hợp địa chỉ được xác minh trên giao diện kiểm thử, chưa chạy lại trên điện thoại.
+
+Từ `mobile`, chạy `node node_modules/jest/bin/jest.js --runInBand --testTimeout=90000 'D03Evidence|SourceProductCard'` với Node 24.14.0. Đạt 5/5 bài trong 2 bộ, gồm [hai ca D03](../../../mobile/src/features/ai-gifts/components/D03Evidence.test.tsx) dùng dữ liệu trên. TypeScript đạt. Kết quả D03 này thay cho trạng thái chờ affiliate của các lần trước.
+
 ## Kiểm thử trên Redmi ngày 16/12/2026
 
 PR #57 tại [c582fe8](https://github.com/Khangvu345/app-f5/commit/c582fe8061a4ae58ada56b2efe8bd8394d2d9ade), Redmi 2201117TG, Android 13, Expo Go 58.0.7. Backend trên laptop qua USB, JAR của 2211bfc cập nhật tài nguyên danh mục theo c582fe8, PostgreSQL 18 tạm. Các mã bên dưới thuộc DB riêng của lượt thử điện thoại.
@@ -51,7 +64,7 @@ Bản sao mobile có tên SQLite và khóa phiên riêng. Mã kiểm thử gọi
 
 - **G16.** Dùng tên, ghi chú hồ sơ và lời nhắn AI giả khác nhau. Yêu cầu có lời nhắn AI, không có tên và ghi chú riêng. Không thấy dữ liệu riêng trong phản hồi, bảng yêu cầu, gợi ý, log máy chủ hay API Admin của bốn yêu cầu. Đã mở màn Admin trên Redmi, nhật ký số 3 của yêu cầu 2 không hiển thị ba chuỗi thử.
 - **G17.** Bỏ sở thích du lịch ở lượt này, hồ sơ vẫn giữ cả hai sở thích. Cố ý bỏ phản hồi sau khi backend xử lý yêu cầu 1. Thử lại cùng khóa trả cùng mã và ba sản phẩm, chỉ trừ một lượt. Hủy yêu cầu 2 sau 800 ms giữ form 300.000–450.000 đồng, không hiện kết quả muộn. Backend vẫn tạo xong và tính lượt thứ hai. Hủy trên máy không bảo đảm hoàn lượt khi máy chủ đã nhận yêu cầu.
-- **D03.** Bấm Xem nơi mua trên sản phẩm 234. Mi Browser mở [Artbook](https://artbook.com.vn/products/tat-tan-tat-ve-du-an-kien-truc-noi-that), đúng sách Kiến Trúc Nội Thất – Tất Tần Tật Về Dự Án, 500.000 đồng, có nút thêm vào giỏ. Chưa có link affiliate thật. Cần nhóm quyết định tiêu chí thay thế. Không tính D03 đạt theo tiêu chí gốc.
+- **D03.** Bấm Xem nơi mua trên sản phẩm 234. Mi Browser mở [Artbook](https://artbook.com.vn/products/tat-tan-tat-ve-du-an-kien-truc-noi-that), đúng sách Kiến Trúc Nội Thất – Tất Tần Tật Về Dự Án, 500.000 đồng, có nút thêm vào giỏ. Ngày 18/12, nhóm chốt dùng link bán lẻ trực tiếp.
 
 
 ## Gemini thật trên bản ghép 2211bfc
@@ -91,4 +104,4 @@ Cả bốn lượt có trạng thái GENERATED. Công cụ check-r06.mjs xác nh
 
 - Backend dùng JDK 25, Gradle 9.7.0 và PostgreSQL 18 tạm cách ly mạng. Chạy `gradle --offline --no-daemon --max-workers=2 openApiValidate openApiGenerate generateMobileApi test bootJar` với hai biến kiểm thử PostgreSQL theo README. JUnit đạt 78/78 trong 17 bộ, không bỏ qua. Đã tạo JAR.
 - Mobile dùng Node 24.14.0. Đối chiếu 275 tệp của bản sao LF với commit. TypeScript, ESLint và Prettier đạt. Chạy `node node_modules/jest/bin/jest.js --runInBand --silent` đạt 270/270 trong 47 bộ. Kiểm tra nhanh công cụ R06 bằng bốn tình huống giả lập đạt 4/4.
-- 11/12 ca của Lan Anh đạt ở tầng tự động hoặc API sau khi bổ sung R06. D03 còn thiếu liên kết affiliate thật. G05–G07, G11, G16 và G17 được ghi riêng ở bảng phía trên.
+- Tại thời điểm kiểm tra bản ghép, 11/12 ca của Lan Anh đạt ở tầng tự động hoặc API sau khi bổ sung R06. Ngày 18/12, [D03 đạt cả hai trường hợp](#d03-kiểm-tra-hai-cách-mua) theo tiêu chí mới. G05–G07, G11, G16 và G17 được ghi riêng ở bảng phía trên.

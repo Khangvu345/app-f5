@@ -3,6 +3,8 @@ package com.example.backend.ai;
 import com.example.backend.catalog.ProductCatalogDtos.AdminProduct;
 import com.example.backend.common.ApiException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
@@ -78,6 +80,17 @@ class GiftRetrievalTest {
         var candidate = retrieval.eligible(new AdminProduct("4", 1, true, "9", "Sổ", 400000,
                 URL, null, null, null, null, List.of("Vẽ", "vẽ", "đọc sách", "biên dịch", "Giáo viên")), request);
         assertThat(candidate.matches()).containsExactlyInAnyOrder("vẽ", "đọc sách", "biên dịch", "giáo viên");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {3, 5, 7})
+    void asksGeminiForTheFullPlanLimitOnlyWhenEnoughGiftsFit(int limit) {
+        var ranker = new GeminiGiftRanker(settings, json);
+        var payload = json.readTree(ranker.payload(criteria, List.of(), limit));
+        String prompt = payload.path("contents").path(0).path("parts").path(0).path("text").asString();
+        assertThat(prompt)
+                .contains("Nếu có ít nhất %d món phù hợp, trả đúng %d món".formatted(limit, limit))
+                .contains("Nếu có ít hơn %d món phù hợp, trả tất cả các món phù hợp".formatted(limit));
     }
 
     @Test

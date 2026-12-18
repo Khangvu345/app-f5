@@ -1,0 +1,23 @@
+{
+  "requests": [
+    {
+      "request_id": 4,
+      "status": "GENERATED",
+      "model": "gemini-3.5-flash-lite",
+      "catalog_version": "1000",
+      "plan_type": "PREMIUM",
+      "suggestions_per_request": 5,
+      "fallback_used": false,
+      "error_code": null,
+      "token_input": 3866,
+      "token_output": 133,
+      "build_sha": "fa0d22f-local-03047bcc6129",
+      "created_at": "2026-12-18T11:54:10.871584+00:00",
+      "completed_at": "2026-12-18T11:54:14.340337+00:00"
+    }
+  ],
+  "events": [
+    "4 attempt=1 http=503 reason=HIGH_DEMAND retryMs=1139",
+    "4 attempt=2 http=200 recovered"
+  ]
+}

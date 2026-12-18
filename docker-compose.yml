@@ -1,6 +1,11 @@
+# GiftMate X01 • Dùng .env và volume của project Compose hiện tại.
+# Sao lưu DB trước khi nâng cấp. Không dùng down -v để xử lý lỗi migration.
+# docker compose up -d --build --wait db backend
+# docker compose run --rm --no-deps x01
 services:
   db:
-    image: postgres:18-alpine
+    image: &postgres postgres:18-alpine
+    stop_grace_period: 60s
     ports:
       - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
     environment:
@@ -11,18 +16,21 @@ services:
       # PostgreSQL 18
       - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-app} -d ${DB_NAME:-appdb}"]
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      start_period: 20s
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 12
 
   backend:
+    init: true
+    stop_grace_period: 45s
     build:
       context: ./backend
       dockerfile: Dockerfile
     ports:
       # KHÔNG bind localhost — điện thoại thật cần qua LAN
-      - "8080:8080"
+      - "${BACKEND_HOST_PORT:-8080}:8080"
     environment:
       DB_HOST: db
       DB_PORT: "5432"
@@ -30,6 +38,11 @@ services:
       DB_USER: ${DB_USER:-app}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is not set in .env}
       SERVER_PORT: "8080"
+      # mobile-cloud chỉ khi đã kiểm tra dữ liệu GĐ1. V13.1 không chuyển dữ liệu sang SQLite.
+      # FlywayHistoryConfig tự chọn lịch sử chuẩn hoặc auth-history.
+      SPRING_FLYWAY_ENABLED: "true"
+      SPRING_FLYWAY_CLEAN_DISABLED: "true"
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set in .env}
       JWT_ISSUER: ${JWT_ISSUER:-app-backend}
@@ -44,15 +57,16 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      test: ["CMD", "curl", "-fsS", "--max-time", "4", "http://127.0.0.1:8080/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 30s
+      start_period: 90s
+
   pgadmin:
     image: dpage/pgadmin4:latest
     ports:
-      - "127.0.0.1:5050:80"
+      - "127.0.0.1:${PGADMIN_HOST_PORT:-5050}:80"
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:?PGADMIN_EMAIL is not set in .env}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?PGADMIN_PASSWORD is not set in .env}
@@ -61,6 +75,58 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # Client tạm thời, chỉ đọc DB đang chạy. Không khởi tạo DB hoặc volume mới.
+  x01:
+    profiles: ["x01"]
+    image: *postgres
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGDATABASE: ${DB_NAME:-appdb}
+      PGUSER: ${DB_USER:-app}
+      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD is not set in .env}
+      PGCONNECT_TIMEOUT: "5"
+      PGOPTIONS: "-c default_transaction_read_only=on -c statement_timeout=15000"
+      ACTIVE_PROFILES: ${SPRING_PROFILES_ACTIVE:-}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        psql -X -v ON_ERROR_STOP=1 -v profiles="$$ACTIVE_PROFILES" <<'SQL'
+        SELECT current_database(), current_setting('transaction_read_only'), :'profiles' AS profiles;
+        SELECT version, script, success FROM public.flyway_schema_history ORDER BY installed_rank;
+        SQL
+        ok=$$(psql -XAt -v ON_ERROR_STOP=1 -v profiles="$$ACTIVE_PROFILES" <<'SQL'
+        WITH expected(version) AS (
+          SELECT generate_series(1,14)::text
+          UNION ALL
+          SELECT unnest(ARRAY['13.1','13.2','13.3'])
+          WHERE 'mobile-cloud' = ANY(string_to_array(replace(:'profiles',' ',''), ','))
+        )
+        SELECT NOT EXISTS (
+          SELECT version FROM expected EXCEPT
+          SELECT version FROM public.flyway_schema_history WHERE success
+        ) AND NOT EXISTS (
+          SELECT FROM public.flyway_schema_history WHERE NOT success
+        ) AND to_regclass('public.ai_price_versions') IS NOT NULL
+          AND to_regclass('public.ai_requests') IS NOT NULL
+          AND CASE WHEN EXISTS (SELECT FROM expected WHERE version = '13.1') THEN
+            to_regclass('public.catalog_embeddings') IS NOT NULL
+            AND to_regclass('public.recipients') IS NULL
+            AND EXISTS (SELECT FROM information_schema.columns
+              WHERE table_schema='public' AND table_name='catalog_product_versions'
+                AND column_name='gift_profile')
+          ELSE to_regclass('public.recipients') IS NOT NULL END AS schema_ok;
+        SQL
+        )
+        if [ "$$ok" != t ]; then
+          echo "X01 PostgreSQL FAILED - check Flyway history and active profile" >&2
+          exit 1
+        fi
+        echo "X01 PostgreSQL OK"
 
 volumes:
   pgdata:

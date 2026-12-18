@@ -32,6 +32,12 @@ management:
         include: health
 
 app:
+  gift-ai:
+    demo-catalog: ${GIFT_AI_DEMO_CATALOG:false}
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:}
+    allow-fallback: ${GIFT_AI_ALLOW_FALLBACK:false}
+    verified-urls: ${GIFT_AI_VERIFIED_URLS:}
   jwt:
     secret: ${JWT_SECRET}
     issuer: ${JWT_ISSUER:app-backend}

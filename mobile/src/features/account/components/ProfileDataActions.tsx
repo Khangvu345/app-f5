@@ -29,6 +29,7 @@ interface Props {
 type Action = 'read-settings' | 'save-settings' | 'export' | 'delete' | 'check' | 'logout';
 
 export function ProfileDataActions({ profile, user, logout }: Props) {
+  const owner = profile.ownerKey ?? user.id;
   const running = useRef(false);
   const [action, setAction] = useState<Action | null>(null);
   const [settings, setSettings] = useState<LocalAccountSettings | null>(null);
@@ -43,7 +44,7 @@ export function ProfileDataActions({ profile, user, logout }: Props) {
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
-      void hasPendingDeletion(user.id)
+      void hasPendingDeletion(owner)
         .then((pending) => {
           if (isActive) setIsDeletionPending(pending);
         })
@@ -51,7 +52,7 @@ export function ProfileDataActions({ profile, user, logout }: Props) {
       return () => {
         isActive = false;
       };
-    }, [user.id]),
+    }, [owner]),
   );
 
   async function run(next: Action, work: () => Promise<void>) {
@@ -149,7 +150,7 @@ export function ProfileDataActions({ profile, user, logout }: Props) {
           }}
         />
       ) : user.canDeleteWithPassword === false ? (
-        <Text style={styles.secondary}>Xóa tài khoản Google hoặc Apple đang chờ hỗ trợ.</Text>
+        <Text style={styles.secondary}>Chưa hỗ trợ xóa tài khoản đăng nhập bằng Google.</Text>
       ) : null}
       {isDeletionPending ? (
         <>
@@ -163,8 +164,8 @@ export function ProfileDataActions({ profile, user, logout }: Props) {
             loading={action === 'check'}
             onPress={() =>
               void run('check', async () => {
-                await recoverAccountDeletions(user.id);
-                setIsDeletionPending(await hasPendingDeletion(user.id));
+                await recoverAccountDeletions(owner);
+                setIsDeletionPending(await hasPendingDeletion(owner));
               })
             }
           />

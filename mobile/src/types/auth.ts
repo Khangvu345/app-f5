@@ -33,5 +33,6 @@ export interface StoredSession {
   expiresAt: number;
   user: User;
   pendingLink: boolean;
+  pendingRegistration?: boolean;
   pendingSource: LocalProfile | null;
 }

@@ -5,5 +5,19 @@
   "printWidth": 100,
   "tabWidth": 2,
   "arrowParens": "always",
-  "endOfLine": "lf"
+  "endOfLine": "lf",
+  "overrides": [
+    {
+      "files": [
+        "src/features/admin/**/*.{ts,tsx}",
+        "src/services/api/admin.api.ts",
+        "src/types/admin.ts",
+        "src/components/ui/SearchBar.tsx"
+      ],
+      "options": {
+        "printWidth": 78,
+        "singleAttributePerLine": true
+      }
+    }
+  ]
 }

@@ -1,5 +1,7 @@
 # Dùng API GiftMate
 
+**[Thiết lập DB và chạy thử AI GĐ2 từ đầu](gd2/README.md)** · Tạo PostgreSQL riêng, kiểm tra 1.000 sản phẩm, thử API, bật Gemini và xử lý lỗi kết nối trên điện thoại.
+
 FE, BE và QA dùng chung [hợp đồng OpenAPI v2](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml) để thống nhất app gửi gì và backend trả gì. Tên trường JSON dùng camelCase. ID do server cấp là chuỗi, ví dụ `"42"`.
 
 Mặc định dùng v2 với tiền tố HTTP `/api/v1`. Xem [quyền UC-01 đến UC-16 và hướng dẫn ghép AI, Admin](gd2.md). Giữ nguyên [v1](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml) để đối chiếu.

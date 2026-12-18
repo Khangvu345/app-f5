@@ -129,5 +129,5 @@ test('tài khoản nhà cung cấp hiển thị tình trạng hỗ trợ xóa', 
   );
 
   expect(screen.queryByRole('button', { name: 'Xóa tài khoản' })).toBeNull();
-  expect(screen.getByText('Xóa tài khoản Google hoặc Apple đang chờ hỗ trợ.')).toBeOnTheScreen();
+  expect(screen.getByText('Chưa hỗ trợ xóa tài khoản đăng nhập bằng Google.')).toBeOnTheScreen();
 });

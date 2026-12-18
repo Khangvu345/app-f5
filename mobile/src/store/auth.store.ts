@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 
+import { useGiftsStore } from '@/features/gifts/store/gifts.store';
+import { useRecipientsStore } from '@/features/recipients/store/recipients.store';
 import { authApi } from '@/services/api/auth.api';
 import {
   isBearerRejection,
@@ -8,6 +10,7 @@ import {
 } from '@/services/api/client';
 import { requestGoogleIdToken } from '@/services/google-sign-in';
 import {
+  accountKey,
   linkGuestProfile,
   openAccountProfile,
   openGuestProfile,
@@ -38,7 +41,7 @@ interface AuthState {
   checkExpiry: () => Promise<void>;
   getSessionIdentity: () => number | undefined;
   updateUser: (user: User, expectedProfile: LocalProfile) => Promise<void>;
-  endDeletedSession: (expectedUserId: string) => Promise<void>;
+  endDeletedSession: (expectedOwner: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -108,6 +111,10 @@ function updateSession(
   });
 }
 
+function sameAccount(a: User, b: User) {
+  return a.id === b.id && a.email?.trim().toLowerCase() === b.email?.trim().toLowerCase();
+}
+
 function responseCredentials(response: AuthResponse) {
   const jwtExpiry = typeof response?.accessToken === 'string' && tokenExpiry(response.accessToken);
   const now = Date.now();
@@ -116,6 +123,7 @@ function responseCredentials(response: AuthResponse) {
     jwtExpiry <= now ||
     typeof response.user?.id !== 'string' ||
     !/^\d+$/.test(response.user.id) ||
+    (response.user.email !== null && typeof response.user.email !== 'string') ||
     (response.user.role !== undefined && !['USER', 'ADMIN'].includes(response.user.role)) ||
     !Number.isFinite(response.expiresIn) ||
     response.expiresIn <= 0 ||
@@ -198,7 +206,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       throw new ApiError('Phiên đã hết hạn. Vui lòng đăng nhập lại.', 401, 'INVALID_REFRESH_TOKEN');
     }
     const updated = responseCredentials(await authApi.refresh(session.refreshToken));
-    if (updated.user.id !== session.user.id || updated.refreshToken === session.refreshToken) {
+    if (!sameAccount(updated.user, session.user) || updated.refreshToken === session.refreshToken) {
       throw new ApiError(
         'Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.',
         undefined,
@@ -285,12 +293,16 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
   const finishLink = async (session: StoredSession, current: number) => {
     if (!session.pendingSource) throw new Error('Missing source profile');
-    const profile = await linkGuestProfile(session.user.id, session.pendingSource);
+    const profile = await linkGuestProfile(session.user.id, session.pendingSource, {
+      email: session.user.email,
+      isRegistration: session.pendingRegistration === true,
+    });
     const snapshot = await readSession(current);
     if (!snapshot || !(await usableSession(snapshot)) || current !== generation) return;
     const linked = await updateSession(current, session.user.id, (latest) => ({
       ...latest,
       pendingLink: false,
+      pendingRegistration: false,
       pendingSource: null,
     }));
     if (!linked || current !== generation) return;
@@ -298,12 +310,21 @@ export const useAuthStore = create<AuthState>((set, get) => {
     scheduleExpiry(linked);
   };
 
-  const accept = async (response: AuthResponse, source: LocalProfile | null) => {
+  const accept = async (
+    response: AuthResponse,
+    source: LocalProfile | null,
+    isRegistration: boolean,
+  ) => {
     const credentials = responseCredentials(response);
     const isAdmin = credentials.user.role === 'ADMIN';
     const pendingSource = isAdmin ? null : (source ?? (await openGuestProfile()));
     const current = ++generation;
-    const session: StoredSession = { ...credentials, pendingLink: !isAdmin, pendingSource };
+    const session: StoredSession = {
+      ...credentials,
+      pendingLink: !isAdmin,
+      pendingRegistration: !isAdmin && isRegistration,
+      pendingSource,
+    };
     await persistCredentials(session, current);
     if (current !== generation) return;
     scheduleExpiry(session);
@@ -323,7 +344,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
     }
   };
 
-  const authenticate = async (request: () => Promise<AuthResponse | typeof CANCELLED>) => {
+  const authenticate = async (
+    request: () => Promise<AuthResponse | typeof CANCELLED>,
+    isRegistration = false,
+  ) => {
     if (isAuthenticating || !['guest', 'locked'].includes(get().status) || get().pendingLink) {
       throw new ApiError('Vui lòng hoàn tất lần đăng nhập trước.');
     }
@@ -333,7 +357,9 @@ export const useAuthStore = create<AuthState>((set, get) => {
     const current = generation;
     try {
       const response = await request();
-      if (response !== CANCELLED && current === generation) await accept(response, source);
+      if (response !== CANCELLED && current === generation) {
+        await accept(response, source, isRegistration);
+      }
     } finally {
       isAuthenticating = false;
     }
@@ -415,7 +441,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
     try {
       user = await authApi.me(snapshot.session.user.id, current);
       if (current !== generation) return;
-      if (user.id !== snapshot.session.user.id) {
+      if (!sameAccount(user, snapshot.session.user)) {
         await invalidate((await readSession(current))?.credentials ?? snapshot.credentials);
         return;
       }
@@ -455,7 +481,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       }
       return;
     }
-    const profile = await openAccountProfile(usable.session.user.id);
+    const profile = await openAccountProfile(usable.session.user.id, usable.session.user.email);
     const finalSnapshot = await readSession(current);
     const finalSession = finalSnapshot && (await usableSession(finalSnapshot));
     if (!finalSession || current !== generation) return showGuest();
@@ -480,7 +506,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       await hydration;
     },
     login: async (payload) => authenticate(() => authApi.login(payload)),
-    register: async (payload) => authenticate(() => authApi.register(payload)),
+    register: async (payload) => authenticate(() => authApi.register(payload), true),
     googleLogin: async () => {
       const current = generation;
       await authenticate(async () => {
@@ -531,9 +557,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
     getSessionIdentity: () => (get().status === 'authenticated' ? generation : undefined),
     updateUser: async (user, expectedProfile) => {
       const current = generation;
-      const profile = get().profile;
+      const { profile, user: currentUser } = get();
       if (
-        get().user?.id !== user.id ||
+        !currentUser ||
+        !sameAccount(currentUser, user) ||
         profile?.serverUserId !== expectedProfile.serverUserId ||
         profile?.dbName !== expectedProfile.dbName
       ) {
@@ -544,10 +571,13 @@ export const useAuthStore = create<AuthState>((set, get) => {
         set({ user: updated.user });
       }
     },
-    endDeletedSession: async (expectedUserId) => {
+    endDeletedSession: async (expectedOwner) => {
       const current = generation;
       const snapshot = await readSession(current);
-      if (shouldClearSession || snapshot?.session.user.id === expectedUserId) {
+      const user = snapshot?.session.user;
+      const owner =
+        user && expectedOwner.includes(':') ? await accountKey(user.id, user.email) : user?.id;
+      if (shouldClearSession || owner === expectedOwner) {
         await closeSession(current);
       }
     },
@@ -571,4 +601,11 @@ export const useAuthStore = create<AuthState>((set, get) => {
       await Promise.all([closing, revoking()]);
     },
   };
+});
+
+// Clear lists before the next profile renders and invalidate unfinished reads.
+useAuthStore.subscribe(({ profile }, previous) => {
+  if (profile === previous.profile) return;
+  useRecipientsStore.getState().reset();
+  useGiftsStore.getState().reset();
 });

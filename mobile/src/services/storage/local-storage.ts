@@ -1,3 +1,4 @@
+import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import * as SQLite from 'expo-sqlite';
 
 import type {
@@ -10,6 +11,7 @@ import type {
 
 import {
   LOCAL_MIGRATION_RECIPIENTS_V4,
+  LOCAL_MIGRATION_RESULTS_V5,
   LOCAL_MIGRATION_PREPARE_V1,
   LOCAL_MIGRATION_RESTORE_V2,
   LOCAL_MIGRATION_SNOOZE_V3,
@@ -57,6 +59,41 @@ function validOwner(owner: string): void {
     throw new Error('Invalid account ID');
   }
 }
+// Keep the API ID and local_profile.server_user_id decimal. Only the installation
+// registry needs to distinguish accounts from different instances of the backend.
+export async function accountKey(id: string, email: string | null | undefined) {
+  validOwner(id);
+  if (email === undefined) return id; // Existing ID-only storage callers.
+  const identity = email
+    ? await digestStringAsync(CryptoDigestAlgorithm.SHA256, email.trim().toLowerCase())
+    : 'oauth';
+  return `${id}:${identity}`;
+}
+
+function ownerId(owner: string | null) {
+  return owner?.split(':')[0] ?? null;
+}
+
+function profileHandle(id: number, owner: string | null): LocalProfile {
+  const serverUserId = ownerId(owner);
+  return {
+    dbName: name(id),
+    serverUserId,
+    ...(owner && owner !== serverUserId ? { ownerKey: owner } : {}),
+  };
+}
+
+// Upgrade an ID-only installation in the same transaction as the lookup.
+// A successful registration must never claim an existing account file.
+async function upgradeLegacyOwner(db: SQLite.SQLiteDatabase, id: string, owner: string) {
+  if (id === owner) return;
+  await assertNotDeleting(db, id);
+  if (await db.getFirstAsync('SELECT 1 FROM profiles WHERE owner GLOB ?', `${id}:*`)) return;
+  await db.runAsync('UPDATE profiles SET owner=? WHERE owner=?', owner, id);
+  await db.runAsync('UPDATE link_history SET owner=? WHERE owner=?', owner, id);
+  await db.runAsync('UPDATE link_intents SET owner=? WHERE owner=?', owner, id);
+}
+
 class OccupiedProfileFileError extends Error {}
 
 export async function initialize(
@@ -72,7 +109,7 @@ export async function initialize(
     const readVersion = async () =>
       (await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version;
     const version = await readVersion();
-    if (version === undefined || version < 0 || version > 4) {
+    if (version === undefined || version < 0 || version > 5) {
       throw new Error('Unsupported profile schema');
     }
     if (!allowExisting && version !== 0) {
@@ -98,7 +135,7 @@ export async function initialize(
         await db.execAsync('PRAGMA foreign_keys=ON');
         const current = await readVersion();
         // Another opener may have completed the same upgrade while this connection waited.
-        if (current !== 2 && current !== 3 && current !== 4) throw error;
+        if (current !== 2 && current !== 3 && current !== 4 && current !== 5) throw error;
       }
     }
     if (version !== 3 && (await readVersion()) === 2) {
@@ -106,7 +143,7 @@ export async function initialize(
         await db.execAsync(LOCAL_MIGRATION_SNOOZE_V3);
       } catch (error) {
         await db.execAsync('ROLLBACK').catch(() => undefined);
-        if ((await readVersion()) !== 3) throw error;
+        if (((await readVersion()) ?? 0) < 3) throw error;
       }
     }
     if ((await readVersion()) === 3) {
@@ -115,7 +152,15 @@ export async function initialize(
       } catch (error) {
         await db.execAsync('ROLLBACK').catch(() => undefined);
         await db.execAsync('PRAGMA foreign_keys=ON');
-        if ((await readVersion()) !== 4) throw error;
+        if (((await readVersion()) ?? 0) < 4) throw error;
+      }
+    }
+    if ((await readVersion()) === 4) {
+      try {
+        await db.execAsync(LOCAL_MIGRATION_RESULTS_V5);
+      } catch (error) {
+        await db.execAsync('ROLLBACK').catch(() => undefined);
+        if ((await readVersion()) !== 5) throw error;
       }
     }
   } finally {
@@ -155,7 +200,12 @@ async function assertNotDeleting(db: SQLite.SQLiteDatabase, owner: string | null
 
 async function assertActiveProfile(db: SQLite.SQLiteDatabase, id: number, active: LocalProfile) {
   const profile = await profileRow(db, id);
-  if (!profile || profile.owner !== active.serverUserId || (!profile.owner && !profile.is_guest)) {
+  if (
+    !profile ||
+    ownerId(profile.owner) !== active.serverUserId ||
+    profile.owner !== (active.ownerKey ?? active.serverUserId) ||
+    (!profile.owner && !profile.is_guest)
+  ) {
     throw new Error('Profile is no longer active');
   }
   await assertNotDeleting(db, profile.owner);
@@ -188,19 +238,23 @@ export async function openGuestProfile(): Promise<LocalProfile> {
     await db.closeAsync();
   }
 }
-export async function openAccountProfile(serverUserId: string): Promise<LocalProfile> {
-  validOwner(serverUserId);
+export async function openAccountProfile(
+  serverUserId: string,
+  email?: string | null,
+): Promise<LocalProfile> {
+  const owner = await accountKey(serverUserId, email);
   const db = await registry();
   try {
     return await tx(db, async () => {
-      await assertNotDeleting(db, serverUserId);
+      await assertNotDeleting(db, owner);
+      await upgradeLegacyOwner(db, serverUserId, owner);
       const row = await db.getFirstAsync<{ id: number }>(
         'SELECT id FROM profiles WHERE owner=?',
-        serverUserId,
+        owner,
       );
       if (!row) throw new Error('Account profile not found');
       await initialize(row.id, serverUserId);
-      return { dbName: name(row.id), serverUserId };
+      return profileHandle(row.id, owner);
     });
   } finally {
     await db.closeAsync();
@@ -209,8 +263,9 @@ export async function openAccountProfile(serverUserId: string): Promise<LocalPro
 export async function linkGuestProfile(
   serverUserId: string,
   sourceProfile?: LocalProfile,
+  accountInfo?: { email: string | null; isRegistration?: boolean },
 ): Promise<LocalProfile> {
-  validOwner(serverUserId);
+  const owner = await accountKey(serverUserId, accountInfo?.email);
   // Ensure both files exist before entering the multi-database transaction.
   const guest = sourceProfile ?? (await openGuestProfile());
   if (guest.serverUserId !== null) throw new Error('Source must be a guest profile');
@@ -218,13 +273,14 @@ export async function linkGuestProfile(
   const db = await registry();
   try {
     const linked = await tx(db, async () => {
-      await assertNotDeleting(db, serverUserId);
+      await assertNotDeleting(db, owner);
+      if (!accountInfo?.isRegistration) await upgradeLegacyOwner(db, serverUserId, owner);
       const completed = await db.getFirstAsync<{ owner: string; target_id: number }>(
         'SELECT owner,target_id FROM link_history WHERE source_id=?',
         sourceId,
       );
       if (completed) {
-        if (completed.owner !== serverUserId) {
+        if (completed.owner !== owner) {
           throw new Error('Guest profile already linked to another account');
         }
         return completed.target_id;
@@ -233,39 +289,49 @@ export async function linkGuestProfile(
         'SELECT owner FROM link_intents WHERE source_id=?',
         sourceId,
       );
-      if (pending && pending.owner !== serverUserId) {
+      if (pending && pending.owner !== owner) {
         throw new Error('Guest profile is awaiting another account');
       }
       if (!pending) {
-        await db.runAsync('INSERT INTO link_intents VALUES(?,?)', sourceId, serverUserId);
+        await db.runAsync('INSERT INTO link_intents VALUES(?,?)', sourceId, owner);
       }
       return null;
     });
-    if (linked !== null) return { dbName: name(linked), serverUserId };
+    if (linked !== null) return profileHandle(linked, owner);
     return await tx(db, async () => {
-      await assertNotDeleting(db, serverUserId);
+      await assertNotDeleting(db, owner);
       const intent = await db.getFirstAsync<{ owner: string }>(
         'SELECT owner FROM link_intents WHERE source_id=?',
         sourceId,
       );
-      if (intent?.owner !== serverUserId) {
+      if (intent?.owner !== owner) {
         const completed = await db.getFirstAsync<{ target_id: number }>(
           'SELECT target_id FROM link_history WHERE source_id=? AND owner=?',
           sourceId,
-          serverUserId,
+          owner,
         );
-        if (completed) return { dbName: name(completed.target_id), serverUserId };
+        if (completed) return profileHandle(completed.target_id, owner);
         throw new Error('Profile link changed; retry');
       }
       const source = await profileRow(db, sourceId);
-      const account = await db.getFirstAsync<{ id: number }>(
+      let account = await db.getFirstAsync<{ id: number }>(
         'SELECT id FROM profiles WHERE owner=?',
-        serverUserId,
+        owner,
       );
       if (!source || source.is_guest !== 1 || source.owner !== null) {
         throw new Error('Profile changed; retry');
       }
       await attach(db, sourceId, 'source');
+      if (account && accountInfo?.isRegistration) {
+        // A reset can reissue even the same ID/email pair. Keep the old file
+        // unassigned and out of the guest pool. Retries use link_history above.
+        await db.runAsync('UPDATE profiles SET owner=NULL WHERE id=?', account.id);
+        await db.runAsync(
+          "UPDATE link_history SET owner='retired:' || target_id WHERE target_id=?",
+          account.id,
+        );
+        account = null;
+      }
       if (account) {
         await initialize(account.id, serverUserId);
         await attach(db, account.id, 'target');
@@ -294,19 +360,10 @@ export async function linkGuestProfile(
           'UPDATE source.local_profile SET server_user_id=?, sync_enabled=0 WHERE slot=1 AND server_user_id IS NULL',
           serverUserId,
         );
-        await db.runAsync(
-          'UPDATE profiles SET owner=?, is_guest=0 WHERE id=?',
-          serverUserId,
-          sourceId,
-        );
-        await db.runAsync(
-          'INSERT INTO link_history VALUES(?,?,?)',
-          sourceId,
-          serverUserId,
-          sourceId,
-        );
+        await db.runAsync('UPDATE profiles SET owner=?, is_guest=0 WHERE id=?', owner, sourceId);
+        await db.runAsync('INSERT INTO link_history VALUES(?,?,?)', sourceId, owner, sourceId);
         await db.runAsync('DELETE FROM link_intents WHERE source_id=?', sourceId);
-        return { dbName: name(sourceId), serverUserId };
+        return profileHandle(sourceId, owner);
       }
       await mergeProfiles(db, sourceId, account.id);
       // A confirmed event stores its local ID for retries. Move it with the event, keeping
@@ -323,14 +380,9 @@ export async function linkGuestProfile(
         sourceId,
       );
       await db.runAsync('UPDATE profiles SET is_guest=0 WHERE id=?', sourceId);
-      await db.runAsync(
-        'INSERT INTO link_history VALUES(?,?,?)',
-        sourceId,
-        serverUserId,
-        account.id,
-      );
+      await db.runAsync('INSERT INTO link_history VALUES(?,?,?)', sourceId, owner, account.id);
       await db.runAsync('DELETE FROM link_intents WHERE source_id=?', sourceId);
-      return { dbName: name(account.id), serverUserId };
+      return profileHandle(account.id, owner);
     });
   } finally {
     await db.closeAsync();
@@ -366,7 +418,7 @@ export async function listReminderProfiles(): Promise<LocalProfile[]> {
       WHERE (p.is_guest = 1 OR p.owner IS NOT NULL)
         AND NOT EXISTS (SELECT 1 FROM profile_deletions d WHERE d.owner = p.owner)
     `);
-    return rows.map(({ id, owner }) => ({ dbName: name(id), serverUserId: owner }));
+    return rows.map(({ id, owner }) => profileHandle(id, owner));
   } finally {
     await db.closeAsync();
   }
@@ -687,7 +739,7 @@ export async function reconcileReminders(scheduler: ReminderScheduler): Promise<
         );
         await writeReminder(
           {
-            profile: { dbName: name(row.profile_id), serverUserId: row.owner },
+            profile: profileHandle(row.profile_id, row.owner),
             operationId: row.operation_id,
             ...saved,
           },
@@ -732,7 +784,7 @@ async function profileNotificationIds(id: number, owner: string | null): Promise
     const metadata = await db.getFirstAsync<{ server_user_id: string | null }>(
       'SELECT server_user_id FROM local_profile WHERE slot=1',
     );
-    if (!metadata || metadata.server_user_id !== owner) {
+    if (!metadata || metadata.server_user_id !== ownerId(owner)) {
       throw new Error('Profile owner does not match registry');
     }
     const columns = await db.getAllAsync<{ name: string }>(
@@ -849,15 +901,18 @@ async function removeAccountFiles(owner: string, scheduler: DeletionScheduler) {
 
 /** Called only after the server confirms deletion. Retrying is safe after an interruption. */
 export function deleteLocalAccountProfile(
-  serverUserId: string,
+  owner: string,
   scheduler: DeletionScheduler,
 ): Promise<void> {
-  validOwner(serverUserId);
-  const running = runningDeletions.get(serverUserId);
+  validOwner(owner.split(':')[0]);
+  if (owner.includes(':') && !/^[1-9]\d{0,18}:(?:[0-9a-f]{64}|oauth)$/.test(owner)) {
+    throw new Error('Invalid profile owner');
+  }
+  const running = runningDeletions.get(owner);
   if (running) return running;
-  const cleanup = removeAccountFiles(serverUserId, scheduler).finally(() => {
-    runningDeletions.delete(serverUserId);
+  const cleanup = removeAccountFiles(owner, scheduler).finally(() => {
+    runningDeletions.delete(owner);
   });
-  runningDeletions.set(serverUserId, cleanup);
+  runningDeletions.set(owner, cleanup);
   return cleanup;
 }

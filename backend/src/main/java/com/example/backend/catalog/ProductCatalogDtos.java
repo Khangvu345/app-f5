@@ -14,7 +14,14 @@ public final class ProductCatalogDtos {
             String purchaseUrl, String storeAddress, String imageUrl, String category, String description,
             List<String> tags) {}
 
-    public record AdminProductPage(List<AdminProduct> items, int page, int size, long total) {}
+    public record CategoryCount(String name, long count) {}
+
+    public record AdminProductPage(
+            List<AdminProduct> items,
+            int page,
+            int size,
+            long total,
+            List<CategoryCount> categories) {}
 
     public record CatalogSnapshot(String catalogVersion, List<AdminProduct> items) {}
 

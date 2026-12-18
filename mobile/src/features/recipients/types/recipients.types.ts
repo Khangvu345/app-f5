@@ -35,6 +35,7 @@ export interface RecipientSummary {
 
 /** Dịp gần nhất của một người nhận (từ sự kiện hoặc ngày sinh). */
 export interface NextOccasion {
+  occurrenceId?: string;
   label: string;
   /** Ngày dương YYYY-MM-DD. */
   date: string;

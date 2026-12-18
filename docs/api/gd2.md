@@ -1,6 +1,12 @@
 # GiftMate GĐ2 · Quyền theo use case và hướng dẫn FE
 
-[OpenAPI v2](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml) dùng tiền tố HTTP `/api/v1`. Từ #19, `GET /ai/quota` và 12 thao tác quản trị có controller và được đánh dấu `implemented`. Các thao tác `planned` vẫn chờ ghép. Xem [phạm vi đã chạy trong GĐ1](README.md#phạm-vi-http-và-sqlite-trong-gđ1).
+[OpenAPI v2](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml) dùng tiền tố HTTP `/api/v1`. Từ #19, `GET /ai/quota` và 12 thao tác quản trị có controller và được đánh dấu `implemented`. #17 và #18 đã triển khai gửi yêu cầu gợi ý, đọc lịch sử, lấy thêm ứng viên và gửi phản hồi. Xem [phạm vi đã chạy trong GĐ1](README.md#phạm-vi-http-và-sqlite-trong-gđ1).
+
+## Bản triển khai mobile-cloud
+
+Theo [phân chia dữ liệu GĐ2](https://github.com/Khangvu345/app-f5/issues/9), app đọc và ghi người nhận, sự kiện, dịp, quà, chi tiêu, ngân sách và lịch nhắc bằng SQLite trên máy. Với `SPRING_PROFILES_ACTIVE=mobile-cloud`, backend tắt các API `/recipients`, `/gifts` và các đường dẫn con, kể cả chi tiêu. Các API tài khoản, hạn mức, danh mục và AI vẫn dùng PostgreSQL.
+
+Flyway V13.1 chỉ chạy với profile này. Migration khóa và kiểm tra 13 bảng, 3 cột liên kết AI rồi mới bỏ các đối tượng dành cho điện thoại. Nếu còn bản ghi, liên kết cũ hoặc phụ thuộc ngoài dự kiến, giao dịch bị hủy. Khi đó cần kiểm tra dữ liệu với nhóm trước khi chạy lại. Migration không chuyển dữ liệu sang SQLite. Giữ profile này cho các lần triển khai tiếp theo trên cùng database. Các môi trường dùng CRUD cũ cần database riêng và không bật profile này.
 
 ## Quyền của người dùng
 
@@ -39,7 +45,7 @@ Tra đường dẫn trong `paths`, xem `operationId`, `parameters`, `requestBody
 
 ### UC-14 · Biểu mẫu và hạn mức
 
-GĐ2 đã chọn Gemini nhưng chưa tích hợp dịch vụ. Backend cấu hình model và phiên bản, giữ kín khóa API và ghi tên model thực tế vào nhật ký khi gọi. FE không nhận khóa và không gửi khóa hay tên model. Phản hồi mô phỏng không xác nhận đã gọi Gemini.
+Backend đã có adapter Gemini cho `POST /ai/suggestions`. Đặt tên phiên bản model và khóa ở backend. FE chỉ gửi tiêu chí. Xem [cách nạp danh mục và thử UC-14](gd2/uc14.md) để phân biệt kết quả từ mô hình, danh mục dự phòng và yêu cầu lỗi.
 
 1. Đọc `GET /ai/quota` để hiện gói, số món tối đa và `requestsRemainingToday`. Backend tính theo tài khoản, làm mới lúc 00:00 theo `Asia/Ho_Chi_Minh`. Hết lượt vẫn đọc được số dư 0. Thiếu cấu hình trả `503 AI_QUOTA_NOT_CONFIGURED`, dừng trước khi gọi mô hình.
 2. Gửi `POST /ai/suggestions` với `AiSuggestionRequest` và một UUID mới cho mỗi lần chủ động xin danh sách, ví dụ `Idempotency-Key: 7b308b98-6ad8-4671-b151-9fb136849aa8`. Lọc cả hai biên ngân sách và kiểm tra nơi mua hợp lệ, kể cả khi dùng phương án dự phòng. Backend giữ lượt khi nhận yêu cầu để tránh hai lần dùng lượt cuối. Chỉ tính một lượt khi `GENERATED` hoặc `PARTIAL` có sản phẩm hợp lệ. `EMPTY` hoặc lỗi nhả lượt.
@@ -59,6 +65,8 @@ Kiểm tra từng API bằng cả phiên thường và phiên Admin. Thiếu xá
 | Màn hình | API và hành vi |
 | --- | --- |
 | Thống kê và nhật ký | Từ `GET /admin/ai/stats` mở `GET /admin/ai/logs`, lọc theo thời gian, mã lỗi và sản phẩm. Xem `GET /admin/ai/logs/{id}` để đối chiếu mã yêu cầu. |
+| Chi phí Gemini | `GET` và `PATCH /admin/ai/config` quản lý giá theo model. `GET /admin/ai/costs?month=2026-12` tách chi phí USD theo model và phiên bản giá. Xem [hướng dẫn ghép #17 và #19](gd2/don-gia-ai.md). |
+| Bộ lọc sản phẩm | `GET /admin/products` tìm theo tên, mã chính xác hoặc một phần danh mục qua `search`. Tham số `category` lọc đúng tên, để trống chọn nhóm chưa phân loại, bỏ tham số để lấy tất cả. `categories` đếm theo trạng thái bán trên mọi trang, độc lập với từ khóa. |
 | Danh mục RAG | `GET` và `POST /admin/products`. Dùng `GET`, `PATCH`, `DELETE` trên `/admin/products/{id}`. Gửi `expectedVersion` trong thân PATCH hoặc query DELETE. Khi gặp `409 VERSION_CONFLICT`, đọc lại trước khi sửa. Ngừng sản phẩm vẫn giữ lịch sử. |
 | Hạn mức | `GET` và `PATCH /admin/plan-limits`. Giữ FREE ở 2 lượt và 3 món. PREMIUM cho chỉnh lượt/ngày và 1–10 món/lượt. Ngoài phạm vi trả `400`. |
 | Gói tài khoản | `GET /admin/users` và `PATCH /admin/users/{id}/plan`. Chỉ đổi gói cho USER, giữ nguyên vai trò. Chọn tài khoản đích ADMIN trả `400`. Gói và hạn mức mới áp dụng từ yêu cầu tiếp theo, giữ số lượt đã dùng trong ngày. |
@@ -71,10 +79,19 @@ Theo [#20](https://github.com/Khangvu345/app-f5/issues/20), thử tranh lượt 
 
 1. Dùng ID tài khoản từ phiên đã xác thực. Lấy ứng viên qua `ProductCatalogService.findCandidates(min, max, limit)`. Giá tính bằng VND và bao gồm cả hai biên. Giữ `catalogVersion` của tập ứng viên và cặp `productId`, `version` của từng món.
 2. Gọi `AiRequestAccounting.begin(userId, key, fingerprint, model, catalogVersion)` ở ngoài giao dịch dài. `key` là UUID của lần xin danh sách. `fingerprint` là SHA-256 chữ thường của nội dung đã chuẩn hóa. Chỉ gọi Gemini khi nhận `QUEUED` sau khi giao dịch kết thúc. Nếu nhận trạng thái cuối, đọc lại kết quả theo `requestId`. Khóa đang chạy trả 409. Sau 15 phút, lượt giữ chỗ hết hiệu lực và khi thử lại cùng khóa yêu cầu đó chuyển sang `FAILED`.
-3. Ghi kết quả và gọi `finish(userId, requestId, status, validProducts, usage)` trong cùng giao dịch. Chỉ lưu món hợp lệ nếu kết quả xác nhận `quotaConsumed`. `Usage` chứa tổng token vào, token ra, cent, cờ dự phòng và mã lỗi chuẩn hóa. Ghi cả chi phí dự phòng trong tổng này. Khi lỗi, truyền `FAILED`, 0 món và mã lỗi. Không gửi prompt, hồ sơ, thông báo lỗi thô hoặc khóa vào nhật ký.
+3. Ghi kết quả và gọi `finish(userId, requestId, status, validProducts, usage)` trong cùng giao dịch. Chỉ lưu món hợp lệ nếu kết quả xác nhận `quotaConsumed`. Truyền tổng token thực tế của yêu cầu, kể cả khi chuyển sang dự phòng. Sau khi ghép #19, dùng `new Usage(inputTokens, outputTokens, 0, fallbackUsed, errorCode)`. Tham số thứ ba giữ tương thích với mã cũ. Backend tính USD từ token và giá đã chốt. Khi lỗi, truyền `FAILED`, 0 món và mã lỗi. Không gửi prompt, hồ sơ, thông báo lỗi thô hoặc khóa vào nhật ký.
 4. Dùng `GET /admin/ai/logs?requestId=…` để đối chiếu. Thống kê tính một dòng `AI_REQUEST` cho từng yêu cầu. Dòng `AI_FALLBACK` chỉ phục vụ tra cứu. Đặt biến môi trường `BUILD_SHA` khi chạy bản nghiệm thu. Mặc định là `local`.
 
-Mobile có `useAiQuota` và `AiQuotaStatus` trong `features/ai-gifts`. Form #17 cần gọi lại `refresh()` khi nhận kết quả hoặc 429. Màn Khám phá hiện chỉ đọc số dư thật. Gọi Gemini, phân trang ứng viên, lịch sử và đánh giá chất lượng vẫn thuộc phần ghép #17, #18 và #20.
+Màn Khám phá dùng `useAiQuota` và `AiQuotaStatus` trong `features/ai-gifts`. Form #17 gọi `refresh()` sau khi nhận kết quả hoặc lỗi, kể cả 429. Lịch sử và phản hồi dùng phiên USER và giữ ID dưới dạng chuỗi thập phân trong JSON.
+
+| Thao tác UC-15 | Hành vi |
+| --- | --- |
+| `GET /ai/requests?page=0&size=20` | Liệt kê yêu cầu của tài khoản, mới nhất trước. `size` từ 1 đến 100. |
+| `GET /ai/requests/{id}` | Trả danh sách ban đầu, phiên bản sản phẩm, nguồn mua và hạn mức tại thời điểm trả kết quả. |
+| `GET /ai/requests/{id}/candidates?cursor=…` | Dùng `nextCursor` từ cùng yêu cầu. Đọc thêm ứng viên giữ nguyên số lượt. Mobile ưu tiên món mới theo người nhận, sau đó mới dùng lại món hợp lệ. |
+| `POST /ai/suggestions/{id}/feedback` | `{}` để bỏ qua lý do. Lần đầu trả 201, gửi lại cùng nội dung trả 200 và cùng ID. Nội dung khác trả 409 `FEEDBACK_CONFLICT`. |
+
+Truy cập kết quả của tài khoản khác trả 404. Thiếu phiên trả 401, tài khoản ADMIN trả 403. Mobile lưu riêng các thẻ thực sự hiển thị, sản phẩm yêu thích và ý tưởng. Khi lưu từ lịch sử trên máy mới, người dùng chọn người nhận và dịp. Hủy lựa chọn giữ nguyên sổ quà. Bản chụp và liên kết tới gợi ý được lưu cùng ý tưởng, nên mở lại offline vẫn đọc được giá và nguồn mua.
 
 ## Migration PostgreSQL
 
@@ -87,7 +104,7 @@ Nhánh #19 giữ nguyên V1–V7 và cung cấp V8–V12 theo thứ tự bên d�
 | V10 | UC-14, UC-15 | `ai_suggestions(product_id, product_version)` tham chiếu bản chụp đã dùng. Hỗ trợ `EMPTY` và vị trí 1–10. Phân trang ứng viên thay thế thuộc #17. |
 | V11 | UC-14 | Giữ, trừ và nhả lượt. Chống xử lý trùng theo tài khoản và `Idempotency-Key`. |
 | V12 | UC-16 | Lưu nhật ký vận hành và tạo chỉ mục lọc theo thời gian, mã lỗi và sản phẩm. |
-| V13 | UC-15 | Chỉ tạo khi cần nâng cấp phản hồi hoặc lịch sử. Tận dụng ràng buộc `UNIQUE` hiện có cho phản hồi. |
+| V13 | UC-15 | Lưu trang ứng viên, URL đã xác minh, hạn mức theo yêu cầu và chỉ mục lịch sử. Với yêu cầu cũ, tính lại số lượt từ các yêu cầu đã tiêu lượt tới thời điểm đó. Phản hồi dùng `UNIQUE(suggestion_id)` hiện có. |
 | SQLite v5 | UC-15 | Lưu lịch sử thẻ đã xem, yêu thích và liên kết ý tưởng quà với gợi ý trên thiết bị. |
 
 ## Phần trình bày khi vấn đáp

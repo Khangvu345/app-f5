@@ -26,11 +26,13 @@ public class ProductCatalogController {
     }
 
     @GetMapping
-    public AdminProductPage list(@RequestParam(required = false) String search,
-                                 @RequestParam(defaultValue = "true") boolean active,
-                                 @RequestParam(defaultValue = "0") int page,
-                                 @RequestParam(defaultValue = "20") int size) {
-        return products.list(search, active, page, size);
+    public AdminProductPage list(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String category,
+            @RequestParam(defaultValue = "true") boolean active,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return products.list(search, category, active, page, size);
     }
 
     @PostMapping

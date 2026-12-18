@@ -1,0 +1,59 @@
+{
+  "requestId": "1",
+  "status": "GENERATED",
+  "catalogVersion": "1000",
+  "suggestions": [
+    {
+      "suggestionId": "1",
+      "requestId": "1",
+      "productId": "4",
+      "productVersion": 1,
+      "position": 1,
+      "title": "Sách thành công trong thiết kế đồ họa & công nghệ số",
+      "priceVnd": 380000,
+      "reason": "Phù hợp với tiêu chí “đọc sách” và nằm trong ngân sách đã chọn.",
+      "caution": "Kết quả dự phòng từ danh mục, chưa được Gemini xếp hạng.",
+      "purchaseUrl": "https://artbook.com.vn/products/sach-thanh-cong-trong-thiet-ke-do-hoa-cong-nghe-so",
+      "imageUrl": "https://cdn.hstatic.net/themes/200000090679/1001534965/14/cvs-1073690740.webp?v=89",
+      "category": "Sách nghệ thuật"
+    },
+    {
+      "suggestionId": "2",
+      "requestId": "1",
+      "productId": "96",
+      "productVersion": 1,
+      "position": 2,
+      "title": "Lũ người quỷ ám",
+      "priceVnd": 450000,
+      "reason": "Phù hợp với tiêu chí “đọc sách” và nằm trong ngân sách đã chọn.",
+      "caution": "Kết quả dự phòng từ danh mục, chưa được Gemini xếp hạng.",
+      "purchaseUrl": "https://nhanam.vn/lu-nguoi-quy-am-tb-450-000-1",
+      "imageUrl": "https://bizweb.dktcdn.net/thumb/large/100/625/048/products/l-ng-i-qu-m-b-a-c-ng-d2d9bd5a1e53485ba64fdd61794050a0.jpg?v=1791566705443",
+      "category": "Sách"
+    },
+    {
+      "suggestionId": "3",
+      "requestId": "1",
+      "productId": "234",
+      "productVersion": 1,
+      "position": 3,
+      "title": "Kiến Trúc Nội Thất Tất Tần Tật Về Dự Án",
+      "priceVnd": 500000,
+      "reason": "Phù hợp với tiêu chí “đọc sách” và nằm trong ngân sách đã chọn.",
+      "caution": "Kết quả dự phòng từ danh mục, chưa được Gemini xếp hạng.",
+      "purchaseUrl": "https://artbook.com.vn/products/tat-tan-tat-ve-du-an-kien-truc-noi-that",
+      "imageUrl": "https://cdn.hstatic.net/themes/200000090679/1001534965/14/cvs-1072877622.webp?v=89",
+      "category": "Sách nghệ thuật"
+    }
+  ],
+  "quota": {
+    "planType": "FREE",
+    "requestsUsedToday": 1,
+    "requestsPerDay": 2,
+    "requestsRemainingToday": 1,
+    "suggestionsPerRequest": 3,
+    "quotaDate": "2026-12-15"
+  },
+  "createdAt": "2026-12-15T10:29:17.934980Z",
+  "completedAt": "2026-12-15T10:29:18.009535Z"
+}

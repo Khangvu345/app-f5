@@ -1,12 +1,13 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
+import { ProviderLogin } from '@/components/ui/ProviderLogin';
 import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
 import { useAuthStore } from '@/store/auth.store';
-import { colors, fontSize, spacing } from '@/theme';
+import { colors, fonts, fontSize, spacing } from '@/theme';
 import { toApiError } from '@/utils/api-error';
 
 export default function LoginScreen() {
@@ -25,7 +26,7 @@ export default function LoginScreen() {
     setIsLoading(true);
     try {
       await login({ email: email.trim(), password });
-      // On success the root layout guard redirects to the app group.
+      router.replace('/(app)/(tabs)');
     } catch (e) {
       setError(toApiError(e).message);
     } finally {
@@ -35,41 +36,46 @@ export default function LoginScreen() {
 
   return (
     <Screen>
-      <KeyboardAvoidingView style={styles.form} behavior="padding">
-        <Text style={styles.title}>Đăng nhập</Text>
-        <TextField
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          keyboardType="email-address"
-          autoComplete="email"
-        />
-        <TextField
-          label="Mật khẩu"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoComplete="password"
-        />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Button title="Đăng nhập" onPress={onSubmit} loading={isLoading} />
-        <View style={styles.footer}>
-          <Text style={styles.muted}>Chưa có tài khoản? </Text>
-          <Link href="/register" style={styles.link}>
-            Đăng ký
-          </Link>
-        </View>
+      <KeyboardAvoidingView style={styles.screen} behavior="padding">
+        <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+          <Text style={styles.title}>Đăng nhập</Text>
+          <TextField
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            autoComplete="email"
+          />
+          <TextField
+            label="Mật khẩu"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="password"
+          />
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+          <Button title="Đăng nhập" onPress={onSubmit} loading={isLoading} />
+          <ProviderLogin />
+          <Link href="/(app)/(tabs)">Quay lại dùng thử</Link>
+          <View style={styles.footer}>
+            <Text style={styles.muted}>Chưa có tài khoản? </Text>
+            <Link href="/register" style={styles.link}>
+              Đăng ký
+            </Link>
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  form: { flex: 1, justifyContent: 'center', gap: spacing.md },
-  title: { fontSize: fontSize.xl, fontWeight: '700', color: colors.text },
-  error: { color: colors.danger, fontSize: fontSize.sm },
+  screen: { flex: 1 },
+  form: { flexGrow: 1, justifyContent: 'center', gap: spacing.md },
+  title: { fontFamily: fonts.bold, fontSize: fontSize.xl, color: colors.text },
+  error: { fontFamily: fonts.regular, color: colors.danger, fontSize: fontSize.sm },
   footer: { flexDirection: 'row', justifyContent: 'center' },
-  muted: { color: colors.textMuted },
-  link: { color: colors.primary, fontWeight: '600' },
+  muted: { fontFamily: fonts.regular, color: colors.textMuted },
+  link: { fontFamily: fonts.semiBold, color: colors.primary },
 });

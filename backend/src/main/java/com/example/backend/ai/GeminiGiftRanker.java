@@ -2,6 +2,10 @@ package com.example.backend.ai;
 
 import com.example.backend.ai.AiRequestAccounting.Usage;
 import com.example.backend.ai.GiftRetrieval.Candidate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -12,21 +16,32 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 class GeminiGiftRanker implements GiftRanker {
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+    private static final Logger LOG = LoggerFactory.getLogger(GeminiGiftRanker.class);
+    private static final Duration TOTAL_TIMEOUT = Duration.ofSeconds(18);
+    private static final int MAX_ATTEMPTS = 3;
+    private final HttpClient http;
     private final GiftAiProperties settings;
     private final ObjectMapper json;
 
+    @Autowired
     GeminiGiftRanker(GiftAiProperties settings, ObjectMapper json) {
+        this(settings, json, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build());
+    }
+
+    GeminiGiftRanker(GiftAiProperties settings, ObjectMapper json, HttpClient http) {
         this.settings = settings;
         this.json = json;
+        this.http = http;
     }
 
     public String model() {
@@ -37,18 +52,80 @@ class GeminiGiftRanker implements GiftRanker {
         if (!settings.configured()) return fallback(candidates, limit, "AI_NOT_CONFIGURED", 0, 0);
         try {
             var endpoint = URI.create("https://generativelanguage.googleapis.com/v1beta/models/" + model() + ":generateContent");
-            var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(18))
+            var request = HttpRequest.newBuilder(endpoint)
                     .header("x-goog-api-key", settings.apiKey()).header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(payload(criteria, candidates, limit))).build();
-            var response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) return fallback(candidates, limit, "MODEL_UNAVAILABLE", 0, 0);
+                    .POST(HttpRequest.BodyPublishers.ofString(payload(criteria, candidates, limit)));
+            var response = send(request);
+            if (response.statusCode() != 200) {
+                return fallback(candidates, limit, "GEMINI_HTTP_" + response.statusCode(), 0, 0);
+            }
             return decode(json.readTree(response.body()), candidates, limit);
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             return new Ranking(List.of(), new Usage(0, 0, 0, false, "MODEL_INTERRUPTED"));
-        } catch (IOException | JacksonException error) {
-            return fallback(candidates, limit, "MODEL_UNAVAILABLE", 0, 0);
+        } catch (HttpTimeoutException error) {
+            return fallback(candidates, limit, "GEMINI_TIMEOUT", 0, 0);
+        } catch (IOException error) {
+            return fallback(candidates, limit, "GEMINI_IO_ERROR", 0, 0);
+        } catch (JacksonException error) {
+            return fallback(candidates, limit, "INVALID_MODEL_OUTPUT", 0, 0);
         }
+    }
+
+    // Retry only explicit transient responses. A lost POST response may already have been billed.
+    private HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
+        long deadline = System.nanoTime() + TOTAL_TIMEOUT.toNanos();
+        for (int attempt = 1; ; attempt++) {
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) throw new HttpTimeoutException("Gemini time budget exhausted");
+            var response = http.send(request.timeout(Duration.ofNanos(remaining)).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            int status = response.statusCode();
+            if (status == 200) {
+                if (attempt > 1) LOG.info("Gemini requestId={} attempt={} http=200 recovered",
+                        MDC.get("giftRequestId"), attempt);
+                return response;
+            }
+            long delay = retryDelayMillis(response, attempt);
+            if (delay > 0 && deadline - System.nanoTime() < Duration.ofMillis(delay + 1000).toNanos()) {
+                delay = 0;
+            }
+            LOG.warn("Gemini requestId={} attempt={} http={} reason={} retryMs={}",
+                    MDC.get("giftRequestId"), attempt, status, errorReason(response.body()), delay);
+            if (delay == 0) return response;
+            Thread.sleep(delay);
+        }
+    }
+
+    // Never copy provider messages into the log. They can include request data.
+    private String errorReason(String body) {
+        try {
+            var error = json.readTree(body).path("error");
+            String status = error.path("status").asString("");
+            String message = error.path("message").asString("");
+            if ("UNAVAILABLE".equals(status) && (message.contains("high demand") || message.contains("overloaded"))) {
+                return "HIGH_DEMAND";
+            }
+            return switch (status) {
+                case "UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED", "INTERNAL",
+                        "INVALID_ARGUMENT", "PERMISSION_DENIED", "UNAUTHENTICATED", "NOT_FOUND" -> status;
+                default -> "UNKNOWN";
+            };
+        } catch (JacksonException invalid) {
+            return "UNKNOWN";
+        }
+    }
+
+    private static long retryDelayMillis(HttpResponse<String> response, int attempt) {
+        if (attempt >= MAX_ATTEMPTS) return 0;
+        int status = response.statusCode();
+        if (status != 502 && status != 503 && status != 504 && status != 429) return 0;
+        String retryAfter = response.headers().firstValue("Retry-After").orElse("");
+        // A quota rejection without a short explicit delay may require a plan change.
+        if (status == 429 && retryAfter.isEmpty()) return 0;
+        if (!retryAfter.isEmpty() && !retryAfter.matches("[0-9]{1,2}")) return 0;
+        long minimum = retryAfter.isEmpty() ? 0 : Long.parseLong(retryAfter) * 1000;
+        return Math.max(minimum, 1000L << (attempt - 1)) + ThreadLocalRandom.current().nextLong(250);
     }
 
     String payload(GiftCriteria criteria, List<Candidate> candidates, int limit) {

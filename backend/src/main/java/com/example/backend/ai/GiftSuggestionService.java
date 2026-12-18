@@ -5,6 +5,7 @@ import com.example.backend.ai.AiRequestAccounting.Usage;
 import com.example.backend.ai.GiftRanker.Ranking;
 import com.example.backend.ai.GiftSuggestionRepository.Suggestion;
 import com.example.backend.common.ApiException;
+import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -53,7 +54,7 @@ class GiftSuggestionService {
         int limit = held.quota().suggestionsPerRequest();
         List<GiftRetrieval.Candidate> products;
         Ranking ranked;
-        try {
+        try (var ignored = MDC.putCloseable("giftRequestId", Long.toString(held.requestId()))) {
             products = retrieval.rank(criteria, start.snapshot());
             ranked = products.isEmpty()
                     ? new Ranking(List.of(), new Usage(0, 0, 0, false, null))

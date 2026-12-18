@@ -5,6 +5,7 @@ import { join as mockJoin } from 'node:path';
 import { DatabaseSync as MockDatabaseSync } from 'node:sqlite';
 import { Worker as MockWorker } from 'node:worker_threads';
 
+import { getStatistics } from '@/features/statistics/api/statistics.api';
 import { BudgetError } from '@/types/budget';
 
 import { setBudgetTestProfile } from './__fixtures__/budget-auth';
@@ -25,19 +26,44 @@ jest.mock('expo-sqlite', () => ({
   openDatabaseAsync: async (name: string) => {
     const worker = new MockWorker(
       `
-      const { parentPort, workerData } = require('node:worker_threads');
+            const { parentPort, workerData } = require('node:worker_threads');
       const { DatabaseSync } = require('node:sqlite');
       const db = new DatabaseSync(workerData);
-      parentPort.on('message', ({ id, action, sql, params }) => {
+
+      parentPort.on('message', ({ id, action, sql, params = [] }) => {
         try {
           let value;
-          if (action === 'exec') db.exec(sql);
-          if (action === 'run') { const r = db.prepare(sql).run(...params); value = { lastInsertRowId: Number(r.lastInsertRowid), changes: Number(r.changes) }; }
-          if (action === 'first') value = db.prepare(sql).get(...params) ?? null;
-          if (action === 'all') value = db.prepare(sql).all(...params);
-          if (action === 'close') db.close();
+          const bindings =
+            params.length === 1 && Array.isArray(params[0]) ? params[0] : params;
+
+          if (action === 'exec') {
+            db.exec(sql);
+          }
+
+          if (action === 'run') {
+            const result = db.prepare(sql).run(...bindings);
+            value = {
+              lastInsertRowId: Number(result.lastInsertRowid),
+              changes: Number(result.changes),
+            };
+          }
+
+          if (action === 'first') {
+            value = db.prepare(sql).get(...bindings) ?? null;
+          }
+
+          if (action === 'all') {
+            value = db.prepare(sql).all(...bindings);
+          }
+
+          if (action === 'close') {
+            db.close();
+          }
+
           parentPort.postMessage({ id, value });
-        } catch (error) { parentPort.postMessage({ id, error: String(error) }); }
+        } catch (error) {
+          parentPort.postMessage({ id, error: String(error) });
+        }
       });
     `,
       { eval: true, workerData: mockJoin(mockDirectory, name) },
@@ -443,4 +469,41 @@ test('hai hồ sơ có cùng ID dịp 9007199254740993 thì đọc đúng từng
     percent: 60,
     alert: true,
   });
+});
+
+test('thống kê SQLite giữ khoản chi khi người nhận bị xóa và khớp tổng tháng với tổng năm', async () => {
+  const guest = await openGuestProfile();
+  const account = await linkGuestProfile('9007199254740993', guest);
+  setBudgetTestProfile(account);
+  seedSql(
+    account.dbName,
+    `INSERT INTO recipients(local_id,name,relationship) VALUES(1,'Linh','FRIEND');
+     INSERT INTO gifts(local_id,recipient_id,name,status,purchased_on)
+       VALUES(2,1,'Quà sinh nhật','PURCHASED','2026-01-15');
+     INSERT INTO expenses(local_id,gift_id,expense_type,amount_x100,currency,occurred_at)
+       VALUES(3,2,'GIFT',100000,'VND','2026-01-15');
+     INSERT INTO expenses(local_id,expense_type,amount_x100,currency,occurred_at)
+       VALUES(4,'OTHER',250000,'VND','2026-02-10');
+     INSERT INTO expenses(local_id,expense_type,amount_x100,currency,occurred_at)
+       VALUES(5,'OTHER',900000,'VND','2025-12-10');
+     UPDATE recipients SET deleted_at='2026-03-01T00:00:00Z' WHERE local_id=1;`,
+  );
+
+  const statistics = await getStatistics(account, 2026, '2026-01-01');
+  const monthlyTotal = statistics.monthly.reduce(
+    (total, month) => total + BigInt(month.amountX100),
+    0n,
+  );
+  const annual = await getBudgetSummary({
+    profile: account,
+    scope: { type: 'ANNUAL', scopeYear: 2026 },
+    currency: 'VND',
+  });
+
+  expect(statistics.monthly[0]?.amountX100).toBe('100000');
+  expect(statistics.monthly[1]?.amountX100).toBe('250000');
+  expect(statistics.monthly).toHaveLength(12);
+  expect(statistics.relationships).toEqual([{ relationship: null, amountX100: '350000' }]);
+  expect(monthlyTotal.toString()).toBe('350000');
+  expect(annual.actualSpendX100).toBe('350000');
 });

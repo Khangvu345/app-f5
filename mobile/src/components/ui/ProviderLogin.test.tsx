@@ -178,7 +178,7 @@ test('iOS dùng cấu hình riêng, bỏ lựa chọn cũ và cho phép hủy m�
 test.each(
   (['ios', 'android'] as const).flatMap((platform) => [
     { platform, screenName: 'Đăng nhập', component: LoginScreen, path: '/auth/login' },
-    { platform, screenName: 'Đăng ký', component: RegisterScreen, path: '/auth/register' },
+    { platform, screenName: 'Tạo tài khoản', component: RegisterScreen, path: '/auth/register' },
   ]),
 )(
   'Expo Go • $platform • $screenName giữ email hoạt động, không gọi Google và ẩn Apple',
@@ -202,12 +202,15 @@ test.each(
     if (displayName) await fireEvent.changeText(displayName, user.displayName);
     await fireEvent.changeText(screen.getByLabelText('Email'), user.email);
     await fireEvent.changeText(screen.getByLabelText('Mật khẩu'), 'password123');
+
     if (displayName) {
-      await fireEvent.press(screen.getByRole('button', { name: screenName }));
+      const registerButton = screen.getByRole('button', { name: screenName });
+      expect(registerButton).toBeDisabled();
       expect(apiClient.post).not.toHaveBeenCalled();
-      expect(screen.getByText(/Vui lòng đồng ý/)).toBeOnTheScreen();
       await fireEvent.press(screen.getByRole('checkbox'));
+      expect(screen.getByRole('button', { name: screenName })).toBeEnabled();
     }
+
     await fireEvent.press(screen.getByRole('button', { name: screenName }));
     expect(apiClient.post).toHaveBeenCalledTimes(1);
     expect(apiClient.post).toHaveBeenCalledWith(

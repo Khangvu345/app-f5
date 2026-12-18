@@ -16,7 +16,7 @@ Theo [yêu cầu của Khang](https://github.com/Khangvu345/app-f5/issues/17#iss
 | F02 | Đạt | `suggestions.test.ts` mặc định sàn bằng 0, trần 500.000, bỏ tuổi khi thiếu năm sinh. `GiftSuggestionsPostgresTest` chấp nhận yêu cầu chỉ có dịp và trần giá. |
 | D01 | Đạt | `GiftRetrievalTest` giữ 300.000 và 500.000, loại 299.999 và 500.001. |
 | D02 | Đạt | `rejectsInvalidCatalogPricesAndRechecksTheBudgetAfterAnAdminEdit` từ chối thiếu giá, null, âm, số lẻ và chuỗi. |
-| D03 | Bị chặn một phần | `SourceProductCard.test.tsx` và `returnsOnlyVerifiedSourcesAndGroundsEachReasonRegardlessOfTagOrder` kiểm tra địa chỉ riêng, URL riêng và mở đúng URL. [Danh mục](link-mua-1000.csv) dùng link bán lẻ. Cần nhóm cung cấp link affiliate được duyệt để kiểm tra đúng tiêu chí của #20. |
+| D03 | Đạt theo tiêu chí cập nhật 18/12 | [Đối chiếu hai cách mua](nghiem-thu-lan-anh.md#d03-kiểm-tra-hai-cách-mua). Mã 234 mở đúng sách Artbook, mã 1 trong bộ 32 món hiển thị nguyên địa chỉ FAHASA. |
 | D04 | Đạt | `GiftRetrievalTest` và `GiftSuggestionsPostgresTest` loại món thiếu nơi mua, URL không hợp lệ, chưa duyệt hoặc đổi tham số nếu không có địa chỉ. |
 | D05 | Đạt | `GiftRetrievalTest` loại tên trống, cho phép thiếu mô tả. `SourceProductCard.test.tsx` hiển thị ảnh thay thế và thử lại khi đổi URL. |
 | D06 | Đạt | Khi bật dự phòng, tăng giá 450.000 lên 550.000, yêu cầu mới ở trần 500.000 trả EMPTY và không trừ thêm lượt. |

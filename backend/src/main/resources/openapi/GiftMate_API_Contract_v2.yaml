@@ -113,6 +113,54 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      operationId: requestPasswordReset
+      summary: Yêu cầu mã đặt lại mật khẩu qua email
+      description: >
+        Nhận yêu cầu với cùng phản hồi cho mọi email hợp lệ.
+        Chỉ gửi cho tài khoản đang hoạt động có mật khẩu.
+        Gửi cách nhau ít nhất 60 giây, tối đa 5 lần trong một giờ cho mỗi tài khoản.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordRequest'
+      responses:
+        '202':
+          description: Đã nhận yêu cầu. Không xác nhận tài khoản tồn tại hay thư đã đến.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          description: Chưa cấu hình SMTP hoặc hàng đợi đầy (PASSWORD_RESET_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      operationId: confirmPasswordReset
+      summary: Đặt lại mật khẩu và thu hồi các phiên cũ
+      description: >
+        Chỉ mã mới nhất có hiệu lực trong 10 phút, tối đa 5 lần thử.
+        Mã sai, hết hạn hoặc đã dùng trả 400 INVALID_RESET_CODE.
+        Đăng nhập lại sau khi thành công.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: Đã đặt lại mật khẩu.
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /auth/oauth/google/config:
     get:
       tags: [Auth]
@@ -3015,6 +3063,23 @@ components:
         fullName:
           type: string
           description: Tên tương thích cho request cũ khi không có displayName.
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email, maxLength: 255 }
+    ResetPasswordRequest:
+      type: object
+      required: [email, code, newPassword]
+      properties:
+        email: { type: string, format: email, maxLength: 255 }
+        code: { type: string, pattern: '^[0-9]{8}$' }
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: Không để trống và tối đa 72 byte UTF-8.
     LoginRequest:
       type: object
       required: [email, password]

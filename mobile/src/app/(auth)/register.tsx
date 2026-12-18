@@ -1,6 +1,6 @@
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -47,7 +47,7 @@ export default function RegisterScreen() {
 
   return (
     <Screen>
-      <KeyboardAvoidingView style={styles.screen} behavior="padding">
+      <View style={styles.screen}>
         <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
           <Text style={styles.title}>Tạo tài khoản</Text>
           <TextField label="Họ và tên" value={fullName} onChangeText={setFullName} />
@@ -89,7 +89,7 @@ export default function RegisterScreen() {
             </Link>
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }

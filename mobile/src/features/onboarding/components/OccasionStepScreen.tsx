@@ -1,14 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -57,10 +49,7 @@ export function OccasionStepScreen() {
   return (
     <Screen isFlush>
       <StepHeader step={2} totalSteps={2} onBack={() => router.back()} />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={styles.flex}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.step}>Bước 2/2</Text>
           <Text accessibilityRole="header" style={styles.title}>
@@ -162,7 +151,7 @@ export function OccasionStepScreen() {
             <Text style={styles.linkText}>Bỏ qua bước này</Text>
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }

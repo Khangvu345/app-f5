@@ -1,15 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, ErrorState, Header, Icon, Loading, Screen } from '@/components/ui';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
@@ -78,10 +69,7 @@ export function ReminderSettingsScreen() {
         <ErrorState message="Không tải được nhắc nhở của sự kiện." onRetry={settings.reload} />
       ) : null}
       {status === 'ready' ? (
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
+        <View style={styles.flex}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <View style={styles.heading}>
               <Text style={styles.title}>Nhắc nhở</Text>
@@ -202,7 +190,7 @@ export function ReminderSettingsScreen() {
               onPress={() => void handleSave()}
             />
           </ScrollView>
-        </KeyboardAvoidingView>
+        </View>
       ) : null}
 
       <NotificationPermissionSheet

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -68,10 +68,7 @@ export function RecipientStepScreen() {
         onBack={() => router.back()}
         onSkip={() => void flow.skip()}
       />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={styles.flex}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.step}>Bước 1/2</Text>
           <Text accessibilityRole="header" style={styles.title}>
@@ -120,7 +117,7 @@ export function RecipientStepScreen() {
         <View style={styles.footer}>
           <Button title="Tiếp tục" onPress={handleContinue} />
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }

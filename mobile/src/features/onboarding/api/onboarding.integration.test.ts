@@ -13,15 +13,33 @@ import { join as mockJoin } from 'node:path';
 import { Worker as MockWorker } from 'node:worker_threads';
 
 import { createEvent } from '@/features/events/api/events.api';
-import { hasExistingData, saveOnboarding } from '@/features/onboarding/api/onboarding.api';
+import {
+  completeDraft,
+  createDraft,
+  hasExistingData,
+  saveOnboarding,
+} from '@/features/onboarding/api/onboarding.api';
 import type {
   FirstRecipient,
   OccasionFields,
   OnboardingOperations,
 } from '@/features/onboarding/types/onboarding.types';
-import { buildEventDraft, EMPTY_OCCASION } from '@/features/onboarding/utils/onboardingDraft';
+import {
+  birthFromOccasion,
+  buildEventDraft,
+  EMPTY_BIRTH,
+  EMPTY_OCCASION,
+} from '@/features/onboarding/utils/onboardingDraft';
 import { newOperationId, queryFirst } from '@/services/storage/local-db';
-import { getTrialUsage, openGuestProfile } from '@/services/storage/local-storage';
+import {
+  getTrialUsage,
+  linkGuestProfile,
+  openGuestProfile,
+} from '@/services/storage/local-storage';
+import {
+  readOnboardingDraft,
+  saveOnboardingDraft,
+} from '@/services/storage/onboarding-draft-storage';
 import type { LocalProfile } from '@/types/local-storage';
 
 jest.mock('expo-crypto', () => ({
@@ -30,6 +48,17 @@ jest.mock('expo-crypto', () => ({
     mockCreateHash(algorithm).update(value).digest('hex'),
 }));
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
+// SecureStore thay bằng bộ nhớ trong; SQLite vẫn là SQLite thật bên dưới.
+const mockSecureStore = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: async (key: string) => mockSecureStore.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => {
+    mockSecureStore.set(key, value);
+  },
+  deleteItemAsync: async (key: string) => {
+    mockSecureStore.delete(key);
+  },
+}));
 jest.mock('expo', () => ({ isRunningInExpoGo: () => false }));
 jest.mock('expo-notifications', () => ({ AndroidImportance: { DEFAULT: 3 } }));
 jest.mock('expo-file-system', () => ({
@@ -50,6 +79,7 @@ jest.mock('expo-file-system', () => ({
 jest.setTimeout(30000);
 
 beforeEach(() => {
+  mockSecureStore.clear();
   mockShouldFailMergeCommit = false;
   mockFailDeletion = undefined;
   for (const file of readdirSync(mockDirectory)) {
@@ -172,9 +202,9 @@ test('stores the recipient birth date exactly and links the occasion to that rec
   const profile = await openGuestProfile();
   const saved: string[] = [];
 
-  const result = await saveOnboarding(profile, RECIPIENT, OCCASION, operations(), (id) =>
-    saved.push(id),
-  );
+  const result = await saveOnboarding(profile, RECIPIENT, OCCASION, operations(), (id) => {
+    saved.push(id);
+  });
 
   if (result.status !== 'saved') throw new Error('expected saved');
   expect(result).toMatchObject({ status: 'saved', eventTitle: 'Sinh nhật Mẹ' });
@@ -231,9 +261,9 @@ test('a failed occasion keeps the recipient, and retrying charges nothing twice'
 
   // Dịp không hợp lệ: người nhận đã lưu, bước dịp báo lỗi.
   await expect(
-    saveOnboarding(profile, RECIPIENT, { ...OCCASION, day: '31', month: '2' }, ops, (id) =>
-      saved.push(id),
-    ),
+    saveOnboarding(profile, RECIPIENT, { ...OCCASION, day: '31', month: '2' }, ops, (id) => {
+      saved.push(id);
+    }),
   ).rejects.toThrow();
   expect(saved).toHaveLength(1);
   expect(await count(profile, 'recipients')).toBe(1);
@@ -244,7 +274,9 @@ test('a failed occasion keeps the recipient, and retrying charges nothing twice'
     RECIPIENT,
     OCCASION,
     { ...ops, eventOperationId: newOperationId('retry-event'), savedRecipientId: saved[0] ?? null },
-    (id) => saved.push(id),
+    (id) => {
+      saved.push(id);
+    },
   );
 
   expect(retry).toMatchObject({ status: 'saved', eventTitle: 'Sinh nhật Mẹ' });
@@ -332,4 +364,174 @@ test('detects existing data only once a recipient or event exists', async () => 
   await saveOnboarding(profile, RECIPIENT, null, operations(), () => undefined);
 
   expect(await hasExistingData(profile)).toBe(true);
+});
+
+// --- Nháp onboarding theo hồ sơ (review PR #60) ---
+
+const BIRTH = { birthDay: '3', birthMonth: '11', birthYear: '1980' };
+const NO_YEAR: OccasionFields = { ...OCCASION, isYearUnknown: true, year: '' };
+
+async function usage() {
+  const { recipient, event } = await getTrialUsage();
+  return { recipient, event };
+}
+
+test('a full solar birthday becomes the birth date, so the real profile is created at once', async () => {
+  const profile = await openGuestProfile();
+  const occasion: OccasionFields = { ...OCCASION, year: '1980', isYearUnknown: false };
+  const birth = birthFromOccasion(occasion, 'Mẹ') ?? EMPTY_BIRTH;
+
+  const result = await saveOnboarding(
+    profile,
+    { name: 'Mẹ', relationship: 'FAMILY', ...birth },
+    occasion,
+    operations(),
+    () => undefined,
+  );
+
+  expect(result.status).toBe('saved');
+  const row = await queryFirst<{ birth_year: number }>(
+    profile,
+    'SELECT birth_year FROM recipients WHERE deleted_at IS NULL',
+  );
+  expect(row?.birth_year).toBe(1980);
+  expect({
+    recipients: await count(profile, 'recipients'),
+    events: await count(profile, 'events'),
+  }).toEqual({ recipients: 1, events: 1 });
+  expect(await usage()).toEqual({ recipient: 1, event: 1 });
+});
+
+test('"I do not remember the year" writes nothing until the draft is completed, then charges once', async () => {
+  const profile = await openGuestProfile();
+  expect(birthFromOccasion(NO_YEAR, 'Mẹ')).toBeNull();
+  const draft = createDraft({ name: 'Mẹ', relationship: 'FAMILY' }, NO_YEAR);
+  await saveOnboardingDraft(profile, draft);
+  expect(draft).toMatchObject({ knownBirthDay: '3', knownBirthMonth: '11' });
+  expect(await usage()).toEqual({ recipient: 0, event: 0 });
+
+  const done = await completeDraft(profile, draft, BIRTH);
+
+  expect(done).toMatchObject({ status: 'saved', eventTitle: 'Sinh nhật Mẹ' });
+  expect(await readOnboardingDraft(profile)).toBeNull();
+  expect(await count(profile, 'recipients')).toBe(1);
+  expect(await count(profile, 'events')).toBe(1);
+  expect(await usage()).toEqual({ recipient: 1, event: 1 });
+});
+
+test('a draft with a skipped occasion creates only the recipient', async () => {
+  const profile = await openGuestProfile();
+  const draft = createDraft({ name: 'Mẹ', relationship: 'FAMILY' }, null);
+  await saveOnboardingDraft(profile, draft);
+
+  expect(await completeDraft(profile, draft, BIRTH)).toMatchObject({
+    status: 'saved',
+    eventId: null,
+  });
+  expect(await count(profile, 'recipients')).toBe(1);
+  expect(await count(profile, 'events')).toBe(0);
+  expect(await usage()).toEqual({ recipient: 1, event: 0 });
+});
+
+test('a failed occasion keeps the recipient ID in the draft, and the retry adds only the event', async () => {
+  const profile = await openGuestProfile();
+  const bad = createDraft(
+    { name: 'Mẹ', relationship: 'FAMILY' },
+    { ...OCCASION, day: '31', month: '2' },
+  );
+  await saveOnboardingDraft(profile, bad);
+
+  await expect(completeDraft(profile, bad, BIRTH)).rejects.toThrow();
+  const kept = await readOnboardingDraft(profile);
+  expect(kept?.recipientId).not.toBeNull();
+  expect(await usage()).toEqual({ recipient: 1, event: 0 });
+
+  // Mở lại màn hoàn thiện (đọc lại nháp từ máy) với dịp hợp lệ.
+  const fixed = { ...kept!, occasion: OCCASION };
+  const done = await completeDraft(profile, fixed, BIRTH);
+
+  expect(done).toMatchObject({ status: 'saved', recipientId: kept?.recipientId });
+  expect(await count(profile, 'recipients')).toBe(1);
+  expect(await count(profile, 'events')).toBe(1);
+  expect(await usage()).toEqual({ recipient: 1, event: 1 });
+  expect(await readOnboardingDraft(profile)).toBeNull();
+});
+
+test('when the event trial is full the occasion stays pending and is added after login', async () => {
+  const guest = await openGuestProfile();
+  const first = await saveOnboarding(guest, RECIPIENT, OCCASION, operations(), () => undefined);
+  if (first.status !== 'saved') throw new Error('expected saved');
+  for (const day of ['4', '5']) {
+    await createEvent(guest, buildEventDraft({ ...OCCASION, day }, first.recipientId, 'Mẹ'));
+  }
+  const draft = createDraft({ name: 'Bố', relationship: 'FAMILY' }, OCCASION);
+  await saveOnboardingDraft(guest, draft);
+
+  const blocked = await completeDraft(guest, draft, { ...BIRTH, birthDay: '5' });
+  expect(blocked.status).toBe('event-limit');
+  const pending = await readOnboardingDraft(guest);
+  expect(pending).toMatchObject({ occasion: OCCASION, recipientId: expect.any(String) });
+  // Thử lại khi vẫn hết lượt: không thêm người nhận, không trừ thêm lượt.
+  expect((await completeDraft(guest, pending!, EMPTY_BIRTH)).status).toBe('event-limit');
+  expect(await usage()).toEqual({ recipient: 2, event: 3 });
+  expect(await count(guest, 'recipients')).toBe(2);
+
+  // Đăng nhập: hồ sơ Khách thành hồ sơ tài khoản, nháp vẫn còn và dịp được thêm.
+  const account = await linkGuestProfile('501');
+  const carried = await readOnboardingDraft(account);
+  expect(carried).toMatchObject({ recipientId: pending?.recipientId, occasion: OCCASION });
+  expect(await completeDraft(account, carried!, EMPTY_BIRTH)).toMatchObject({ status: 'saved' });
+  expect(await count(account, 'recipients')).toBe(2);
+  expect(await count(account, 'events')).toBe(4);
+  expect(await readOnboardingDraft(account)).toBeNull();
+});
+
+test('drafts are separated by profile and follow a guest merged into an existing account', async () => {
+  // Tài khoản B đã có dữ liệu riêng trên máy.
+  const firstGuest = await openGuestProfile();
+  await saveOnboarding(firstGuest, RECIPIENT, null, operations(), () => undefined);
+  const account = await linkGuestProfile('777');
+
+  // Khách A mới: người nhận đã lưu, dịp còn chờ.
+  const guest = await openGuestProfile();
+  expect(guest.dbName).not.toBe(account.dbName);
+  const ops = { recipient: newOperationId('t-r'), event: newOperationId('t-e') };
+  const saved = await saveOnboarding(
+    guest,
+    OTHER_RECIPIENT,
+    null,
+    operations({ recipientOperationId: ops.recipient }),
+    () => undefined,
+  );
+  if (saved.status !== 'saved') throw new Error('expected saved');
+  await saveOnboardingDraft(
+    guest,
+    createDraft({ name: 'Bố', relationship: 'FAMILY' }, OCCASION, saved.recipientId, ops),
+  );
+
+  // Hồ sơ B không thấy nháp của A.
+  expect(await readOnboardingDraft(account)).toBeNull();
+  const accountRecipient = await queryFirst<{ local_id: string }>(
+    account,
+    'SELECT CAST(local_id AS TEXT) AS local_id FROM recipients',
+  );
+
+  // A đăng nhập vào B: hai hồ sơ được gộp, nháp chuyển sang với ID người nhận mới.
+  const merged = await linkGuestProfile('777', guest);
+  expect(merged.dbName).toBe(account.dbName);
+  const moved = await readOnboardingDraft(merged);
+  expect(moved?.recipientId).not.toBeNull();
+  expect(moved?.recipientId).not.toBe(accountRecipient?.local_id);
+  const target = await queryFirst<{ name: string }>(
+    merged,
+    'SELECT name FROM recipients WHERE local_id=?',
+    [Number(moved?.recipientId)],
+  );
+  expect(target?.name).toBe('Bố');
+  // Thử lại bước người nhận với mã cũ không tạo bản sao sau khi gộp.
+  expect(await completeDraft(merged, moved!, EMPTY_BIRTH)).toMatchObject({ status: 'saved' });
+  expect(await count(merged, 'recipients')).toBe(2);
+  expect(await count(merged, 'events')).toBe(1);
+  expect(await readOnboardingDraft(merged)).toBeNull();
+  expect(await readOnboardingDraft(guest)).toBeNull();
 });

@@ -5,8 +5,13 @@ import {
 } from '@/features/notifications/api/reminders.api';
 import { DEFAULT_REMINDER_TIME, REMINDER_DAYS } from '@/features/notifications/utils/reminderTime';
 import { createRecipientRecord } from '@/features/recipients/api/recipients.api';
-import { queryFirst } from '@/services/storage/local-db';
+import { newOperationId, queryFirst } from '@/services/storage/local-db';
 import { readLocalAccountSettings } from '@/services/storage/local-storage';
+import {
+  clearOnboardingDraft,
+  saveOnboardingDraft,
+  type OnboardingDraft,
+} from '@/services/storage/onboarding-draft-storage';
 import type { LocalProfile } from '@/types/local-storage';
 
 import type {
@@ -15,7 +20,13 @@ import type {
   OnboardingOperations,
   OnboardingSaveResult,
 } from '../types/onboarding.types';
-import { buildEventDraft, isBirthComplete, toRecipientValues } from '../utils/onboardingDraft';
+import {
+  buildEventDraft,
+  isBirthComplete,
+  knownBirthFromOccasion,
+  toRecipientValues,
+  type BirthFields,
+} from '../utils/onboardingDraft';
 
 /** Hồ sơ đã có người nhận hoặc sự kiện thì không cần hiện onboarding nữa. */
 export async function hasExistingData(profile: LocalProfile): Promise<boolean> {
@@ -42,7 +53,7 @@ export async function saveOnboarding(
   recipient: FirstRecipient,
   occasion: OccasionFields | null,
   operations: OnboardingOperations,
-  onRecipientSaved: (recipientId: string) => void,
+  onRecipientSaved: (recipientId: string) => void | Promise<void>,
 ): Promise<OnboardingSaveResult> {
   if (operations.savedRecipientId === null && !isBirthComplete(recipient)) {
     // Theo #11 không tạo hồ sơ thật khi thiếu ngày sinh; caller sẽ giữ nháp.
@@ -59,7 +70,8 @@ export async function saveOnboarding(
     if (created.status === 'limit-reached') return { status: 'limit-reached', recipientId: null };
     if (!created.localId) throw new Error('Không xác định được người nhận vừa tạo');
     recipientId = created.localId;
-    onRecipientSaved(recipientId);
+    // Lưu ID trước khi tạo dịp, để nếu dịp lỗi thì lần sau chỉ thử lại bước dịp.
+    await onRecipientSaved(recipientId);
   }
 
   if (!occasion) {
@@ -70,6 +82,73 @@ export async function saveOnboarding(
   const result = await createEvent(profile, draft, operations.eventOperationId);
   if (result.status === 'limit-reached') return { status: 'limit-reached', recipientId };
   return { status: 'saved', recipientId, eventTitle: draft.title, eventId: result.eventId };
+}
+
+/** Tạo nháp mới khi chưa đủ ngày sinh; có sẵn mã thao tác để mọi lần thử lại dùng chung. */
+export function createDraft(
+  recipient: Pick<FirstRecipient, 'name' | 'relationship'>,
+  occasion: OccasionFields | null,
+  recipientId: string | null = null,
+  operationIds?: { recipient: string; event: string },
+): OnboardingDraft {
+  const known = knownBirthFromOccasion(occasion);
+  return {
+    name: recipient.name.trim(),
+    relationship: recipient.relationship,
+    occasion,
+    knownBirthDay: known.day,
+    knownBirthMonth: known.month,
+    recipientId,
+    recipientOperationId: operationIds?.recipient ?? newOperationId('draft-recipient'),
+    eventOperationId: operationIds?.event ?? newOperationId('draft-event'),
+  };
+}
+
+export type DraftCompletion =
+  | { status: 'saved'; recipientId: string; eventId: string | null; eventTitle: string | null }
+  /** Người nhận đã lưu nhưng hết lượt dịp: nháp giữ dịp đang chờ cùng ID người nhận. */
+  | { status: 'event-limit'; recipientId: string }
+  /** Hết lượt người nhận: nháp giữ nguyên. */
+  | { status: 'recipient-limit' }
+  | { status: 'needs-birth' };
+
+/**
+ * Hoàn thiện nháp của đúng hồ sơ: tạo người nhận (nếu chưa có) rồi tạo dịp đang chờ.
+ * ID người nhận được ghi vào nháp ngay khi tạo xong; nháp chỉ bị xóa khi mọi bước đã xong.
+ */
+export async function completeDraft(
+  profile: LocalProfile,
+  draft: OnboardingDraft,
+  birth: BirthFields,
+): Promise<DraftCompletion> {
+  let current = draft;
+  const result = await saveOnboarding(
+    profile,
+    { name: draft.name, relationship: draft.relationship, ...birth },
+    draft.occasion,
+    {
+      recipientOperationId: draft.recipientOperationId,
+      eventOperationId: draft.eventOperationId,
+      savedRecipientId: draft.recipientId,
+    },
+    async (recipientId) => {
+      current = { ...current, recipientId };
+      await saveOnboardingDraft(profile, current);
+    },
+  );
+  if (result.status === 'needs-birth') return result;
+  if (result.status === 'limit-reached') {
+    return result.recipientId
+      ? { status: 'event-limit', recipientId: result.recipientId }
+      : { status: 'recipient-limit' };
+  }
+  await clearOnboardingDraft(profile);
+  return {
+    status: 'saved',
+    recipientId: result.recipientId,
+    eventId: result.eventId,
+    eventTitle: result.eventTitle,
+  };
 }
 
 /**

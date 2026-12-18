@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
+
+import { readOnboardingDraft } from '@/services/storage/onboarding-draft-storage';
+import type { OnboardingDraft } from '@/types/onboarding-draft';
 
 import { DraftRecipientBanner } from './DraftRecipientBanner';
 
@@ -13,28 +15,67 @@ jest.mock('expo-router', () => {
     useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
   };
 });
-jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn() }));
+jest.mock('@/services/storage/onboarding-draft-storage', () => ({
+  readOnboardingDraft: jest.fn(),
+}));
+let mockProfile = { dbName: 'giftmate-profile-1.db', serverUserId: null as string | null };
+jest.mock('@/store/auth.store', () => ({
+  useAuthStore: (selector: (state: { profile: unknown }) => unknown) =>
+    selector({ profile: mockProfile }),
+}));
+
+const DRAFT: OnboardingDraft = {
+  name: 'Mẹ',
+  relationship: null,
+  occasion: null,
+  knownBirthDay: '',
+  knownBirthMonth: '',
+  recipientId: null,
+  recipientOperationId: 'r',
+  eventOperationId: 'e',
+};
 
 beforeEach(() => {
   jest.resetAllMocks();
+  mockProfile = { dbName: 'giftmate-profile-1.db', serverUserId: null };
 });
 
-test('renders nothing when there is no draft', async () => {
-  jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+test('renders nothing when the open profile has no draft', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue(null);
 
   await render(<DraftRecipientBanner />);
 
   expect(screen.queryByText('Hồ sơ nháp chưa được tạo')).toBeNull();
 });
 
-test('shows the draft name and opens the completion screen', async () => {
-  jest
-    .mocked(SecureStore.getItemAsync)
-    .mockResolvedValue(JSON.stringify({ name: 'Mẹ', relationship: null, occasion: null }));
+test('shows the draft of the open profile and opens the completion screen', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue(DRAFT);
 
   await render(<DraftRecipientBanner />);
 
   expect(await screen.findByText(/Thêm ngày sinh của Mẹ/)).toBeTruthy();
+  expect(readOnboardingDraft).toHaveBeenCalledWith(mockProfile);
   await fireEvent.press(screen.getByRole('button', { name: 'Thêm ngày sinh' }));
   expect(router.push).toHaveBeenCalledWith('/recipients/complete-draft');
+});
+
+test('shows a pending occasion once the recipient has been saved', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue({ ...DRAFT, recipientId: '3' });
+
+  await render(<DraftRecipientBanner />);
+
+  expect(await screen.findByText('Dịp đang chờ thêm')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Thêm dịp' })).toBeTruthy();
+});
+
+test('hides the previous profile draft after switching profile', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValueOnce(DRAFT).mockResolvedValueOnce(null);
+  const view = await render(<DraftRecipientBanner />);
+  expect(await screen.findByText(/Thêm ngày sinh của Mẹ/)).toBeTruthy();
+
+  mockProfile = { dbName: 'giftmate-profile-2.db', serverUserId: '42' };
+  await view.rerender(<DraftRecipientBanner />);
+
+  expect(screen.queryByText(/Thêm ngày sinh của Mẹ/)).toBeNull();
+  expect(readOnboardingDraft).toHaveBeenLastCalledWith(mockProfile);
 });

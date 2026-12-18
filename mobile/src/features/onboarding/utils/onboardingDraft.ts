@@ -71,6 +71,50 @@ export function isBirthComplete(recipient: FirstRecipient): boolean {
   );
 }
 
+export interface BirthFields {
+  birthDay: string;
+  birthMonth: string;
+  birthYear: string;
+}
+
+export const EMPTY_BIRTH: BirthFields = { birthDay: '', birthMonth: '', birthYear: '' };
+
+/**
+ * Ngày sinh lấy từ dịp ở bước 2: chỉ khi là Sinh nhật dương lịch, có đủ năm và là ngày sinh hợp lệ
+ * theo #11. Dịp khác, âm lịch hoặc không rõ năm thì không dùng làm ngày sinh.
+ */
+export function birthFromOccasion(
+  occasion: OccasionFields | null,
+  recipientName: string,
+): BirthFields | null {
+  if (!occasion || occasion.occasion !== 'BIRTHDAY' || occasion.calendarType !== 'SOLAR') {
+    return null;
+  }
+  if (occasion.isYearUnknown) return null;
+  const birth = {
+    birthDay: occasion.day.trim(),
+    birthMonth: occasion.month.trim(),
+    birthYear: occasion.year.trim(),
+  };
+  if (!birth.birthDay || !birth.birthMonth || !birth.birthYear) return null;
+  const errors = validateForm(
+    toRecipientValues({ name: recipientName, relationship: null, ...birth }),
+    false,
+  );
+  return errors.birth ? null : birth;
+}
+
+/** Ngày và tháng sinh đã biết từ Sinh nhật dương lịch không rõ năm, dùng để điền sẵn khi hoàn thiện nháp. */
+export function knownBirthFromOccasion(occasion: OccasionFields | null): {
+  day: string;
+  month: string;
+} {
+  if (!occasion || occasion.occasion !== 'BIRTHDAY' || occasion.calendarType !== 'SOLAR') {
+    return { day: '', month: '' };
+  }
+  return { day: occasion.day.trim(), month: occasion.month.trim() };
+}
+
 export function occasionTitle(occasion: OccasionChoice, recipientName: string): string {
   const name = recipientName.trim();
   if (occasion === 'BIRTHDAY') return `Sinh nhật ${name}`;

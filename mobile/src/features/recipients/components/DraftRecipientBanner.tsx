@@ -8,28 +8,48 @@ import {
   readOnboardingDraft,
   type OnboardingDraft,
 } from '@/services/storage/onboarding-draft-storage';
+import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, spacing } from '@/theme';
 
-/** Thẻ ở đầu danh sách người nhận khi còn nháp từ onboarding chưa đủ ngày sinh. Không có nháp thì không hiện gì. */
+/**
+ * Thẻ ở đầu danh sách người nhận khi hồ sơ đang mở còn nháp: thiếu ngày sinh, hoặc người nhận đã lưu
+ * nhưng dịp còn chờ. Không có nháp thì không hiện gì.
+ */
 export function DraftRecipientBanner() {
-  const [draft, setDraft] = useState<OnboardingDraft | null>(null);
+  const profile = useAuthStore((state) => state.profile);
+  const [loaded, setLoaded] = useState<{ dbName: string; draft: OnboardingDraft | null } | null>(
+    null,
+  );
   useFocusEffect(
     useCallback(() => {
-      void readOnboardingDraft().then(setDraft);
-    }, []),
+      if (!profile) return;
+      let isActive = true;
+      void readOnboardingDraft(profile).then((draft) => {
+        if (isActive) setLoaded({ dbName: profile.dbName, draft });
+      });
+      return () => {
+        isActive = false;
+      };
+    }, [profile]),
   );
 
+  const draft = profile && loaded?.dbName === profile.dbName ? loaded.draft : null;
   if (!draft) return null;
+  const isOccasionPending = draft.recipientId !== null;
 
   return (
     <Card style={styles.card}>
       <View style={styles.body}>
-        <Text style={styles.title}>Hồ sơ nháp chưa được tạo</Text>
+        <Text style={styles.title}>
+          {isOccasionPending ? 'Dịp đang chờ thêm' : 'Hồ sơ nháp chưa được tạo'}
+        </Text>
         <Text style={styles.text}>
-          Thêm ngày sinh của {draft.name} để lưu hồ sơ và nhắc đúng dịp.
+          {isOccasionPending
+            ? `Dịp của ${draft.name} chưa được thêm vì hết lượt dùng thử. Đăng nhập rồi thêm lại.`
+            : `Thêm ngày sinh của ${draft.name} để lưu hồ sơ và nhắc đúng dịp.`}
         </Text>
         <Button
-          title="Thêm ngày sinh"
+          title={isOccasionPending ? 'Thêm dịp' : 'Thêm ngày sinh'}
           variant="secondary"
           onPress={() => router.push('/recipients/complete-draft')}
         />

@@ -2,12 +2,16 @@ import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 
 import { newOperationId } from '@/services/storage/local-db';
-import { saveOnboardingDraft } from '@/services/storage/onboarding-draft-storage';
+import {
+  clearOnboardingDraft,
+  saveOnboardingDraft,
+} from '@/services/storage/onboarding-draft-storage';
 import { useAuthStore } from '@/store/auth.store';
 
-import { saveOnboarding } from '../api/onboarding.api';
+import { createDraft, saveOnboarding } from '../api/onboarding.api';
 import { useOnboardingStore } from '../store/onboarding.store';
 import type { OccasionFields } from '../types/onboarding.types';
+import { birthFromOccasion, EMPTY_BIRTH } from '../utils/onboardingDraft';
 
 const HOME = '/(app)/(tabs)';
 
@@ -24,6 +28,8 @@ export function useOnboardingFlow() {
   // Mã thao tác giữ nguyên khi thử lại, để lần lưu sau không tạo bản ghi trùng.
   const recipientOperationId = useRef(newOperationId('onboarding-recipient'));
   const eventAttempt = useRef<{ key: string; operationId: string } | null>(null);
+  /** Đã ghi nháp "dịp đang chờ" trong phiên này; lưu xong thì phải xóa. */
+  const hasPendingDraft = useRef(false);
 
   const eventOperationFor = (occasion: OccasionFields): string => {
     const key = JSON.stringify(occasion);
@@ -33,7 +39,15 @@ export function useOnboardingFlow() {
     return eventAttempt.current.operationId;
   };
 
-  /** Hoàn tất onboarding: lưu hồ sơ thật nếu đủ thông tin, không thì giữ nháp rồi về Trang chủ. */
+  const leave = async () => {
+    const done = useOnboardingStore.getState();
+    await done.complete();
+    done.resetDraft();
+    if (router.canDismiss()) router.dismissAll();
+    router.replace(HOME);
+  };
+
+  /** Hoàn tất onboarding: lưu hồ sơ thật nếu đủ ngày sinh, không thì giữ nháp rồi về Trang chủ. */
   const finish = useCallback(
     async (occasion: OccasionFields | null) => {
       if (isBusy.current) return;
@@ -47,54 +61,53 @@ export function useOnboardingFlow() {
       setLimit(null);
       try {
         const store = useOnboardingStore.getState();
-        const recipient = {
-          name: store.name,
-          relationship: store.relationship,
-          birthDay: store.birthDay,
-          birthMonth: store.birthMonth,
-          birthYear: store.birthYear,
-        };
+        const name = store.name.trim();
+        // Sinh nhật dương lịch đủ năm hợp lệ thì dùng luôn làm ngày sinh, không bắt nhập lại.
+        const birth = birthFromOccasion(occasion, name) ?? EMPTY_BIRTH;
+        const recipient = { name, relationship: store.relationship, ...birth };
+        const eventOperationId = occasion ? eventOperationFor(occasion) : '';
         const result = await saveOnboarding(
           profile,
           recipient,
           occasion,
           {
             recipientOperationId: recipientOperationId.current,
-            eventOperationId: occasion ? eventOperationFor(occasion) : '',
+            eventOperationId,
             savedRecipientId: store.savedRecipientId,
           },
           (recipientId) => useOnboardingStore.getState().setSavedRecipientId(recipientId),
         );
         if (result.status === 'limit-reached') {
-          // Người nhận đã lưu thì hết lượt là do dịp; chưa lưu được người nhận thì do người nhận.
+          if (result.recipientId && occasion) {
+            // Người nhận đã lưu, dịp bị chặn: giữ dịp đang chờ để làm tiếp sau khi đăng nhập.
+            await saveOnboardingDraft(
+              profile,
+              createDraft(recipient, occasion, result.recipientId, {
+                recipient: recipientOperationId.current,
+                event: eventOperationId,
+              }),
+            );
+            hasPendingDraft.current = true;
+          }
           setLimit(result.recipientId ? 'event' : 'recipient');
           return;
         }
         if (result.status === 'needs-birth') {
-          // Thiếu ngày sinh: giữ nháp trên máy, chưa tạo hồ sơ thật.
-          await saveOnboardingDraft({
-            name: recipient.name.trim(),
-            relationship: recipient.relationship,
-            occasion,
-          });
-          const done = useOnboardingStore.getState();
-          await done.complete();
-          done.resetDraft();
-          if (router.canDismiss()) router.dismissAll();
-          router.replace(HOME);
+          // Thiếu ngày sinh: giữ nháp của hồ sơ này trên máy, chưa tạo hồ sơ thật.
+          await saveOnboardingDraft(profile, createDraft(recipient, occasion));
+          await leave();
           return;
         }
-        const done = useOnboardingStore.getState();
-        await done.complete();
-        done.resetDraft();
-        if (result.eventId) {
-          done.setPermissionPrompt({
-            eventTitle: result.eventTitle ?? '',
-            eventId: result.eventId,
-          });
+        if (hasPendingDraft.current) {
+          await clearOnboardingDraft(profile);
+          hasPendingDraft.current = false;
         }
-        if (router.canDismiss()) router.dismissAll();
-        router.replace(HOME);
+        if (result.eventId) {
+          useOnboardingStore
+            .getState()
+            .setPermissionPrompt({ eventTitle: result.eventTitle ?? '', eventId: result.eventId });
+        }
+        await leave();
       } catch {
         setError('Không lưu được. Vui lòng thử lại.');
       } finally {

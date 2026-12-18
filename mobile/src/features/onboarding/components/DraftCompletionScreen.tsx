@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -8,95 +8,98 @@ import { Header } from '@/components/ui/Header';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { RELATIONSHIP_LABELS } from '@/features/recipients/types/recipients.types';
-import { newOperationId } from '@/services/storage/local-db';
-import { clearOnboardingDraft } from '@/services/storage/onboarding-draft-storage';
-import { useAuthStore } from '@/store/auth.store';
+import type { OnboardingDraft } from '@/services/storage/onboarding-draft-storage';
 import { colors, fonts, fontSize, spacing } from '@/theme';
+import type { LocalProfile } from '@/types/local-storage';
 import { toApiError } from '@/utils/api-error';
 
-import { saveOnboarding } from '../api/onboarding.api';
+import { completeDraft } from '../api/onboarding.api';
 import { useOnboardingDraft } from '../hooks/useOnboardingDraft';
+import { useOnboardingStore } from '../store/onboarding.store';
 import { occasionTitle } from '../utils/onboardingDraft';
 
 import { DateInput } from './DateInput';
 
-/** Màn hoàn thiện nháp: thêm ngày sinh để tạo hồ sơ thật và dịp đã chọn ở onboarding. */
+const HOME = '/(app)/(tabs)';
+const RECIPIENTS = '/(app)/(tabs)/recipients';
+
+/** Màn hoàn thiện nháp: thêm ngày sinh để tạo hồ sơ thật, hoặc thêm dịp đang chờ. */
 export function DraftCompletionScreen() {
-  const profile = useAuthStore((state) => state.profile);
-  const { draft, reload, clear } = useOnboardingDraft();
+  const { profile, draft, reload } = useOnboardingDraft();
   useFocusEffect(
     useCallback(() => {
       void reload();
     }, [reload]),
   );
 
-  const [birthDay, setBirthDay] = useState('');
-  const [birthMonth, setBirthMonth] = useState('');
-  const [birthYear, setBirthYear] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isDone, setIsDone] = useState(false);
-  // Mã thao tác giữ nguyên khi thử lại, để lần lưu sau không tạo bản ghi trùng.
-  const recipientOperationId = useRef(newOperationId('draft-recipient'));
-  const eventOperationId = useRef(newOperationId('draft-event'));
-
-  if (draft === undefined) return <Loading />;
-
-  const goToList = () => router.replace('/(app)/(tabs)/recipients');
+  if (!profile || draft === undefined) return <Loading />;
 
   if (draft === null) {
     return (
       <Screen isFlush edges={['left', 'right']}>
-        <Header title="Hoàn thiện hồ sơ" variant="bar" leftLabel="Đóng" onLeftPress={goToList} />
+        <Header
+          title="Hoàn thiện hồ sơ"
+          variant="bar"
+          leftLabel="Đóng"
+          onLeftPress={() => router.replace(RECIPIENTS)}
+        />
         <View style={styles.empty}>
           <Text style={styles.text}>Không còn hồ sơ nháp nào.</Text>
-          <Button title="Về danh sách" variant="secondary" onPress={goToList} />
+          <Button
+            title="Về danh sách"
+            variant="secondary"
+            onPress={() => router.replace(RECIPIENTS)}
+          />
         </View>
       </Screen>
     );
   }
 
+  // Khóa theo hồ sơ: đổi hồ sơ thì dựng lại form, không giữ dữ liệu đang nhập của hồ sơ trước.
+  return <DraftForm key={profile.dbName} profile={profile} draft={draft} />;
+}
+
+function DraftForm({ profile, draft }: { profile: LocalProfile; draft: OnboardingDraft }) {
+  const isOccasionPending = draft.recipientId !== null;
+  const [birthDay, setBirthDay] = useState(draft.knownBirthDay);
+  const [birthMonth, setBirthMonth] = useState(draft.knownBirthMonth);
+  const [birthYear, setBirthYear] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDone, setIsDone] = useState(false);
+
+  const occasionLabel = draft.occasion ? occasionTitle(draft.occasion.occasion, draft.name) : null;
+
   const handleSave = async () => {
-    if (!profile || isSaving) return;
-    if (!birthDay.trim() || !birthMonth.trim() || !birthYear.trim()) {
+    if (isSaving) return;
+    if (!isOccasionPending && (!birthDay.trim() || !birthMonth.trim() || !birthYear.trim())) {
       setError('Hãy nhập đủ ngày, tháng và năm sinh.');
       return;
     }
     setError(null);
     setIsSaving(true);
     try {
-      const result = await saveOnboarding(
-        profile,
-        {
-          name: draft.name,
-          relationship: draft.relationship,
-          birthDay,
-          birthMonth,
-          birthYear,
-        },
-        draft.occasion,
-        {
-          recipientOperationId: recipientOperationId.current,
-          eventOperationId: draft.occasion ? eventOperationId.current : '',
-          savedRecipientId: null,
-        },
-        () => undefined,
-      );
+      const result = await completeDraft(profile, draft, { birthDay, birthMonth, birthYear });
       if (result.status === 'saved') {
-        await clear();
-        goToList();
+        if (result.eventId) {
+          // Dịp vừa tạo: chuyển sang bước xin quyền ở Trang chủ. Đã có quyền thì chỉ đặt nhắc mặc định.
+          useOnboardingStore
+            .getState()
+            .setPermissionPrompt({ eventTitle: result.eventTitle ?? '', eventId: result.eventId });
+          router.replace(HOME);
+        } else {
+          router.replace(RECIPIENTS);
+        }
         return;
       }
-      if (result.status === 'limit-reached' && result.recipientId) {
-        // Người nhận đã được lưu, chỉ dịp bị chặn: xóa nháp để không tạo trùng người nhận.
-        await clearOnboardingDraft();
+      if (result.status === 'event-limit') {
         setIsDone(true);
         setError(
-          'Đã lưu người nhận. Hết lượt dùng thử nên dịp chưa được thêm; đăng nhập để thêm dịp.',
+          'Đã lưu người nhận. Hết lượt dùng thử nên dịp chưa được thêm; dịp vẫn được giữ để thêm sau khi đăng nhập.',
         );
         return;
       }
-      if (result.status === 'limit-reached') {
+      if (result.status === 'recipient-limit') {
         setError('Hết lượt dùng thử người nhận. Đăng nhập để tiếp tục; nháp vẫn được giữ lại.');
         return;
       }
@@ -111,7 +114,7 @@ export function DraftCompletionScreen() {
   return (
     <Screen isFlush edges={['left', 'right']}>
       <Header
-        title="Hoàn thiện hồ sơ"
+        title={isOccasionPending ? 'Thêm dịp đang chờ' : 'Hoàn thiện hồ sơ'}
         variant="bar"
         leftLabel="Huỷ"
         onLeftPress={() => router.back()}
@@ -123,52 +126,60 @@ export function DraftCompletionScreen() {
             {draft.relationship ? (
               <Text style={styles.text}>{RELATIONSHIP_LABELS[draft.relationship]}</Text>
             ) : null}
-            {draft.occasion ? (
-              <Text style={styles.text}>
-                Dịp: {occasionTitle(draft.occasion.occasion, draft.name)}
-              </Text>
-            ) : null}
+            {occasionLabel ? <Text style={styles.text}>Dịp: {occasionLabel}</Text> : null}
           </View>
         </Card>
 
-        <Text style={styles.sectionTitle}>Ngày sinh *</Text>
-        <View style={styles.birthRow}>
-          <DateInput
-            label="Ngày"
-            value={birthDay}
-            placeholder="DD"
-            maxLength={2}
-            hasError={!!error && !birthDay.trim()}
-            onChange={setBirthDay}
-          />
-          <DateInput
-            label="Tháng"
-            value={birthMonth}
-            placeholder="MM"
-            maxLength={2}
-            hasError={!!error && !birthMonth.trim()}
-            onChange={setBirthMonth}
-          />
-          <DateInput
-            label="Năm"
-            value={birthYear}
-            placeholder="YYYY"
-            maxLength={4}
-            hasError={!!error && !birthYear.trim()}
-            onChange={setBirthYear}
-          />
-        </View>
-        <Text style={styles.hint}>
-          Cần đủ ngày, tháng và năm sinh để lưu hồ sơ. Hồ sơ chỉ được tạo sau khi có đủ thông tin
-          này.
-        </Text>
+        {isOccasionPending ? (
+          <Text style={styles.hint}>
+            Người nhận đã được lưu. Thêm dịp này khi bạn còn lượt hoặc đã đăng nhập.
+          </Text>
+        ) : (
+          <>
+            <Text style={styles.sectionTitle}>Ngày sinh *</Text>
+            <View style={styles.birthRow}>
+              <DateInput
+                label="Ngày"
+                value={birthDay}
+                placeholder="DD"
+                maxLength={2}
+                hasError={!!error && !birthDay.trim()}
+                onChange={setBirthDay}
+              />
+              <DateInput
+                label="Tháng"
+                value={birthMonth}
+                placeholder="MM"
+                maxLength={2}
+                hasError={!!error && !birthMonth.trim()}
+                onChange={setBirthMonth}
+              />
+              <DateInput
+                label="Năm"
+                value={birthYear}
+                placeholder="YYYY"
+                maxLength={4}
+                hasError={!!error && !birthYear.trim()}
+                onChange={setBirthYear}
+              />
+            </View>
+            <Text style={styles.hint}>
+              Cần đủ ngày, tháng và năm sinh để lưu hồ sơ. Hồ sơ chỉ được tạo sau khi có đủ thông
+              tin này.
+            </Text>
+          </>
+        )}
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         {isDone ? (
-          <Button title="Về danh sách" onPress={goToList} />
+          <Button title="Về danh sách" onPress={() => router.replace(RECIPIENTS)} />
         ) : (
-          <Button title="Lưu hồ sơ" loading={isSaving} onPress={() => void handleSave()} />
+          <Button
+            title={isOccasionPending ? 'Thêm dịp' : 'Lưu hồ sơ'}
+            loading={isSaving}
+            onPress={() => void handleSave()}
+          />
         )}
       </ScrollView>
     </Screen>

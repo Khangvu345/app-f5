@@ -366,13 +366,14 @@ export async function linkGuestProfile(
         return profileHandle(sourceId, owner);
       }
       await mergeProfiles(db, sourceId, account.id);
-      // A confirmed event stores its local ID for retries. Move it with the event, keeping
-      // the operation even if the event no longer exists in the source file.
+      // A confirmed event or recipient stores its local ID for retries. Move it with the record,
+      // keeping the operation even if the record no longer exists in the source file.
       await db.runAsync(
         `UPDATE operations SET profile_id=?1,
-          payload=CASE WHEN kind='event' AND state='confirmed' THEN (
+          payload=CASE WHEN kind IN ('event','recipient') AND state='confirmed' THEN (
             SELECT CAST(target_key AS TEXT) FROM profile_merge_ids
-            WHERE source_id=?2 AND target_id=?1 AND table_name='events'
+            WHERE source_id=?2 AND target_id=?1
+              AND table_name=CASE kind WHEN 'event' THEN 'events' ELSE 'recipients' END
               AND source_key=CAST(operations.payload AS INTEGER)
           ) ELSE payload END
         WHERE profile_id=?2`,
@@ -384,6 +385,43 @@ export async function linkGuestProfile(
       await db.runAsync('DELETE FROM link_intents WHERE source_id=?', sourceId);
       return profileHandle(account.id, owner);
     });
+  } finally {
+    await db.closeAsync();
+  }
+}
+
+/** Hồ sơ Khách đã được gộp vào hồ sơ này khi đăng nhập, kèm bảng đổi ID người nhận cũ → mới. */
+export async function linkedGuestProfiles(
+  profile: LocalProfile,
+): Promise<{ dbName: string; recipientIds: Record<string, string> }[]> {
+  const targetId = idFromProfile(profile);
+  const db = await registry();
+  try {
+    const sources = await db.getAllAsync<{ source_id: number }>(
+      'SELECT source_id FROM link_history WHERE target_id=? AND source_id<>?',
+      targetId,
+      targetId,
+    );
+    if (sources.length === 0) return [];
+    const hasMap = await db.getFirstAsync(
+      "SELECT 1 FROM sqlite_master WHERE name='profile_merge_ids' AND type='table'",
+    );
+    const result: { dbName: string; recipientIds: Record<string, string> }[] = [];
+    for (const { source_id: sourceId } of sources) {
+      const rows = hasMap
+        ? await db.getAllAsync<{ source_key: string; target_key: string }>(
+            `SELECT CAST(source_key AS TEXT) AS source_key, CAST(target_key AS TEXT) AS target_key
+             FROM profile_merge_ids WHERE source_id=? AND target_id=? AND table_name='recipients'`,
+            sourceId,
+            targetId,
+          )
+        : [];
+      result.push({
+        dbName: name(sourceId),
+        recipientIds: Object.fromEntries(rows.map((row) => [row.source_key, row.target_key])),
+      });
+    }
+    return result;
   } finally {
     await db.closeAsync();
   }

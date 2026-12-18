@@ -1,8 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 
-import { saveOnboarding } from '../api/onboarding.api';
+import { readOnboardingDraft } from '@/services/storage/onboarding-draft-storage';
+import type { OnboardingDraft } from '@/types/onboarding-draft';
+
+import { completeDraft } from '../api/onboarding.api';
+import { useOnboardingStore } from '../store/onboarding.store';
 
 import { DraftCompletionScreen } from './DraftCompletionScreen';
 
@@ -15,11 +18,7 @@ jest.mock('expo-router', () => {
     useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
   };
 });
-jest.mock('expo-secure-store', () => ({
-  getItemAsync: jest.fn(),
-  setItemAsync: jest.fn(),
-  deleteItemAsync: jest.fn(),
-}));
+jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn() }));
 jest.mock('@/components/ui/Icon', () => {
   const icon = (): null => null;
   return { Icon: icon };
@@ -31,88 +30,135 @@ jest.mock('react-native-safe-area-context', () => {
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
   };
 });
-jest.mock('@/services/storage/local-db', () => ({ newOperationId: () => 'op-1' }));
 jest.mock('@/store/auth.store', () => ({
   useAuthStore: (selector: (state: { profile: unknown }) => unknown) =>
-    selector({ profile: { dbName: 'giftmate-profile-1.db', serverUserId: null } }),
+    selector({ profile: PROFILE }),
 }));
-jest.mock('../api/onboarding.api', () => ({ saveOnboarding: jest.fn() }));
+jest.mock('@/services/storage/onboarding-draft-storage', () => ({
+  readOnboardingDraft: jest.fn(),
+}));
+jest.mock('../api/onboarding.api', () => ({ completeDraft: jest.fn() }));
 
-const DRAFT = { name: 'Mẹ', relationship: 'FAMILY', occasion: null };
-
-function givenDraft(draft: unknown) {
-  jest
-    .mocked(SecureStore.getItemAsync)
-    .mockResolvedValue(draft === null ? null : JSON.stringify(draft));
-}
+const PROFILE = { dbName: 'giftmate-profile-1.db', serverUserId: null };
+const DRAFT: OnboardingDraft = {
+  name: 'Mẹ',
+  relationship: 'FAMILY',
+  occasion: null,
+  knownBirthDay: '',
+  knownBirthMonth: '',
+  recipientId: null,
+  recipientOperationId: 'op-r',
+  eventOperationId: 'op-e',
+};
+const INITIAL = useOnboardingStore.getState();
 
 beforeEach(() => {
   jest.resetAllMocks();
+  useOnboardingStore.setState(INITIAL, true);
 });
 
-test('shows the draft name and asks for the full birth date', async () => {
-  givenDraft(DRAFT);
+async function fillBirth() {
+  await fireEvent.changeText(await screen.findByLabelText('Ngày'), '5');
+  await fireEvent.changeText(screen.getByLabelText('Tháng'), '3');
+  await fireEvent.changeText(screen.getByLabelText('Năm'), '1960');
+  await fireEvent.press(screen.getByRole('button', { name: 'Lưu hồ sơ' }));
+}
+
+test('reads the draft of the open profile and asks for the full birth date', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue(DRAFT);
 
   await render(<DraftCompletionScreen />);
 
   expect(await screen.findByText('Mẹ')).toBeTruthy();
+  expect(readOnboardingDraft).toHaveBeenCalledWith(PROFILE);
   expect(screen.getByText('Ngày sinh *')).toBeTruthy();
-  expect(screen.getByLabelText('Năm')).toBeTruthy();
 });
 
-test('does not create the recipient while the birth date is incomplete', async () => {
-  givenDraft(DRAFT);
+test('prefills the day and month known from a birthday without a year', async () => {
+  jest
+    .mocked(readOnboardingDraft)
+    .mockResolvedValue({ ...DRAFT, knownBirthDay: '3', knownBirthMonth: '11' });
+
+  await render(<DraftCompletionScreen />);
+
+  expect((await screen.findByLabelText('Ngày')).props.value).toBe('3');
+  expect(screen.getByLabelText('Tháng').props.value).toBe('11');
+  expect(screen.getByLabelText('Năm').props.value).toBe('');
+});
+
+test('does not save while the birth date is incomplete', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue(DRAFT);
   await render(<DraftCompletionScreen />);
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Lưu hồ sơ' }));
 
   expect(await screen.findByText('Hãy nhập đủ ngày, tháng và năm sinh.')).toBeTruthy();
-  expect(saveOnboarding).not.toHaveBeenCalled();
+  expect(completeDraft).not.toHaveBeenCalled();
 });
 
-test('saves the recipient with the full birth date and clears the draft', async () => {
-  givenDraft(DRAFT);
-  jest.mocked(saveOnboarding).mockResolvedValue({
+test('saves without an occasion and returns to the recipient list', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue(DRAFT);
+  jest
+    .mocked(completeDraft)
+    .mockResolvedValue({ status: 'saved', recipientId: '7', eventId: null, eventTitle: null });
+  await render(<DraftCompletionScreen />);
+
+  await fillBirth();
+
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/(app)/(tabs)/recipients'));
+  expect(completeDraft).toHaveBeenCalledWith(PROFILE, DRAFT, {
+    birthDay: '5',
+    birthMonth: '3',
+    birthYear: '1960',
+  });
+  expect(useOnboardingStore.getState().permissionPrompt).toBeNull();
+});
+
+test('hands a newly created occasion to the reminder permission step on Home', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue(DRAFT);
+  jest.mocked(completeDraft).mockResolvedValue({
     status: 'saved',
     recipientId: '7',
-    eventTitle: null,
-    eventId: null,
+    eventId: '4',
+    eventTitle: 'Sinh nhật',
   });
   await render(<DraftCompletionScreen />);
 
-  await fireEvent.changeText(await screen.findByLabelText('Ngày'), '5');
-  await fireEvent.changeText(screen.getByLabelText('Tháng'), '3');
-  await fireEvent.changeText(screen.getByLabelText('Năm'), '1960');
-  await fireEvent.press(screen.getByRole('button', { name: 'Lưu hồ sơ' }));
+  await fillBirth();
 
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/(app)/(tabs)/recipients'));
-  expect(saveOnboarding).toHaveBeenCalledWith(
-    expect.anything(),
-    { name: 'Mẹ', relationship: 'FAMILY', birthDay: '5', birthMonth: '3', birthYear: '1960' },
-    null,
-    { recipientOperationId: 'op-1', eventOperationId: '', savedRecipientId: null },
-    expect.any(Function),
-  );
-  expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('onboarding_draft_v1');
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/(app)/(tabs)'));
+  expect(useOnboardingStore.getState().permissionPrompt).toEqual({
+    eventId: '4',
+    eventTitle: 'Sinh nhật',
+  });
 });
 
-test('keeps the recipient and drops the draft when only the occasion is blocked', async () => {
-  givenDraft(DRAFT);
-  jest.mocked(saveOnboarding).mockResolvedValue({ status: 'limit-reached', recipientId: '7' });
+test('says the occasion is kept when only the occasion is blocked', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue(DRAFT);
+  jest.mocked(completeDraft).mockResolvedValue({ status: 'event-limit', recipientId: '7' });
   await render(<DraftCompletionScreen />);
 
-  await fireEvent.changeText(await screen.findByLabelText('Ngày'), '5');
-  await fireEvent.changeText(screen.getByLabelText('Tháng'), '3');
-  await fireEvent.changeText(screen.getByLabelText('Năm'), '1960');
-  await fireEvent.press(screen.getByRole('button', { name: 'Lưu hồ sơ' }));
+  await fillBirth();
 
-  expect(await screen.findByText(/Đã lưu người nhận/)).toBeTruthy();
-  expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('onboarding_draft_v1');
+  expect(await screen.findByText(/dịp vẫn được giữ/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Về danh sách' })).toBeTruthy();
 });
 
+test('offers to add only the pending occasion once the recipient exists', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue({ ...DRAFT, recipientId: '7' });
+  jest
+    .mocked(completeDraft)
+    .mockResolvedValue({ status: 'saved', recipientId: '7', eventId: '4', eventTitle: 'x' });
+  await render(<DraftCompletionScreen />);
+
+  expect(screen.queryByText('Ngày sinh *')).toBeNull();
+  await fireEvent.press(await screen.findByRole('button', { name: 'Thêm dịp' }));
+
+  await waitFor(() => expect(completeDraft).toHaveBeenCalled());
+});
+
 test('says there is no draft when none is stored', async () => {
-  givenDraft(null);
+  jest.mocked(readOnboardingDraft).mockResolvedValue(null);
   await render(<DraftCompletionScreen />);
 
   expect(await screen.findByText('Không còn hồ sơ nháp nào.')).toBeTruthy();

@@ -1,25 +1,27 @@
 import { useCallback, useState } from 'react';
 
 import {
-  clearOnboardingDraft,
   readOnboardingDraft,
   type OnboardingDraft,
 } from '@/services/storage/onboarding-draft-storage';
+import { useAuthStore } from '@/store/auth.store';
 
 /**
- * Nháp chưa hoàn thiện trên thiết bị. `undefined` = chưa đọc xong, `null` = không có nháp.
+ * Nháp của hồ sơ đang mở. `undefined` = chưa đọc xong (hoặc vừa đổi hồ sơ), `null` = không có nháp.
+ * Kết quả gắn với hồ sơ đã đọc, nên đổi sang hồ sơ khác thì nháp cũ không còn được trả về.
  */
 export function useOnboardingDraft() {
-  const [draft, setDraft] = useState<OnboardingDraft | null | undefined>(undefined);
+  const profile = useAuthStore((state) => state.profile);
+  const [loaded, setLoaded] = useState<{ dbName: string; draft: OnboardingDraft | null } | null>(
+    null,
+  );
 
   const reload = useCallback(async () => {
-    setDraft(await readOnboardingDraft());
-  }, []);
+    if (!profile) return;
+    const draft = await readOnboardingDraft(profile);
+    setLoaded({ dbName: profile.dbName, draft });
+  }, [profile]);
 
-  const clear = useCallback(async () => {
-    await clearOnboardingDraft();
-    setDraft(null);
-  }, []);
-
-  return { draft, reload, clear };
+  const draft = profile && loaded?.dbName === profile.dbName ? loaded.draft : undefined;
+  return { profile, draft, reload };
 }

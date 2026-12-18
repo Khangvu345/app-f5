@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { Alert } from 'react-native';
 
-import { readOnboardingDraft } from '@/services/storage/onboarding-draft-storage';
+import {
+  clearOnboardingDraft,
+  readOnboardingDraft,
+} from '@/services/storage/onboarding-draft-storage';
 import type { OnboardingDraft } from '@/types/onboarding-draft';
 
 import { completeDraft } from '../api/onboarding.api';
@@ -36,6 +40,7 @@ jest.mock('@/store/auth.store', () => ({
 }));
 jest.mock('@/services/storage/onboarding-draft-storage', () => ({
   readOnboardingDraft: jest.fn(),
+  clearOnboardingDraft: jest.fn(),
 }));
 jest.mock('../api/onboarding.api', () => ({ completeDraft: jest.fn() }));
 
@@ -162,4 +167,31 @@ test('says there is no draft when none is stored', async () => {
   await render(<DraftCompletionScreen />);
 
   expect(await screen.findByText('Không còn hồ sơ nháp nào.')).toBeTruthy();
+});
+
+test('explains and closes when the pending occasion recipient was deleted', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue({ ...DRAFT, recipientId: '7' });
+  jest.mocked(completeDraft).mockResolvedValue({ status: 'recipient-gone' });
+  await render(<DraftCompletionScreen />);
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Thêm dịp' }));
+
+  expect(await screen.findByText(/đã bị xóa/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Về danh sách' })).toBeTruthy();
+});
+
+test('discards the draft only after the user confirms', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue(DRAFT);
+  jest.mocked(clearOnboardingDraft).mockResolvedValue();
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  await render(<DraftCompletionScreen />);
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Bỏ nháp' }));
+  expect(clearOnboardingDraft).not.toHaveBeenCalled();
+
+  const buttons = alert.mock.calls[0][2] ?? [];
+  buttons.find((button) => button.text === 'Bỏ nháp')?.onPress?.();
+
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/(app)/(tabs)/recipients'));
+  expect(clearOnboardingDraft).toHaveBeenCalledWith(PROFILE);
 });

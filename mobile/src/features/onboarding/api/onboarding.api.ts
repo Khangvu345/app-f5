@@ -110,6 +110,8 @@ export type DraftCompletion =
   | { status: 'event-limit'; recipientId: string }
   /** Hết lượt người nhận: nháp giữ nguyên. */
   | { status: 'recipient-limit' }
+  /** Người nhận của dịp đang chờ đã bị xóa: nháp đã được bỏ, không tạo gì thêm. */
+  | { status: 'recipient-gone' }
   | { status: 'needs-birth' };
 
 /**
@@ -121,6 +123,18 @@ export async function completeDraft(
   draft: OnboardingDraft,
   birth: BirthFields,
 ): Promise<DraftCompletion> {
+  if (draft.recipientId !== null) {
+    const recipient = await queryFirst<{ id: string }>(
+      profile,
+      'SELECT CAST(local_id AS TEXT) AS id FROM recipients WHERE local_id = ? AND deleted_at IS NULL',
+      [Number(draft.recipientId)],
+    );
+    if (!recipient) {
+      // Không thể thêm dịp cho người nhận đã xóa; bỏ nháp để thẻ nháp không kẹt mãi.
+      await clearOnboardingDraft(profile);
+      return { status: 'recipient-gone' };
+    }
+  }
   let current = draft;
   const result = await saveOnboarding(
     profile,
@@ -132,6 +146,8 @@ export async function completeDraft(
       savedRecipientId: draft.recipientId,
     },
     async (recipientId) => {
+      // Chỉ cần nhớ ID khi còn dịp phải tạo tiếp; không có dịp thì nháp được xóa ngay sau đây.
+      if (!draft.occasion) return;
       current = { ...current, recipientId };
       await saveOnboardingDraft(profile, current);
     },

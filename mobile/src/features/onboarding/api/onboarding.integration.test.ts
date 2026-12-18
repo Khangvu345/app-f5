@@ -30,6 +30,7 @@ import {
   EMPTY_BIRTH,
   EMPTY_OCCASION,
 } from '@/features/onboarding/utils/onboardingDraft';
+import { deleteRecipient } from '@/features/recipients/api/recipients.api';
 import { newOperationId, queryFirst } from '@/services/storage/local-db';
 import {
   getTrialUsage,
@@ -534,4 +535,18 @@ test('drafts are separated by profile and follow a guest merged into an existing
   expect(await count(merged, 'events')).toBe(1);
   expect(await readOnboardingDraft(merged)).toBeNull();
   expect(await readOnboardingDraft(guest)).toBeNull();
+});
+
+test('a pending occasion whose recipient was deleted drops the draft instead of getting stuck', async () => {
+  const profile = await openGuestProfile();
+  const saved = await saveOnboarding(profile, OTHER_RECIPIENT, null, operations(), () => undefined);
+  if (saved.status !== 'saved') throw new Error('expected saved');
+  const draft = createDraft({ name: 'Bố', relationship: 'FAMILY' }, OCCASION, saved.recipientId);
+  await saveOnboardingDraft(profile, draft);
+  await deleteRecipient(profile, saved.recipientId);
+
+  expect(await completeDraft(profile, draft, EMPTY_BIRTH)).toEqual({ status: 'recipient-gone' });
+  expect(await readOnboardingDraft(profile)).toBeNull();
+  expect(await count(profile, 'events')).toBe(0);
+  expect(await usage()).toEqual({ recipient: 1, event: 0 });
 });

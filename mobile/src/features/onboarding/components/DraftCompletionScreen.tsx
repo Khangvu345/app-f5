@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -8,7 +8,10 @@ import { Header } from '@/components/ui/Header';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
 import { RELATIONSHIP_LABELS } from '@/features/recipients/types/recipients.types';
-import type { OnboardingDraft } from '@/services/storage/onboarding-draft-storage';
+import {
+  clearOnboardingDraft,
+  type OnboardingDraft,
+} from '@/services/storage/onboarding-draft-storage';
 import { colors, fonts, fontSize, spacing } from '@/theme';
 import type { LocalProfile } from '@/types/local-storage';
 import { toApiError } from '@/utils/api-error';
@@ -99,6 +102,11 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
         );
         return;
       }
+      if (result.status === 'recipient-gone') {
+        setIsDone(true);
+        setError('Người nhận này đã bị xóa nên không thể thêm dịp. Nháp đã được bỏ.');
+        return;
+      }
       if (result.status === 'recipient-limit') {
         setError('Hết lượt dùng thử người nhận. Đăng nhập để tiếp tục; nháp vẫn được giữ lại.');
         return;
@@ -109,6 +117,21 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const discard = () => {
+    Alert.alert('Bỏ hồ sơ nháp?', `Thông tin nháp của ${draft.name} sẽ bị xóa khỏi máy.`, [
+      { text: 'Giữ lại', style: 'cancel' },
+      {
+        text: 'Bỏ nháp',
+        style: 'destructive',
+        onPress: () => {
+          void clearOnboardingDraft(profile)
+            .then(() => router.replace(RECIPIENTS))
+            .catch(() => setError('Không bỏ được nháp. Vui lòng thử lại.'));
+        },
+      },
+    ]);
   };
 
   return (
@@ -175,11 +198,14 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
         {isDone ? (
           <Button title="Về danh sách" onPress={() => router.replace(RECIPIENTS)} />
         ) : (
-          <Button
-            title={isOccasionPending ? 'Thêm dịp' : 'Lưu hồ sơ'}
-            loading={isSaving}
-            onPress={() => void handleSave()}
-          />
+          <>
+            <Button
+              title={isOccasionPending ? 'Thêm dịp' : 'Lưu hồ sơ'}
+              loading={isSaving}
+              onPress={() => void handleSave()}
+            />
+            <Button title="Bỏ nháp" variant="secondary" disabled={isSaving} onPress={discard} />
+          </>
         )}
       </ScrollView>
     </Screen>

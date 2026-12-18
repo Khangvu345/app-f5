@@ -45,7 +45,7 @@ export function DraftRecipientBanner() {
         </Text>
         <Text style={styles.text}>
           {isOccasionPending
-            ? `Dịp của ${draft.name} chưa được thêm vì hết lượt dùng thử. Đăng nhập rồi thêm lại.`
+            ? `${draft.name} đã được lưu, nhưng dịp chưa được thêm. Thêm lại khi còn lượt hoặc sau khi đăng nhập.`
             : `Thêm ngày sinh của ${draft.name} để lưu hồ sơ và nhắc đúng dịp.`}
         </Text>
         <Button

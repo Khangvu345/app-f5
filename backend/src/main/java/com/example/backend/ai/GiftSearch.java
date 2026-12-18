@@ -183,11 +183,24 @@ final class GiftSearch {
         return ranked;
     }
 
-    // Keep the full pool for history, but do not let unrelated items displace
-    // supported choices when there are enough matches for the requested page.
-    static List<Candidate> forRanking(List<Candidate> ranked, int pageSize) {
-        var matches = ranked.stream().filter(item -> !item.matches().isEmpty()).limit(40).toList();
-        return matches.size() >= pageSize ? matches : shortlist(ranked, 40);
+    // A broad interest may mostly retrieve equipment that needs an unconfirmed skill.
+    // Keep direct hits first, then offer occasion alternatives without inventing matches.
+    static List<Candidate> forRanking(List<Candidate> ranked, int pageSize, String occasion) {
+        var direct = ranked.stream().filter(item -> !item.matches().isEmpty()).limit(40).toList();
+        if (direct.size() < pageSize) return shortlist(ranked, 40);
+        String target = fold(occasion);
+        if (target.isBlank() || direct.stream().anyMatch(item -> fitsOccasion(item, target))) return direct;
+
+        var alternatives = ranked.stream().filter(item -> item.matches().isEmpty() && fitsOccasion(item, target))
+                .limit(12).toList();
+        var options = new ArrayList<>(direct.subList(0, Math.min(direct.size(), 40 - alternatives.size())));
+        options.addAll(alternatives);
+        return List.copyOf(options);
+    }
+
+    private static boolean fitsOccasion(Candidate item, String target) {
+        return item.profile() != null && item.profile().occasions().stream()
+                .anyMatch(value -> target.equals(fold(value)));
     }
 
     // Keep strong matches first and leave room for other categories in a broad search.

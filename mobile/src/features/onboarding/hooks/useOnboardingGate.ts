@@ -17,6 +17,7 @@ type DataCheck = boolean | 'error';
  */
 export function useOnboardingGate(): OnboardingGate {
   const profile = useAuthStore((state) => state.profile);
+  const isSignedIn = useAuthStore((state) => state.status === 'authenticated');
   const isLoaded = useOnboardingStore((state) => state.isLoaded);
   const isCompleted = useOnboardingStore((state) => state.isCompleted);
   // Kết quả gắn với hồ sơ nào; đổi hồ sơ (đăng nhập, khách mới) thì kết quả cũ bị bỏ qua.
@@ -27,7 +28,7 @@ export function useOnboardingGate(): OnboardingGate {
   }, []);
 
   useEffect(() => {
-    if (!isLoaded || isCompleted || !profile) return;
+    if (!isLoaded || isCompleted || isSignedIn || !profile) return;
     const dbName = profile.dbName;
     let isActive = true;
     hasExistingData(profile)
@@ -42,8 +43,10 @@ export function useOnboardingGate(): OnboardingGate {
     return () => {
       isActive = false;
     };
-  }, [isLoaded, isCompleted, profile]);
+  }, [isLoaded, isCompleted, isSignedIn, profile]);
 
+  // Onboarding dành cho lần đầu dùng ở chế độ Khách; đã đăng nhập thì không hiện lại.
+  if (isSignedIn) return 'skip';
   if (!isLoaded) return 'loading';
   if (isCompleted) return 'skip';
   // Chưa mở được hồ sơ (hiếm) thì vẫn cho xem onboarding; bước lưu sẽ báo lỗi nếu cần.

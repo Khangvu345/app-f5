@@ -84,20 +84,31 @@ export async function saveOnboarding(
   return { status: 'saved', recipientId, eventTitle: draft.title, eventId: result.eventId };
 }
 
-/** Tạo nháp mới khi chưa đủ ngày sinh; có sẵn mã thao tác để mọi lần thử lại dùng chung. */
+/**
+ * Tạo nháp mới khi chưa tạo được hồ sơ thật; có sẵn mã thao tác để mọi lần thử lại dùng chung.
+ * Nếu đã có đủ ngày sinh (nháp giữ vì hết lượt người nhận) thì giữ nguyên để điền sẵn cả năm.
+ */
 export function createDraft(
-  recipient: Pick<FirstRecipient, 'name' | 'relationship'>,
+  recipient: Pick<FirstRecipient, 'name' | 'relationship'> & Partial<BirthFields>,
   occasion: OccasionFields | null,
   recipientId: string | null = null,
   operationIds?: { recipient: string; event: string },
 ): OnboardingDraft {
-  const known = knownBirthFromOccasion(occasion);
+  const hasFullBirth = !!(recipient.birthDay && recipient.birthMonth && recipient.birthYear);
+  const known = hasFullBirth
+    ? {
+        day: recipient.birthDay ?? '',
+        month: recipient.birthMonth ?? '',
+        year: recipient.birthYear ?? '',
+      }
+    : { ...knownBirthFromOccasion(occasion), year: '' };
   return {
     name: recipient.name.trim(),
     relationship: recipient.relationship,
     occasion,
     knownBirthDay: known.day,
     knownBirthMonth: known.month,
+    knownBirthYear: known.year,
     recipientId,
     recipientOperationId: operationIds?.recipient ?? newOperationId('draft-recipient'),
     eventOperationId: operationIds?.event ?? newOperationId('draft-event'),

@@ -10,9 +10,13 @@ export interface OnboardingDraft {
   name: string;
   relationship: Relationship | null;
   occasion: OccasionFields | null;
-  /** Ngày và tháng sinh đã biết từ dịp Sinh nhật không rõ năm, để điền sẵn. */
+  /**
+   * Ngày sinh đã biết để điền sẵn khi hoàn thiện: đủ ngày/tháng/năm nếu nháp được giữ vì hết lượt
+   * người nhận, hoặc chỉ ngày/tháng từ dịp Sinh nhật không rõ năm.
+   */
   knownBirthDay: string;
   knownBirthMonth: string;
+  knownBirthYear: string;
   recipientId: string | null;
   /** Giữ nguyên qua các lần thử lại, kể cả sau khi mở lại app, để không tạo trùng hay trừ thêm lượt. */
   recipientOperationId: string;

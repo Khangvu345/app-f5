@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/Button';
 import { ProviderLogin } from '@/components/ui/ProviderLogin';
 import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
-import { useOnboardingStore } from '@/features/onboarding/store/onboarding.store';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, spacing } from '@/theme';
 import { toApiError } from '@/utils/api-error';
@@ -28,8 +27,6 @@ export default function LoginScreen() {
     setIsLoading(true);
     try {
       await login({ email: email.trim(), password });
-      // Chỉ đánh dấu onboarding xong khi đã có tài khoản đăng nhập thành công.
-      await useOnboardingStore.getState().complete();
       router.replace(useAuthStore.getState().user?.role === 'ADMIN' ? '/admin' : '/(app)/(tabs)');
     } catch (e) {
       setError(toApiError(e).message);

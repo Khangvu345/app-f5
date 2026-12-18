@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
+import { useCompleteOnboardingOnSignIn } from '@/features/onboarding/hooks/useCompleteOnboardingOnSignIn';
 import { sessionStorage } from '@/services/storage/session-storage';
 import { recoverAccountDeletions } from '@/store/account-actions';
 import { useAuthStore } from '@/store/auth.store';
@@ -24,6 +25,7 @@ async function initializeSession() {
 export default function RootLayout() {
   const status = useAuthStore((state) => state.status);
   const role = useAuthStore((state) => state.user?.role);
+  useCompleteOnboardingOnSignIn();
   const [hasFonts, fontError] = useFonts({
     BeVietnamPro_400Regular,
     BeVietnamPro_500Medium,

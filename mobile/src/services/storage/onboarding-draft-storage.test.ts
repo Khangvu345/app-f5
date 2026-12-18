@@ -28,6 +28,7 @@ const DRAFT: OnboardingDraft = {
   occasion: null,
   knownBirthDay: '',
   knownBirthMonth: '',
+  knownBirthYear: '',
   recipientId: null,
   recipientOperationId: 'op-r',
   eventOperationId: 'op-e',

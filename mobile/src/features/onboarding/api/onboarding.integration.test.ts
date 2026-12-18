@@ -550,3 +550,35 @@ test('a pending occasion whose recipient was deleted drops the draft instead of 
   expect(await count(profile, 'events')).toBe(0);
   expect(await usage()).toEqual({ recipient: 1, event: 0 });
 });
+
+test('an entry blocked by the recipient trial is kept as a draft and saved once after login', async () => {
+  const guest = await openGuestProfile();
+  await saveOnboarding(guest, RECIPIENT, null, operations(), () => undefined);
+  await saveOnboarding(guest, OTHER_RECIPIENT, null, operations(), () => undefined);
+  const entry = { name: 'Chị', relationship: 'FAMILY' as const, ...BIRTH };
+  const occasion: OccasionFields = { ...OCCASION, year: '1980', isYearUnknown: false };
+
+  const blocked = await saveOnboarding(guest, entry, occasion, operations(), () => undefined);
+  expect(blocked).toEqual({ status: 'limit-reached', recipientId: null });
+  await saveOnboardingDraft(guest, createDraft(entry, occasion));
+  expect(await readOnboardingDraft(guest)).toMatchObject({
+    name: 'Chị',
+    knownBirthYear: '1980',
+    recipientId: null,
+  });
+  expect(await usage()).toEqual({ recipient: 2, event: 0 });
+
+  const account = await linkGuestProfile('601');
+  const draft = await readOnboardingDraft(account);
+  if (!draft) throw new Error('expected the draft to follow the login');
+  const done = await completeDraft(account, draft, {
+    birthDay: draft.knownBirthDay,
+    birthMonth: draft.knownBirthMonth,
+    birthYear: draft.knownBirthYear,
+  });
+
+  expect(done).toMatchObject({ status: 'saved', eventTitle: 'Sinh nhật Chị' });
+  expect(await count(account, 'recipients')).toBe(3);
+  expect(await count(account, 'events')).toBe(1);
+  expect(await readOnboardingDraft(account)).toBeNull();
+});

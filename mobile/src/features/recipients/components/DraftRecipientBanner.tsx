@@ -36,20 +36,38 @@ export function DraftRecipientBanner() {
   const draft = profile && loaded?.dbName === profile.dbName ? loaded.draft : null;
   if (!draft) return null;
   const isOccasionPending = draft.recipientId !== null;
+  // Đủ ngày sinh mà chưa lưu được nghĩa là nháp được giữ vì hết lượt người nhận.
+  const hasFullBirth = !!(draft.knownBirthDay && draft.knownBirthMonth && draft.knownBirthYear);
+  const isGuest = profile?.serverUserId === null;
+  const content = isOccasionPending
+    ? {
+        title: 'Dịp đang chờ thêm',
+        text: isGuest
+          ? `${draft.name} đã được lưu, nhưng dịp chưa được thêm vì hết lượt dùng thử. Đăng nhập rồi thêm lại.`
+          : `${draft.name} đã được lưu, nhưng dịp chưa được thêm. Thêm dịp ngay để được nhắc đúng ngày.`,
+        action: 'Thêm dịp',
+      }
+    : hasFullBirth
+      ? {
+          title: 'Hồ sơ nháp chưa được lưu',
+          text: isGuest
+            ? `Hồ sơ của ${draft.name} chưa được lưu vì hết lượt dùng thử. Đăng nhập rồi lưu lại.`
+            : `Hồ sơ của ${draft.name} chưa được lưu. Lưu ngay để được nhắc đúng dịp.`,
+          action: 'Lưu hồ sơ',
+        }
+      : {
+          title: 'Hồ sơ nháp chưa được tạo',
+          text: `Thêm ngày sinh của ${draft.name} để lưu hồ sơ và nhắc đúng dịp.`,
+          action: 'Thêm ngày sinh',
+        };
 
   return (
     <Card style={styles.card}>
       <View style={styles.body}>
-        <Text style={styles.title}>
-          {isOccasionPending ? 'Dịp đang chờ thêm' : 'Hồ sơ nháp chưa được tạo'}
-        </Text>
-        <Text style={styles.text}>
-          {isOccasionPending
-            ? `${draft.name} đã được lưu, nhưng dịp chưa được thêm. Thêm lại khi còn lượt hoặc sau khi đăng nhập.`
-            : `Thêm ngày sinh của ${draft.name} để lưu hồ sơ và nhắc đúng dịp.`}
-        </Text>
+        <Text style={styles.title}>{content.title}</Text>
+        <Text style={styles.text}>{content.text}</Text>
         <Button
-          title={isOccasionPending ? 'Thêm dịp' : 'Thêm ngày sinh'}
+          title={content.action}
           variant="secondary"
           onPress={() => router.push('/recipients/complete-draft')}
         />

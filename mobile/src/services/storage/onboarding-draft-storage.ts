@@ -27,6 +27,7 @@ function parseDraft(raw: string | null): OnboardingDraft | null {
       occasion: value.occasion ?? null,
       knownBirthDay: value.knownBirthDay ?? '',
       knownBirthMonth: value.knownBirthMonth ?? '',
+      knownBirthYear: value.knownBirthYear ?? '',
       recipientId: value.recipientId ?? null,
       recipientOperationId: value.recipientOperationId || newOperationId('draft-recipient'),
       eventOperationId: value.eventOperationId || newOperationId('draft-event'),

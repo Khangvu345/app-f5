@@ -30,6 +30,7 @@ const DRAFT: OnboardingDraft = {
   occasion: null,
   knownBirthDay: '',
   knownBirthMonth: '',
+  knownBirthYear: '',
   recipientId: null,
   recipientOperationId: 'r',
   eventOperationId: 'e',
@@ -78,4 +79,43 @@ test('hides the previous profile draft after switching profile', async () => {
 
   expect(screen.queryByText(/Thêm ngày sinh của Mẹ/)).toBeNull();
   expect(readOnboardingDraft).toHaveBeenLastCalledWith(mockProfile);
+});
+
+test('asks a guest to sign in to save a draft kept by the recipient trial limit', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue({
+    ...DRAFT,
+    knownBirthDay: '3',
+    knownBirthMonth: '11',
+    knownBirthYear: '1980',
+  });
+
+  await render(<DraftRecipientBanner />);
+
+  expect(await screen.findByText('Hồ sơ nháp chưa được lưu')).toBeTruthy();
+  expect(screen.getByText(/Đăng nhập rồi lưu lại/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Lưu hồ sơ' })).toBeTruthy();
+});
+
+test('lets a signed-in user save that draft directly', async () => {
+  mockProfile = { dbName: 'giftmate-profile-2.db', serverUserId: '42' };
+  jest.mocked(readOnboardingDraft).mockResolvedValue({
+    ...DRAFT,
+    knownBirthDay: '3',
+    knownBirthMonth: '11',
+    knownBirthYear: '1980',
+  });
+
+  await render(<DraftRecipientBanner />);
+
+  expect(await screen.findByText(/Lưu ngay để được nhắc đúng dịp/)).toBeTruthy();
+});
+
+test('tells a signed-in user to add the pending occasion now, without asking to log in', async () => {
+  mockProfile = { dbName: 'giftmate-profile-2.db', serverUserId: '42' };
+  jest.mocked(readOnboardingDraft).mockResolvedValue({ ...DRAFT, recipientId: '3' });
+
+  await render(<DraftRecipientBanner />);
+
+  expect(await screen.findByText(/Thêm dịp ngay/)).toBeTruthy();
+  expect(screen.queryByText(/Đăng nhập/)).toBeNull();
 });

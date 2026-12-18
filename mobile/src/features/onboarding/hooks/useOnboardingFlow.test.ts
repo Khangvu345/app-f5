@@ -110,6 +110,7 @@ test('keeps a draft for this profile, prefilling a known birthday, when the birt
     occasion,
     knownBirthDay: '3',
     knownBirthMonth: '11',
+    knownBirthYear: '',
     recipientId: null,
     recipientOperationId: 'draft-recipient-id',
     eventOperationId: 'draft-event-id',
@@ -118,14 +119,26 @@ test('keeps a draft for this profile, prefilling a known birthday, when the birt
   expect(router.replace).toHaveBeenCalledWith('/(app)/(tabs)');
 });
 
-test('opens the recipient limit when the first recipient cannot be saved', async () => {
+test('keeps the whole entry as a draft when the recipient trial is used up', async () => {
   jest.mocked(saveOnboarding).mockResolvedValue({ status: 'limit-reached', recipientId: null });
 
-  const result = await finishWith(null);
+  const result = await finishWith(BIRTHDAY);
 
   expect(result.current.limit).toBe('recipient');
-  expect(saveOnboardingDraft).not.toHaveBeenCalled();
+  expect(saveOnboardingDraft).toHaveBeenCalledWith(PROFILE, {
+    name: 'Mẹ',
+    relationship: 'FAMILY',
+    occasion: BIRTHDAY,
+    knownBirthDay: '3',
+    knownBirthMonth: '11',
+    knownBirthYear: '1980',
+    recipientId: null,
+    recipientOperationId: 'onboarding-recipient-id',
+    eventOperationId: 'onboarding-event-id',
+  });
+  // Chưa xong onboarding: người dùng còn ở bảng giới hạn để đăng nhập hoặc để sau.
   expect(useOnboardingStore.getState().isCompleted).toBe(false);
+  expect(router.replace).not.toHaveBeenCalled();
 });
 
 test('keeps the blocked occasion with the saved recipient ID when the event limit is reached', async () => {

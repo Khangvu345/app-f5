@@ -11,6 +11,7 @@ import {
 
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
+import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, spacing } from '@/theme';
 
 import { useOnboardingFlow } from '../hooks/useOnboardingFlow';
@@ -40,6 +41,7 @@ const BENEFITS: readonly { icon: ImageSourcePropType; title: string; description
 /** SCR-01: giới thiệu GiftMate ở lần mở app đầu tiên. */
 export function WelcomeScreen() {
   const flow = useOnboardingFlow();
+  const isSignedIn = useAuthStore((state) => state.status === 'authenticated');
 
   return (
     <Screen isFlush>
@@ -97,13 +99,15 @@ export function WelcomeScreen() {
             title="Bắt đầu – thêm người đầu tiên"
             onPress={() => router.push('/onboarding/recipient')}
           />
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void flow.openLogin()}
-            style={styles.link}
-          >
-            <Text style={styles.linkText}>Tôi đã có tài khoản</Text>
-          </Pressable>
+          {isSignedIn ? null : (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void flow.openLogin()}
+              style={styles.link}
+            >
+              <Text style={styles.linkText}>Tôi đã có tài khoản</Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
     </Screen>

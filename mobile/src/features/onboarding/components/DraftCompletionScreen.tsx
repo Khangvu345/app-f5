@@ -7,6 +7,8 @@ import { Card } from '@/components/ui/Card';
 import { Header } from '@/components/ui/Header';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
+import { EventTrialLimitSheet } from '@/features/events/components/EventTrialLimitSheet';
+import { TrialLimitSheet } from '@/features/recipients/components/TrialLimitSheet';
 import { RELATIONSHIP_LABELS } from '@/features/recipients/types/recipients.types';
 import {
   clearOnboardingDraft,
@@ -66,10 +68,12 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
   const isOccasionPending = draft.recipientId !== null;
   const [birthDay, setBirthDay] = useState(draft.knownBirthDay);
   const [birthMonth, setBirthMonth] = useState(draft.knownBirthMonth);
-  const [birthYear, setBirthYear] = useState('');
+  const [birthYear, setBirthYear] = useState(draft.knownBirthYear);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDone, setIsDone] = useState(false);
+  /** Bảng hết lượt dùng thử đang mở (chỉ gặp ở chế độ Khách), có nút Đăng nhập. */
+  const [limit, setLimit] = useState<'recipient' | 'event' | null>(null);
 
   const occasionLabel = draft.occasion ? occasionTitle(draft.occasion.occasion, draft.name) : null;
 
@@ -97,6 +101,7 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
       }
       if (result.status === 'event-limit') {
         setIsDone(true);
+        setLimit('event');
         setError(
           'Đã lưu người nhận. Hết lượt dùng thử nên dịp chưa được thêm; dịp vẫn được giữ để thêm sau khi đăng nhập.',
         );
@@ -109,6 +114,7 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
       }
       if (result.status === 'recipient-limit') {
         setError('Hết lượt dùng thử người nhận. Đăng nhập để tiếp tục; nháp vẫn được giữ lại.');
+        setLimit('recipient');
         return;
       }
       setError('Hãy nhập đủ ngày, tháng và năm sinh.');
@@ -208,6 +214,8 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
           </>
         )}
       </ScrollView>
+      <TrialLimitSheet isVisible={limit === 'recipient'} onClose={() => setLimit(null)} />
+      <EventTrialLimitSheet isVisible={limit === 'event'} onClose={() => setLimit(null)} />
     </Screen>
   );
 }

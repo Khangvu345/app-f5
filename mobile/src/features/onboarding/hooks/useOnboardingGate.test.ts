@@ -12,9 +12,10 @@ jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(),
   setItemAsync: jest.fn(),
 }));
+let mockStatus = 'guest';
 jest.mock('@/store/auth.store', () => ({
-  useAuthStore: (selector: (state: { profile: unknown }) => unknown) =>
-    selector({ profile: PROFILE }),
+  useAuthStore: (selector: (state: { profile: unknown; status: string }) => unknown) =>
+    selector({ profile: PROFILE, status: mockStatus }),
 }));
 jest.mock('../api/onboarding.api', () => ({ hasExistingData: jest.fn() }));
 
@@ -24,6 +25,7 @@ beforeEach(() => {
   jest.resetAllMocks();
   jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
   useOnboardingStore.setState(INITIAL, true);
+  mockStatus = 'guest';
 });
 
 test('shows onboarding on a fresh device with no recipient or event', async () => {
@@ -53,4 +55,14 @@ test('skips onboarding when the data cannot be read, without remembering it as c
 
   await waitFor(() => expect(result.current).toBe('skip'));
   expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+});
+
+test('never shows onboarding to a signed-in user, even with an empty profile', async () => {
+  mockStatus = 'authenticated';
+  jest.mocked(hasExistingData).mockResolvedValue(false);
+
+  const { result } = await renderHook(() => useOnboardingGate());
+
+  expect(result.current).toBe('skip');
+  expect(hasExistingData).not.toHaveBeenCalled();
 });

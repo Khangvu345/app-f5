@@ -88,6 +88,16 @@ export function useOnboardingFlow() {
               }),
             );
             hasPendingDraft.current = true;
+          } else if (!result.recipientId) {
+            // Hết lượt người nhận: giữ tên, quan hệ, ngày sinh và dịp để lưu tiếp sau khi đăng nhập.
+            await saveOnboardingDraft(
+              profile,
+              createDraft(recipient, occasion, null, {
+                recipient: recipientOperationId.current,
+                event: eventOperationId || newOperationId('onboarding-event'),
+              }),
+            );
+            hasPendingDraft.current = true;
           }
           setLimit(result.recipientId ? 'event' : 'recipient');
           return;

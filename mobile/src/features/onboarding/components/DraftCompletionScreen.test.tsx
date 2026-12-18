@@ -51,6 +51,7 @@ const DRAFT: OnboardingDraft = {
   occasion: null,
   knownBirthDay: '',
   knownBirthMonth: '',
+  knownBirthYear: '',
   recipientId: null,
   recipientOperationId: 'op-r',
   eventOperationId: 'op-e',
@@ -194,4 +195,29 @@ test('discards the draft only after the user confirms', async () => {
 
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/(app)/(tabs)/recipients'));
   expect(clearOnboardingDraft).toHaveBeenCalledWith(PROFILE);
+});
+
+test('prefills the full birth date kept when the recipient trial was used up', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue({
+    ...DRAFT,
+    knownBirthDay: '3',
+    knownBirthMonth: '11',
+    knownBirthYear: '1980',
+  });
+
+  await render(<DraftCompletionScreen />);
+
+  expect((await screen.findByLabelText('Năm')).props.value).toBe('1980');
+});
+
+test('opens the trial limit sheet with a login option when the recipient trial is used up', async () => {
+  jest.mocked(readOnboardingDraft).mockResolvedValue(DRAFT);
+  jest.mocked(completeDraft).mockResolvedValue({ status: 'recipient-limit' });
+  await render(<DraftCompletionScreen />);
+
+  await fillBirth();
+
+  expect(await screen.findByText('Bạn đã hết lượt dùng thử')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeTruthy();
+  expect(clearOnboardingDraft).not.toHaveBeenCalled();
 });

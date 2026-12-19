@@ -62,15 +62,19 @@ describe('recipientForm', () => {
     },
   );
 
-  it('requires a complete birth date when creating and permits legacy dates when editing', () => {
+  it('requires day and month but allows an unknown year when creating (#11)', () => {
     expect(validateForm(BASE).birth).toBeDefined();
-    expect(validateForm({ ...BASE, birthDay: '20', birthMonth: '12' }).birth).toBeDefined();
+    expect(validateForm({ ...BASE, birthDay: '20' }).birth).toBeDefined();
+    expect(validateForm({ ...BASE, birthDay: '20', birthMonth: '12' }).birth).toBeUndefined();
     expect(
       validateForm({ ...BASE, birthDay: '20', birthMonth: '12', birthYear: '2000' }).birth,
     ).toBeUndefined();
+    expect(() => buildCreateStatements(BASE)).toThrow();
+  });
+
+  it('accepts incomplete legacy birthdays when editing', () => {
     expect(validateForm(BASE, true).birth).toBeUndefined();
     expect(validateForm({ ...BASE, birthYear: '1980' }, true).birth).toBeUndefined();
-    expect(() => buildCreateStatements(BASE)).toThrow();
   });
 
   it('removes blank and duplicate tags', () => {

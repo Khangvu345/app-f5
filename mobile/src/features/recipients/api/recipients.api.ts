@@ -5,7 +5,7 @@ import {
   runInTransaction,
   toLocalId,
 } from '@/services/storage/local-db';
-import { guardedCreate } from '@/services/storage/local-storage';
+import { guardedCreateRecipient } from '@/services/storage/local-storage';
 import type { LocalProfile } from '@/types/local-storage';
 
 import type {
@@ -270,18 +270,30 @@ export async function listGiftIdeas(profile: LocalProfile, id: string): Promise<
   );
 }
 
+/**
+ * Tạo người nhận và trả về ID cục bộ của chính bản ghi đó. Thử lại với cùng `operationId`
+ * sẽ trả đúng ID cũ, không tạo thêm bản ghi và không trừ thêm lượt dùng thử.
+ */
+export async function createRecipientRecord(
+  profile: LocalProfile,
+  values: RecipientFormValues,
+  operationId: string = newOperationId('recipient'),
+): Promise<{ status: CreateOutcome; localId: string | null }> {
+  const result = await guardedCreateRecipient({
+    profile,
+    operationId,
+    statements: buildCreateStatements(values),
+  });
+  if (result.status === 'limit-reached') return { status: 'limit-reached', localId: null };
+  return { status: 'created', localId: result.localId };
+}
+
 export async function createRecipient(
   profile: LocalProfile,
   values: RecipientFormValues,
   operationId: string = newOperationId('recipient'),
 ): Promise<CreateOutcome> {
-  const result = await guardedCreate({
-    profile,
-    kind: 'recipient',
-    operationId,
-    statements: buildCreateStatements(values),
-  });
-  return result === 'limit-reached' ? 'limit-reached' : 'created';
+  return (await createRecipientRecord(profile, values, operationId)).status;
 }
 
 export async function updateRecipient(
@@ -424,4 +436,13 @@ export async function deleteRecipient(
       toLocalId(id),
     );
   });
+}
+
+/** Số người nhận đang hoạt động trên máy (dùng cho tiến độ Bắt đầu nhanh). */
+export async function countActiveRecipients(profile: LocalProfile): Promise<number> {
+  const row = await queryFirst<{ count: number }>(
+    profile,
+    'SELECT count(*) AS count FROM recipients WHERE deleted_at IS NULL',
+  );
+  return row?.count ?? 0;
 }

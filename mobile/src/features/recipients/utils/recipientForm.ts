@@ -79,11 +79,9 @@ export function validateForm(values: RecipientFormValues, editing = false): Form
   else if (name.length > NAME_MAX) errors.name = `Tên tối đa ${NAME_MAX} ký tự.`;
   const birthError = parseBirth(values.birthDay, values.birthMonth, values.birthYear).error;
   if (birthError) errors.birth = birthError;
-  else if (
-    !editing &&
-    (!values.birthDay.trim() || !values.birthMonth.trim() || !values.birthYear.trim())
-  ) {
-    errors.birth = 'Hãy nhập đủ ngày, tháng và năm sinh.';
+  else if (!editing && (!values.birthDay.trim() || !values.birthMonth.trim())) {
+    // Năm sinh không bắt buộc (#11): có thể để trống, hồ sơ vẫn được lưu.
+    errors.birth = 'Hãy nhập ngày và tháng sinh.';
   }
   if (values.notes.length > NOTES_MAX) errors.notes = `Ghi chú tối đa ${NOTES_MAX} ký tự.`;
   return errors;

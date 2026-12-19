@@ -1,4 +1,4 @@
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -92,10 +92,7 @@ function RecipientForm({ recipientId }: Props) {
         onRightPress={form.submit}
         isRightDisabled={form.isSaving}
       />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={styles.flex}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           <TextField
             label="Tên hoặc cách gọi"
@@ -214,7 +211,7 @@ function RecipientForm({ recipientId }: Props) {
             />
           ) : null}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
 
       <DeleteRecipientDialog
         isVisible={form.deleteImpact !== null}

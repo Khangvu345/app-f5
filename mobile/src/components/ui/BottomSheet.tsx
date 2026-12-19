@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts, fontSize, spacing } from '@/theme';
@@ -22,7 +22,8 @@ export function BottomSheet({
   const insets = useSafeAreaInsets();
   return (
     <Modal transparent animationType={animationType} visible={isVisible} onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      {/* Modal là cửa sổ riêng nên cần tự đẩy sheet lên trên bàn phím. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Đóng"
@@ -34,7 +35,7 @@ export function BottomSheet({
           {title ? <Text style={styles.title}>{title}</Text> : null}
           {children}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

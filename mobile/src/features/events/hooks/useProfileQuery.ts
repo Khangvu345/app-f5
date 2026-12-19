@@ -9,7 +9,10 @@ export type LoadState<T> =
 
 interface QueryResult<T> {
   state: LoadState<T>;
+  /** Hiện trạng thái đang tải (dùng khi thử lại sau lỗi). */
   reload: () => void;
+  /** Tải lại âm thầm: giữ dữ liệu đang hiện, không hiện spinner toàn màn. */
+  refresh: () => void;
 }
 
 /**
@@ -48,7 +51,11 @@ export function useProfileQuery<T>(load: (profile: LocalProfile) => Promise<T>):
     run();
   }, [run]);
 
+  const refresh = useCallback(() => {
+    run();
+  }, [run]);
+
   const state =
     result && result.profile === profile ? result.state : { status: 'loading' as const };
-  return { state, reload };
+  return { state, reload, refresh };
 }

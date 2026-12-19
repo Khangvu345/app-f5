@@ -249,7 +249,7 @@ export function ProductSearch({ refresh, exhausted }: Props) {
       </View>
       {result?.status === 'EMPTY' ? (
         <Text style={styles.note}>
-          Không có quà phù hợp trong khoảng giá này. Bạn vẫn giữ nguyên lượt.
+          Không có quà phù hợp với yêu cầu và ngân sách này. Bạn vẫn giữ nguyên lượt.
         </Text>
       ) : null}
       {result?.suggestions.length ? (

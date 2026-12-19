@@ -5,7 +5,13 @@ import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
 import type { ProductSuggestion } from '../services/suggestions';
 
-export function SourceProductCard({ product }: { product: ProductSuggestion }) {
+export function SourceProductCard({
+  product,
+  number,
+}: {
+  product: ProductSuggestion;
+  number?: number;
+}) {
   const [failedImage, setFailedImage] = useState<string>();
   const [failedLink, setFailedLink] = useState<string>();
   const { imageUrl, purchaseUrl, storeAddress } = product;
@@ -29,7 +35,8 @@ export function SourceProductCard({ product }: { product: ProductSuggestion }) {
         )}
         <View style={styles.summary}>
           <Text style={styles.title}>
-            {product.position}. {product.title}
+            {number !== undefined ? `${number}. ` : ''}
+            {product.title}
           </Text>
           <Text style={styles.price}>{product.priceVnd.toLocaleString('vi-VN')} ₫</Text>
         </View>

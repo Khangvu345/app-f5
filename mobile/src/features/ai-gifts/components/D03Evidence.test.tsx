@@ -17,7 +17,7 @@ it('D03 · mã 234 trong danh mục 1000 mở nguyên link bán lẻ Artbook', a
   expect(online.catalogVersion).toBe('1000');
   expect(item).not.toHaveProperty('storeAddress');
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-  await render(<SourceProductCard product={item} />);
+  await render(<SourceProductCard product={item} number={online.suggestions.indexOf(item) + 1} />);
   expect(screen.getByText('3. Kiến Trúc Nội Thất Tất Tần Tật Về Dự Án')).toBeOnTheScreen();
   await fireEvent.press(screen.getByRole('link'));
   expect(open).toHaveBeenCalledTimes(1);
@@ -30,7 +30,7 @@ it('D03 · mã 1 trong danh mục 32 hiện đúng địa chỉ và ẩn nút m�
   const item = local.suggestions.find((s) => s.productId === '1')!;
   expect(local.catalogVersion).toBe('32');
   expect(item).not.toHaveProperty('purchaseUrl');
-  await render(<SourceProductCard product={item} />);
+  await render(<SourceProductCard product={item} number={local.suggestions.indexOf(item) + 1} />);
   expect(screen.getByText('1. Đèn kẹp sách')).toBeOnTheScreen();
   expect(screen.getByText('FAHASA, 40 Nguyễn Huệ, TP.HCM')).toBeOnTheScreen();
   expect(screen.queryByRole('link')).toBeNull();

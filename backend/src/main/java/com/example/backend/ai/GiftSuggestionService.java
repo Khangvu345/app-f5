@@ -5,6 +5,8 @@ import com.example.backend.ai.AiRequestAccounting.Usage;
 import com.example.backend.ai.GiftRanker.Ranking;
 import com.example.backend.ai.GiftSuggestionRepository.Suggestion;
 import com.example.backend.common.ApiException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,6 +21,8 @@ import static com.example.backend.ai.AiQuotaService.RequestStatus.*;
 
 @Service
 class GiftSuggestionService {
+    private static final Logger LOG = LoggerFactory.getLogger(GiftSuggestionService.class);
+
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     record Result(String requestId, String status, String catalogVersion, List<Suggestion> suggestions,
                   AiQuota quota, Instant createdAt, Instant completedAt, String nextCursor) {}
@@ -60,11 +64,15 @@ class GiftSuggestionService {
                     ? new Ranking(List.of(), new Usage(0, 0, 0, false, null))
                     : ranker.rank(criteria, GiftSearch.forRanking(products, limit, criteria.occasion()), limit);
         } catch (RuntimeException failure) {
+            LOG.warn("Gift requestId={} error=MODEL_ERROR type={}", held.requestId(), failure.getClass().getSimpleName());
             accounting.finish(userId, held.requestId(), FAILED, 0, new Usage(0, 0, 0, false, "MODEL_ERROR"));
             throw unavailable();
         }
         int count = ranked.picks().size();
-        var status = products.isEmpty() ? EMPTY : count == 0 ? FAILED : count < limit ? PARTIAL : GENERATED;
+        var status = outcome(ranked, limit);
+        if (status == FAILED) {
+            LOG.warn("Gift requestId={} error={}", held.requestId(), ranked.usage().errorCode());
+        }
         Reservation result;
         try {
             result = tx.execute(transaction -> {
@@ -77,11 +85,17 @@ class GiftSuggestionService {
             });
         } catch (RuntimeException failure) {
             var usage = ranked.usage();
+            LOG.warn("Gift requestId={} error=SAVE_FAILED type={}", held.requestId(), failure.getClass().getSimpleName());
             accounting.finish(userId, held.requestId(), FAILED, 0, new Usage(usage.inputTokens(), usage.outputTokens(),
                     usage.costCents(), usage.fallbackUsed(), "SAVE_FAILED"));
             throw unavailable();
         }
         return read(userId, result);
+    }
+
+    static AiQuotaService.RequestStatus outcome(Ranking ranked, int limit) {
+        if (ranked.picks().isEmpty()) return ranked.usage().errorCode() == null ? EMPTY : FAILED;
+        return ranked.picks().size() < limit ? PARTIAL : GENERATED;
     }
 
     private Result read(long userId, Reservation result) {

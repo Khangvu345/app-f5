@@ -381,9 +381,9 @@ export function ResultViewer({ items, destination, onClose, title, openDetail = 
               record={async (p) => {
                 if (dest) await seeCard(session, dest, p);
               }}
-              render={(p) => (
+              render={(p, index) => (
                 <View style={{ gap: 8 }}>
-                  <SourceProductCard product={p} />
+                  <SourceProductCard product={p} number={index + 1} />
                   {history && isGiven(history, p) ? (
                     <Text>Đã tặng người nhận món này.</Text>
                   ) : history?.seen.has(p.productId) ? (

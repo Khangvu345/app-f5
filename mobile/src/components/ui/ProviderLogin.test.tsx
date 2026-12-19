@@ -119,8 +119,8 @@ test.each([LoginScreen, RegisterScreen])(
     expect(apiClient.post).not.toHaveBeenCalled();
 
     if (Screen === RegisterScreen) {
-      expect(screen.getByRole('button', { name: /Google/ })).toBeDisabled();
-      await fireEvent.press(screen.getByRole('checkbox'));
+      expect(screen.queryByText(/Điều khoản/)).toBeNull();
+      expect(screen.getByRole('button', { name: /Google/ })).toBeEnabled();
     }
     await pressGoogle();
 
@@ -202,12 +202,7 @@ test.each(
     if (displayName) await fireEvent.changeText(displayName, user.displayName);
     await fireEvent.changeText(screen.getByLabelText('Email'), user.email);
     await fireEvent.changeText(screen.getByLabelText('Mật khẩu'), 'password123');
-    if (displayName) {
-      await fireEvent.press(screen.getByRole('button', { name: screenName }));
-      expect(apiClient.post).not.toHaveBeenCalled();
-      expect(screen.getByText(/Vui lòng đồng ý/)).toBeOnTheScreen();
-      await fireEvent.press(screen.getByRole('checkbox'));
-    }
+    expect(screen.queryByRole('checkbox')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: screenName }));
     expect(apiClient.post).toHaveBeenCalledTimes(1);
     expect(apiClient.post).toHaveBeenCalledWith(
@@ -263,6 +258,7 @@ test('báo lỗi cấu hình khi máy chủ trả 503 và giữ nguyên hồ sơ
     .mockRejectedValue(new ApiError('Chưa cấu hình', 503, 'OAUTH_NOT_CONFIGURED'));
   await render(<ProviderLogin />);
   await pressGoogle();
+  expect(apiClient.get).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/cấu hình/)).toBeOnTheScreen();
   expect(google.signIn).not.toHaveBeenCalled();
   expect(storage.set).not.toHaveBeenCalled();

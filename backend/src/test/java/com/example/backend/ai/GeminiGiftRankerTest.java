@@ -45,6 +45,35 @@ class GeminiGiftRankerTest {
     }
 
     @Test
+    void completedEmptySelectionReleasesQuotaWithoutReplacingRejectedProducts() {
+        var response = json.readTree("""
+                {"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"[]"}]}}],
+                 "usageMetadata":{"promptTokenCount":25,"totalTokenCount":27}}
+                """);
+        for (boolean fallback : List.of(false, true)) {
+            var ranked = ranker(fallback).decode(response, gifts, 3);
+            assertThat(ranked.picks()).isEmpty();
+            assertThat(ranked.usage()).isEqualTo(new AiRequestAccounting.Usage(25, 2, 0, false, null));
+            assertThat(GiftSuggestionService.outcome(ranked, 3)).isEqualTo(AiQuotaService.RequestStatus.EMPTY);
+        }
+    }
+
+    @Test
+    void interruptedOrUnrecognizedSelectionStillFailsWithoutFallback() {
+        var truncated = json.readTree("""
+                {"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"[]"}]}}]}
+                """);
+        var unknown = json.readTree("""
+                {"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"[{}]"}]}}]}
+                """);
+        for (var response : List.of(truncated, unknown)) {
+            var ranked = ranker(false).decode(response, gifts, 3);
+            assertThat(ranked.usage().errorCode()).isEqualTo("INVALID_MODEL_OUTPUT");
+            assertThat(GiftSuggestionService.outcome(ranked, 3)).isEqualTo(AiQuotaService.RequestStatus.FAILED);
+        }
+    }
+
+    @Test
     void recoversWithinTheOriginalDeadlineAndUsesOnlyTheSuccessfulResponse() throws Exception {
         var unavailable = response(503, """
                 {"error":{"status":"UNAVAILABLE","message":"Model is overloaded"}}

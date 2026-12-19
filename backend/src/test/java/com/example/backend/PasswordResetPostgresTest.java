@@ -107,7 +107,7 @@ class PasswordResetPostgresTest extends PostgresTestSupport {
     }
 
     @Test
-    void rejectsRequestsWhenSmtpIsMissing() {
+    void rejectsRequestsWhenResendIsMissing() {
         withDatabase("fresh", app -> {
             var http = httpClient(app);
             request(http, POST, FORGOT, null, Map.of("email", "bad"), 400);

@@ -36,7 +36,33 @@ describe('recipientForm', () => {
     expect(parseBirth('29', '2', '').parts).toEqual({ day: 29, month: 2, year: null });
   });
 
-  it('requires day and month when creating; year is optional (#11); legacy dates are kept when editing', () => {
+  it('checks the whole birthday against the local day, including leap days', () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date(2024, 1, 29, 0, 1));
+      expect(parseBirth('29', '2', '2024').error).toBeNull();
+      expect(parseBirth('28', '2', '2024').error).toBeNull();
+      expect(parseBirth('1', '3', '2024').error).toMatch(/hôm nay/);
+      expect(parseBirth('31', '12', '2023').error).toBeNull();
+      expect(parseBirth('31', '12', '').error).toBeNull();
+      expect(parseBirth('', '', '2025').error).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each(['3000', '0000', '0001', '199', '19a0', '02000'])(
+    'rejects birth year %s when creating, editing or preparing a write',
+    (birthYear) => {
+      const values = { ...BASE, birthDay: '1', birthMonth: '1', birthYear };
+      expect(validateForm(values).birth).toBeTruthy();
+      expect(validateForm(values, true).birth).toBeTruthy();
+      expect(validateForm({ ...BASE, birthYear }, true).birth).toBeTruthy();
+      expect(() => buildCreateStatements(values)).toThrow();
+    },
+  );
+
+  it('requires day and month but allows an unknown year when creating (#11)', () => {
     expect(validateForm(BASE).birth).toBeDefined();
     expect(validateForm({ ...BASE, birthDay: '20' }).birth).toBeDefined();
     expect(validateForm({ ...BASE, birthDay: '20', birthMonth: '12' }).birth).toBeUndefined();
@@ -44,6 +70,11 @@ describe('recipientForm', () => {
       validateForm({ ...BASE, birthDay: '20', birthMonth: '12', birthYear: '2000' }).birth,
     ).toBeUndefined();
     expect(() => buildCreateStatements(BASE)).toThrow();
+  });
+
+  it('accepts incomplete legacy birthdays when editing', () => {
+    expect(validateForm(BASE, true).birth).toBeUndefined();
+    expect(validateForm({ ...BASE, birthYear: '1980' }, true).birth).toBeUndefined();
   });
 
   it('removes blank and duplicate tags', () => {

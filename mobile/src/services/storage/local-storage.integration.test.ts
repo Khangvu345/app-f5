@@ -233,6 +233,49 @@ const recipient = (id: string) => ({
 });
 const id = (n: number) => String(n);
 
+test('future birthdays never consume a trial or overwrite a saved birthday, and old errors can be corrected', async () => {
+  const guest = await openGuestProfile();
+  const values = {
+    name: 'Mai',
+    relationship: null,
+    ageGroup: null,
+    birthDay: '02',
+    birthMonth: '03',
+    birthYear: '3000',
+    likes: [],
+    avoids: [],
+    notes: '',
+  };
+  await expect(createRecipient(guest, values, 'birth')).rejects.toThrow(/Năm sinh/);
+  expect((await getTrialUsage()).recipient).toBe(0);
+  expect(await listRecipientItems(guest)).toEqual([]);
+  const valid = { ...values, birthYear: '2000' };
+  expect(await createRecipient(guest, valid, 'birth')).toBe('created');
+  await expect(updateRecipient(guest, '1', values, '[2,3,2000]')).rejects.toThrow();
+  expect((await getRecipientDetail(guest, '1'))?.birthYear).toBe(2000);
+
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, guest.dbName));
+  try {
+    db.exec('UPDATE recipients SET birth_year=3000 WHERE local_id=1');
+  } finally {
+    db.close();
+  }
+  expect(await getRecipientDetail(guest, '1')).toMatchObject({
+    birthYear: 3000,
+    birthError: expect.stringMatching(/Năm sinh/),
+    age: null,
+    nextOccasion: null,
+  });
+  expect((await listRecipientItems(guest))[0].nextOccasion).toBeNull();
+  await updateRecipient(guest, '1', valid, '[2,3,3000]');
+  expect(await getRecipientDetail(guest, '1')).toMatchObject({
+    birthYear: 2000,
+    birthError: null,
+    age: expect.any(Number),
+  });
+  expect((await getTrialUsage()).recipient).toBe(1);
+});
+
 test('UC-15 lưu kết quả đúng người, gộp một lần, xác nhận mâu thuẫn và giữ nguyên thực chi', async () => {
   const a = await linkGuestProfile('718');
   mockAiProfile = a;
@@ -287,6 +330,10 @@ test('UC-15 lưu kết quả đúng người, gộp một lần, xác nhận mâ
       maximum: '500000',
     };
     const dest = { recipientId: '1', occasion: 'Sinh nhật', occurrenceId: null };
+    await expect(
+      rememberResult(session, dest, { ...draft, proposedBirth: '01/01/3000' }, result, () => true),
+    ).rejects.toThrow(/Năm sinh/);
+    expect(await proposals(a, '1')).toEqual([]);
     await expect(rememberResult(session, dest, draft, result, () => false)).rejects.toThrow();
     for (const status of ['EMPTY', 'FAILED'] as const) {
       await rememberResult(

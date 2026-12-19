@@ -42,7 +42,7 @@ export function ViewableProducts({
 }: {
   items: ProductSuggestion[];
   record: (p: ProductSuggestion) => Promise<void>;
-  render: (p: ProductSuggestion) => ReactElement;
+  render: (p: ProductSuggestion, index: number) => ReactElement;
 }) {
   const [intervals] = useState(() => new VisibleIntervals());
   const visible = useRef<ProductSuggestion[]>([]);
@@ -98,7 +98,7 @@ export function ViewableProducts({
     <FlatList
       data={items}
       keyExtractor={(p) => p.suggestionId}
-      renderItem={({ item }) => render(item)}
+      renderItem={({ item, index }) => render(item, index)}
       viewabilityConfig={cardVisibility}
       onViewableItemsChanged={changed}
       contentContainerStyle={{ padding: 16, gap: 16 }}

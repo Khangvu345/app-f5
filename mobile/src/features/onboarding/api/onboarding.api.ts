@@ -25,7 +25,6 @@ import type {
 import {
   buildEventDraft,
   canSaveRecipient,
-  isBirthComplete,
   knownBirthFromOccasion,
   occasionFollowingBirth,
   toRecipientValues,
@@ -69,7 +68,7 @@ export async function saveOnboarding(
   operations: OnboardingOperations,
   onRecipientSaved: (recipientId: string) => void | Promise<void>,
 ): Promise<OnboardingSaveResult> {
-  if (operations.savedRecipientId === null && !canSaveRecipient(recipient, occasion)) {
+  if (operations.savedRecipientId === null && !canSaveRecipient(recipient)) {
     // Theo #11 không tạo hồ sơ thật khi thiếu ngày sinh; caller sẽ giữ nháp.
     return { status: 'needs-birth' };
   }
@@ -85,8 +84,6 @@ export async function saveOnboarding(
       profile,
       toRecipientValues(recipient),
       operations.recipientOperationId,
-      // Không nhớ năm sinh: chỉ có ngày và tháng, năm để trống (không tự điền).
-      { yearOptional: !isBirthComplete(recipient) },
     );
     if (created.status === 'limit-reached') return { status: 'limit-reached', recipientId: null };
     if (!created.localId) throw new Error('Không xác định được người nhận vừa tạo');

@@ -21,7 +21,7 @@ import { toApiError } from '@/utils/api-error';
 import { completeDraft } from '../api/onboarding.api';
 import { useOnboardingDraft } from '../hooks/useOnboardingDraft';
 import { useOnboardingStore } from '../store/onboarding.store';
-import { allowsBirthWithoutYear, occasionTitle } from '../utils/onboardingDraft';
+import { occasionTitle } from '../utils/onboardingDraft';
 
 import { DateInput } from './DateInput';
 
@@ -76,16 +76,11 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
   const [limit, setLimit] = useState<'recipient' | 'event' | null>(null);
 
   const occasionLabel = draft.occasion ? occasionTitle(draft.occasion.occasion, draft.name) : null;
-  // Chọn "Tôi không nhớ năm sinh" thì năm sinh được để trống, vẫn lưu được hồ sơ.
-  const isYearOptional = allowsBirthWithoutYear(draft.occasion);
-
   const handleSave = async () => {
     if (isSaving) return;
-    const isYearMissing = !isYearOptional && !birthYear.trim();
-    if (!isOccasionPending && (!birthDay.trim() || !birthMonth.trim() || isYearMissing)) {
-      setError(
-        isYearOptional ? 'Hãy nhập ngày và tháng sinh.' : 'Hãy nhập đủ ngày, tháng và năm sinh.',
-      );
+    // Năm sinh không bắt buộc (#11): chỉ cần ngày và tháng.
+    if (!isOccasionPending && (!birthDay.trim() || !birthMonth.trim())) {
+      setError('Hãy nhập ngày và tháng sinh.');
       return;
     }
     setError(null);
@@ -126,7 +121,7 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
         setLimit('recipient');
         return;
       }
-      setError('Hãy nhập đủ ngày, tháng và năm sinh.');
+      setError('Hãy nhập ngày và tháng sinh.');
     } catch (e) {
       setError(toApiError(e).message);
     } finally {
@@ -202,9 +197,7 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
               />
             </View>
             <Text style={styles.hint}>
-              {isYearOptional
-                ? 'Năm sinh có thể để trống. Dịp sẽ lặp hằng năm theo ngày và tháng.'
-                : 'Cần đủ ngày, tháng và năm sinh để lưu hồ sơ. Hồ sơ chỉ được tạo sau khi có đủ thông tin này.'}
+              Năm sinh có thể để trống. Dịp sẽ lặp hằng năm theo ngày và tháng.
             </Text>
           </>
         )}

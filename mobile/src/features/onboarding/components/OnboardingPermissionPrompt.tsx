@@ -13,6 +13,8 @@ import { usePermissionPrompt } from '../hooks/usePermissionPrompt';
 export function OnboardingPermissionPrompt() {
   const prompt = usePermissionPrompt();
   const profile = useAuthStore((state) => state.profile);
+  // Mọi trạng thái chưa đăng nhập (khách, khóa, lỗi) đều dùng copy nhắc của khách.
+  const isGuest = useAuthStore((state) => state.status !== 'authenticated');
   // Mặc định ẩn nội dung thông báo cho tới khi đọc được cài đặt của hồ sơ.
   const [isPrivate, setPrivate] = useState(true);
 
@@ -39,6 +41,7 @@ export function OnboardingPermissionPrompt() {
 
   return (
     <NotificationPermissionSheet
+      isGuest={isGuest}
       isVisible={prompt.isVisible}
       eventTitle={prompt.eventTitle}
       permission={prompt.permission}

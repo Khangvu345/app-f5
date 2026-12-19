@@ -41,7 +41,7 @@ describe('không nhớ năm sinh', () => {
     });
   });
 
-  test('có thể lưu người nhận khi có ngày và tháng, và không có dịp thì không', () => {
+  test('cần ngày và tháng để lưu người nhận; năm sinh có thể để trống', () => {
     const recipient = {
       name: 'Mẹ',
       relationship: null,
@@ -49,9 +49,9 @@ describe('không nhớ năm sinh', () => {
       birthMonth: '11',
       birthYear: '',
     };
-    expect(canSaveRecipient(recipient, BIRTHDAY)).toBe(true);
-    expect(canSaveRecipient(recipient, null)).toBe(false);
-    expect(canSaveRecipient({ ...recipient, birthMonth: '' }, BIRTHDAY)).toBe(false);
+    expect(canSaveRecipient(recipient)).toBe(true);
+    expect(canSaveRecipient({ ...recipient, birthMonth: '' })).toBe(false);
+    expect(canSaveRecipient({ ...recipient, birthDay: '' })).toBe(false);
   });
 });
 

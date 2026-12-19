@@ -244,7 +244,7 @@ test('writes nothing and asks for a draft when the birth date is incomplete and 
 
   const result = await saveOnboarding(
     profile,
-    { ...RECIPIENT, birthYear: '' },
+    { ...RECIPIENT, birthDay: '', birthMonth: '', birthYear: '' },
     null,
     operations(),
     () => undefined,

@@ -98,7 +98,7 @@ test('does not save while the birth date is incomplete', async () => {
 
   await fireEvent.press(await screen.findByRole('button', { name: 'Lưu hồ sơ' }));
 
-  expect(await screen.findByText('Hãy nhập đủ ngày, tháng và năm sinh.')).toBeTruthy();
+  expect(await screen.findByText('Hãy nhập ngày và tháng sinh.')).toBeTruthy();
   expect(completeDraft).not.toHaveBeenCalled();
 });
 

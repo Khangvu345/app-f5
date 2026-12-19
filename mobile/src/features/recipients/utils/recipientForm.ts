@@ -77,11 +77,9 @@ export function validateForm(values: RecipientFormValues, editing = false): Form
   else if (name.length > NAME_MAX) errors.name = `Tên tối đa ${NAME_MAX} ký tự.`;
   const birthError = parseBirth(values.birthDay, values.birthMonth, values.birthYear).error;
   if (birthError) errors.birth = birthError;
-  else if (
-    !editing &&
-    (!values.birthDay.trim() || !values.birthMonth.trim() || !values.birthYear.trim())
-  ) {
-    errors.birth = 'Hãy nhập đủ ngày, tháng và năm sinh.';
+  else if (!editing && (!values.birthDay.trim() || !values.birthMonth.trim())) {
+    // Năm sinh không bắt buộc (#11): có thể để trống, hồ sơ vẫn được lưu.
+    errors.birth = 'Hãy nhập ngày và tháng sinh.';
   }
   if (values.notes.length > NOTES_MAX) errors.notes = `Ghi chú tối đa ${NOTES_MAX} ký tự.`;
   return errors;
@@ -112,11 +110,8 @@ const INSERT_PREFERENCE =
  * Câu lệnh cho `guardedCreate`: câu đầu tạo người nhận, các câu sau gắn sở thích vào người vừa tạo.
  * Mọi câu lệnh đều bắt đầu bằng `INSERT INTO profile.`.
  */
-export function buildCreateStatements(
-  values: RecipientFormValues,
-  yearOptional = false,
-): LocalStatement[] {
-  const errors = validateForm(values, yearOptional);
+export function buildCreateStatements(values: RecipientFormValues): LocalStatement[] {
+  const errors = validateForm(values);
   if (hasErrors(errors)) throw new Error(Object.values(errors)[0]);
   const { parts } = parseBirth(values.birthDay, values.birthMonth, values.birthYear);
   const notes = values.notes.trim();

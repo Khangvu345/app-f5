@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, ErrorState, Header, Icon, Loading, Screen } from '@/components/ui';
+import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
 import { useNotificationPermission } from '../hooks/useNotificationPermission';
@@ -33,6 +34,8 @@ export function ReminderSettingsScreen() {
   const settings = useReminderSettings(id);
   const { permission, request, refresh, openSettings } = useNotificationPermission();
   const [isSheetVisible, setSheetVisible] = useState(false);
+  // Mọi trạng thái chưa đăng nhập (khách, khóa, lỗi) đều dùng copy nhắc của khách.
+  const isGuest = useAuthStore((state) => state.status !== 'authenticated');
   const [isRequesting, setRequesting] = useState(false);
 
   const { status, info } = settings;
@@ -194,6 +197,7 @@ export function ReminderSettingsScreen() {
       ) : null}
 
       <NotificationPermissionSheet
+        isGuest={isGuest}
         isVisible={isSheetVisible}
         eventTitle={info?.title ?? ''}
         permission={permission}

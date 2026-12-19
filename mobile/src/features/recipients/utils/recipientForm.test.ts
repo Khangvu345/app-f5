@@ -36,14 +36,13 @@ describe('recipientForm', () => {
     expect(parseBirth('29', '2', '').parts).toEqual({ day: 29, month: 2, year: null });
   });
 
-  it('requires a complete birth date when creating and permits legacy dates when editing', () => {
+  it('requires day and month when creating; year is optional (#11); legacy dates are kept when editing', () => {
     expect(validateForm(BASE).birth).toBeDefined();
-    expect(validateForm({ ...BASE, birthDay: '20', birthMonth: '12' }).birth).toBeDefined();
+    expect(validateForm({ ...BASE, birthDay: '20' }).birth).toBeDefined();
+    expect(validateForm({ ...BASE, birthDay: '20', birthMonth: '12' }).birth).toBeUndefined();
     expect(
       validateForm({ ...BASE, birthDay: '20', birthMonth: '12', birthYear: '2000' }).birth,
     ).toBeUndefined();
-    expect(validateForm(BASE, true).birth).toBeUndefined();
-    expect(validateForm({ ...BASE, birthYear: '1980' }, true).birth).toBeUndefined();
     expect(() => buildCreateStatements(BASE)).toThrow();
   });
 

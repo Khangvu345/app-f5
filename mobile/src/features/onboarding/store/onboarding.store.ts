@@ -31,6 +31,8 @@ interface OnboardingState extends BirthDraft {
   setSavedRecipientId: (id: string) => void;
   setPermissionPrompt: (prompt: PermissionPrompt | null) => void;
   resetDraft: () => void;
+  /** Đăng xuất hoặc xóa tài khoản: lần dùng sau trên máy được hỏi onboarding lại (Khang, PR #60). */
+  resetCompletion: () => Promise<void>;
 }
 
 const EMPTY_DRAFT = {
@@ -82,5 +84,13 @@ export const useOnboardingStore = create<OnboardingState>((set, get) => ({
   },
   resetDraft() {
     set(EMPTY_DRAFT);
+  },
+  async resetCompletion() {
+    set({ isCompleted: false });
+    try {
+      await SecureStore.deleteItemAsync(COMPLETED_KEY);
+    } catch {
+      // Nếu không xóa được, lần mở sau có thể vẫn bỏ qua onboarding; không chặn đăng xuất.
+    }
   },
 }));

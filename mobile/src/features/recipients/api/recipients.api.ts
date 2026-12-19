@@ -266,12 +266,11 @@ export async function createRecipientRecord(
   profile: LocalProfile,
   values: RecipientFormValues,
   operationId: string = newOperationId('recipient'),
-  options: { yearOptional?: boolean } = {},
 ): Promise<{ status: CreateOutcome; localId: string | null }> {
   const result = await guardedCreateRecipient({
     profile,
     operationId,
-    statements: buildCreateStatements(values, options.yearOptional ?? false),
+    statements: buildCreateStatements(values),
   });
   if (result.status === 'limit-reached') return { status: 'limit-reached', localId: null };
   return { status: 'created', localId: result.localId };
@@ -425,4 +424,13 @@ export async function deleteRecipient(
       toLocalId(id),
     );
   });
+}
+
+/** Số người nhận đang hoạt động trên máy (dùng cho tiến độ Bắt đầu nhanh). */
+export async function countActiveRecipients(profile: LocalProfile): Promise<number> {
+  const row = await queryFirst<{ count: number }>(
+    profile,
+    'SELECT count(*) AS count FROM recipients WHERE deleted_at IS NULL',
+  );
+  return row?.count ?? 0;
 }

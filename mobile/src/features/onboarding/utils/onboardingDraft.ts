@@ -143,16 +143,9 @@ export function birthForRecipient(
 }
 
 /** Đủ thông tin để tạo người nhận thật: đủ ngày/tháng/năm, hoặc ngày/tháng khi không nhớ năm. */
-export function canSaveRecipient(
-  recipient: FirstRecipient,
-  occasion: OccasionFields | null,
-): boolean {
-  if (isBirthComplete(recipient)) return true;
-  return (
-    allowsBirthWithoutYear(occasion) &&
-    recipient.birthDay.trim() !== '' &&
-    recipient.birthMonth.trim() !== ''
-  );
+export function canSaveRecipient(recipient: FirstRecipient): boolean {
+  // Năm sinh không bắt buộc (#11); cần ngày và tháng để lưu hồ sơ.
+  return recipient.birthDay.trim() !== '' && recipient.birthMonth.trim() !== '';
 }
 
 /**

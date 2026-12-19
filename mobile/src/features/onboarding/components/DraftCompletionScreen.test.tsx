@@ -136,6 +136,7 @@ test('hands a newly created occasion to the reminder permission step on Home', a
   expect(useOnboardingStore.getState().permissionPrompt).toEqual({
     eventId: '4',
     eventTitle: 'Sinh nhật',
+    dbName: PROFILE.dbName,
   });
 });
 

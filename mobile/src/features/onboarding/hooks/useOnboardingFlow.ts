@@ -117,9 +117,11 @@ export function useOnboardingFlow() {
           hasPendingDraft.current = false;
         }
         if (result.eventId) {
-          useOnboardingStore
-            .getState()
-            .setPermissionPrompt({ eventTitle: result.eventTitle ?? '', eventId: result.eventId });
+          useOnboardingStore.getState().setPermissionPrompt({
+            eventTitle: result.eventTitle ?? '',
+            eventId: result.eventId,
+            dbName: profile.dbName,
+          });
         }
         await leave();
       } catch {

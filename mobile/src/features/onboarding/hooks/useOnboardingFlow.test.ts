@@ -83,6 +83,7 @@ test('uses a full solar birthday as the birth date and creates the real profile'
   expect(useOnboardingStore.getState().permissionPrompt).toEqual({
     eventTitle: 'Sinh nhật Mẹ',
     eventId: '5',
+    dbName: PROFILE.dbName,
   });
 });
 

@@ -6,12 +6,14 @@ import { useAuthStore } from '@/store/auth.store';
 
 import { saveDefaultReminders } from '../api/onboarding.api';
 import { useOnboardingStore } from '../store/onboarding.store';
+import type { PermissionPrompt } from '../types/onboarding.types';
 
 /** Có quyền thông báo thì đặt lịch nhắc mặc định cho dịp vừa tạo ở onboarding (nếu có). */
-async function remindNewOccasion(eventId: string | null): Promise<void> {
+async function remindNewOccasion(prompt: PermissionPrompt): Promise<void> {
   const profile = useAuthStore.getState().profile;
-  if (!profile || !eventId) return;
-  await saveDefaultReminders(profile, eventId).catch(() => undefined);
+  // Chỉ đặt nhắc trong đúng hồ sơ đã tạo dịp.
+  if (!profile || !prompt.eventId || profile.dbName !== prompt.dbName) return;
+  await saveDefaultReminders(profile, prompt.eventId).catch(() => undefined);
 }
 
 /**
@@ -19,7 +21,10 @@ async function remindNewOccasion(eventId: string | null): Promise<void> {
  * Nếu quyền đã có sẵn thì không hỏi, chỉ đặt lịch nhắc.
  */
 export function usePermissionPrompt() {
-  const prompt = useOnboardingStore((state) => state.permissionPrompt);
+  const storedPrompt = useOnboardingStore((state) => state.permissionPrompt);
+  const dbName = useAuthStore((state) => state.profile?.dbName);
+  // Lời nhắc của hồ sơ khác (vừa đăng nhập/đăng xuất) không được hiện ở hồ sơ này.
+  const prompt = storedPrompt && storedPrompt.dbName === dbName ? storedPrompt : null;
   const { permission, refresh, request, openSettings } = useNotificationPermission();
   const [isVisible, setIsVisible] = useState(false);
   const [isRequesting, setIsRequesting] = useState(false);
@@ -36,7 +41,7 @@ export function usePermissionPrompt() {
       if (state !== 'active') return;
       void refresh().then((current) => {
         if (current.status !== 'granted') return;
-        void remindNewOccasion(prompt.eventId);
+        void remindNewOccasion(prompt);
         close();
       });
     });
@@ -50,7 +55,7 @@ export function usePermissionPrompt() {
       if (!isActive) return;
       if (current.status === 'granted') {
         useOnboardingStore.getState().setPermissionPrompt(null);
-        void remindNewOccasion(prompt.eventId);
+        void remindNewOccasion(prompt);
         return;
       }
       setIsVisible(true);
@@ -60,17 +65,24 @@ export function usePermissionPrompt() {
     };
   }, [prompt, refresh]);
 
+  // Đổi sang hồ sơ khác thì bỏ lời nhắc đang chờ của hồ sơ cũ.
+  useEffect(() => {
+    if (storedPrompt && storedPrompt.dbName !== dbName) {
+      useOnboardingStore.getState().setPermissionPrompt(null);
+    }
+  }, [storedPrompt, dbName]);
+
   const enable = useCallback(async () => {
-    const eventId = prompt?.eventId ?? null;
     setIsRequesting(true);
     const next = await request();
-    if (next.status === 'granted') await remindNewOccasion(eventId);
+    if (next.status === 'granted' && prompt) await remindNewOccasion(prompt);
     setIsRequesting(false);
     close();
   }, [prompt, request, close]);
 
   return {
-    isVisible,
+    // Không còn lời nhắc của hồ sơ hiện tại thì không hiện bảng.
+    isVisible: isVisible && prompt !== null,
     eventTitle: prompt?.eventTitle ?? '',
     permission,
     isRequesting,

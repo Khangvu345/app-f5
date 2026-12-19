@@ -57,6 +57,19 @@ export async function listTasksDue(
   return rows.map((row) => ({ ...row, isDone: row.isDone === 1 }));
 }
 
+/** Đối soát lịch nhắc của dịp chứa lần diễn ra: xong hết việc thì hủy, còn việc mở thì đặt lại. */
+async function refreshOccurrenceReminders(
+  profile: LocalProfile,
+  occurrenceId: string,
+): Promise<void> {
+  const owner = await queryFirst<{ eventId: string }>(
+    profile,
+    'SELECT CAST(event_id AS TEXT) AS eventId FROM event_occurrences WHERE local_id = ?',
+    [toLocalId(occurrenceId)],
+  );
+  if (owner) await refreshEventReminders(profile, owner.eventId).catch(() => undefined);
+}
+
 export async function addTask(
   profile: LocalProfile,
   occurrenceId: string,
@@ -73,6 +86,8 @@ export async function addTask(
       dueOn,
     );
   });
+  // Thêm việc mới vào dịp đã xong hết thì phải nhắc lại.
+  await refreshOccurrenceReminders(profile, occurrenceId);
 }
 
 export async function setTaskDone(
@@ -86,14 +101,12 @@ export async function setTaskDone(
       toLocalId(taskId),
     );
   });
-  // Đối soát lại lịch nhắc của dịp: xong hết việc thì hủy, hoàn tác thì đặt lại.
-  const owner = await queryFirst<{ eventId: string }>(
+  const task = await queryFirst<{ occurrenceId: string }>(
     profile,
-    `SELECT CAST(o.event_id AS TEXT) AS eventId FROM occurrence_tasks t
-     JOIN event_occurrences o ON o.local_id = t.occurrence_id WHERE t.local_id = ?`,
+    'SELECT CAST(occurrence_id AS TEXT) AS occurrenceId FROM occurrence_tasks WHERE local_id = ?',
     [toLocalId(taskId)],
   );
-  if (owner) await refreshEventReminders(profile, owner.eventId).catch(() => undefined);
+  if (task) await refreshOccurrenceReminders(profile, task.occurrenceId);
 }
 
 /** Ý tưởng quà gắn với lần diễn ra (chỉ đọc từ bảng của feature quà). */

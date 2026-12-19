@@ -90,9 +90,11 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
       if (result.status === 'saved') {
         if (result.eventId) {
           // Dịp vừa tạo: chuyển sang bước xin quyền ở Trang chủ. Đã có quyền thì chỉ đặt nhắc mặc định.
-          useOnboardingStore
-            .getState()
-            .setPermissionPrompt({ eventTitle: result.eventTitle ?? '', eventId: result.eventId });
+          useOnboardingStore.getState().setPermissionPrompt({
+            eventTitle: result.eventTitle ?? '',
+            eventId: result.eventId,
+            dbName: profile.dbName,
+          });
           router.replace(HOME);
         } else {
           router.replace(RECIPIENTS);

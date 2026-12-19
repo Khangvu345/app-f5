@@ -56,4 +56,6 @@ export interface PermissionPrompt {
   eventTitle: string;
   /** Dịp vừa tạo; có quyền thông báo thì đặt lịch nhắc mặc định cho dịp này. */
   eventId: string | null;
+  /** Hồ sơ sở hữu dịp; đổi hồ sơ thì bỏ lời nhắc để không đặt nhắc nhầm sang hồ sơ khác. */
+  dbName: string;
 }

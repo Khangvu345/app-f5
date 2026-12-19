@@ -126,11 +126,12 @@ function RecipientForm({ recipientId }: Props) {
           </View>
 
           <View style={styles.birth}>
-            <Text style={styles.birthTitle}>Ngày sinh</Text>
+            <Text style={styles.birthTitle}>{form.isEditing ? 'Ngày sinh' : 'Ngày sinh *'}</Text>
             <View style={styles.birthRow}>
               <View style={styles.dayMonth}>
                 <TextField
                   label="Ngày"
+                  placeholder="DD"
                   value={values.birthDay}
                   keyboardType="number-pad"
                   maxLength={2}
@@ -140,6 +141,7 @@ function RecipientForm({ recipientId }: Props) {
               <View style={styles.dayMonth}>
                 <TextField
                   label="Tháng"
+                  placeholder="MM"
                   value={values.birthMonth}
                   keyboardType="number-pad"
                   maxLength={2}
@@ -149,6 +151,7 @@ function RecipientForm({ recipientId }: Props) {
               <View style={styles.year}>
                 <TextField
                   label="Năm"
+                  placeholder="YYYY"
                   value={values.birthYear}
                   keyboardType="number-pad"
                   maxLength={4}
@@ -156,7 +159,11 @@ function RecipientForm({ recipientId }: Props) {
                 />
               </View>
             </View>
-            {errors.birth ? <Text style={styles.error}>{errors.birth}</Text> : null}
+            {errors.birth ? (
+              <Text style={styles.error} accessibilityRole="alert">
+                {errors.birth}
+              </Text>
+            ) : null}
           </View>
 
           <TextField

@@ -17,6 +17,7 @@ declare module 'axios' {
     skipSession?: boolean;
     sessionCredentials?: SessionCredentials;
     sessionRetried?: boolean;
+    gatewayRetried?: boolean;
   }
 }
 
@@ -112,6 +113,20 @@ apiClient.interceptors.response.use(
           }
         }
       }
+    }
+    // The gateway may time out while the service wakes up. Never replay a write or
+    // retry a domain error such as AI_QUOTA_NOT_CONFIGURED.
+    if (
+      config?.method === 'get' &&
+      !config.signal?.aborted &&
+      (failure.status === 502 ||
+        failure.status === 504 ||
+        (failure.status === 503 && !failure.code))
+    ) {
+      if (!config.gatewayRetried) {
+        return apiClient.request({ ...config, gatewayRetried: true });
+      }
+      throw new ApiError('Máy chủ chưa sẵn sàng. Hãy thử lại sau ít phút.', failure.status);
     }
     throw failure;
   },

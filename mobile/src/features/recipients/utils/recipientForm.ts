@@ -2,6 +2,8 @@ import type { LocalStatement } from '@/types/local-storage';
 
 import type { RecipientFormValues } from '../types/recipients.types';
 
+import { todayIso } from './recipientDates';
+
 export const NAME_MAX = 150;
 export const NOTES_MAX = 500;
 export const PREFERENCE_MAX = 200;
@@ -30,35 +32,32 @@ export function parseBirth(
   dayText: string,
   monthText: string,
   yearText: string,
+  today = todayIso(),
 ): { parts: BirthParts; error: string | null } {
   const empty: BirthParts = { day: null, month: null, year: null };
   if (!dayText.trim() && !monthText.trim() && !yearText.trim()) {
     return { parts: empty, error: null };
   }
-  if (
-    !dayText.trim() &&
-    !monthText.trim() &&
-    /^[0-9]+$/.test(yearText.trim()) &&
-    Number(yearText) >= 1 &&
-    Number(yearText) <= 9999
-  ) {
-    return { parts: { day: null, month: null, year: Number(yearText) }, error: null };
+  const year = parseInteger(yearText);
+  if (yearText.trim() && !/^[1-9]\d{3}$/.test(yearText.trim())) {
+    return { parts: empty, error: 'Hãy nhập năm sinh gồm 4 chữ số.' };
+  }
+  if (year !== null && year > Number(today.slice(0, 4))) {
+    return { parts: empty, error: 'Năm sinh không thể sau năm hiện tại.' };
+  }
+  if (!dayText.trim() && !monthText.trim()) {
+    return { parts: { day: null, month: null, year }, error: null };
   }
   if (!dayText.trim() || !monthText.trim()) {
     return { parts: empty, error: 'Hãy nhập cả ngày và tháng sinh.' };
   }
   const day = parseInteger(dayText);
   const month = parseInteger(monthText);
-  const year = yearText.trim() ? parseInteger(yearText) : null;
-  if (day === null || month === null || (yearText.trim() !== '' && year === null)) {
+  if (day === null || month === null) {
     return { parts: empty, error: 'Ngày sinh chỉ gồm chữ số.' };
   }
-  if (year !== null && (year < 1 || year > 9999)) {
-    return { parts: empty, error: 'Năm sinh không hợp lệ.' };
-  }
   const probeYear = year ?? 2000;
-  const probe = new Date(Date.UTC(2000, month - 1, day));
-  probe.setUTCFullYear(probeYear, month - 1, day);
+  const probe = new Date(Date.UTC(probeYear, month - 1, day));
   const isValid =
     month >= 1 &&
     month <= 12 &&
@@ -67,6 +66,9 @@ export function parseBirth(
     probe.getUTCMonth() === month - 1 &&
     probe.getUTCDate() === day;
   if (!isValid) return { parts: empty, error: 'Ngày sinh không tồn tại.' };
+  if (year !== null && probe.toISOString().slice(0, 10) > today) {
+    return { parts: empty, error: 'Ngày sinh không thể sau hôm nay.' };
+  }
   return { parts: { day, month, year }, error: null };
 }
 

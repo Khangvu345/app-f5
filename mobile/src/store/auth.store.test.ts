@@ -412,6 +412,63 @@ test('startup deletion recovery clears only the matching stored account and does
   expect(openAccountProfile).not.toHaveBeenCalled();
 });
 
+function gatewayFailure(config: InternalAxiosRequestConfig, status = 502, code?: string) {
+  return new AxiosError('Gateway error', AxiosError.ERR_BAD_RESPONSE, config, undefined, {
+    status,
+    statusText: 'Gateway error',
+    headers: {},
+    data: { code },
+    config,
+  });
+}
+
+test.each(['/auth/oauth/google/config', '/ai/quota'])(
+  'retries a temporary 502 once when reading %s',
+  async (path) => {
+    storage.get.mockResolvedValue(refreshable);
+    const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => {
+      if (!config.gatewayRetried) throw gatewayFailure(config);
+      return { data: {}, status: 200, statusText: 'OK', headers: {}, config };
+    });
+    apiClient.defaults.adapter = adapter;
+    const isPublic = path.startsWith('/auth/');
+    const response = await apiClient.get(path, { skipSession: isPublic });
+    expect(response.status).toBe(200);
+    expect(adapter).toHaveBeenCalledTimes(2);
+    expect(response.config.headers.has('Authorization')).toBe(!isPublic);
+  },
+);
+
+test('stops after one retry and never retries an AI submission or a configuration error', async () => {
+  const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => {
+    if (config.url === '/ai/quota') throw gatewayFailure(config, 503, 'AI_QUOTA_NOT_CONFIGURED');
+    throw gatewayFailure(config, 504);
+  });
+  apiClient.defaults.adapter = adapter;
+  await expect(apiClient.get('/auth/oauth/google/config', { skipSession: true })).rejects.toThrow(
+    /chưa sẵn sàng/,
+  );
+  expect(adapter).toHaveBeenCalledTimes(2);
+  await expect(apiClient.post('/ai/suggestions')).rejects.toMatchObject({ status: 504 });
+  await expect(apiClient.get('/ai/quota')).rejects.toMatchObject({
+    code: 'AI_QUOTA_NOT_CONFIGURED',
+  });
+  expect(adapter).toHaveBeenCalledTimes(4);
+});
+
+test('an expired read cannot retry a 502 across logout', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.me.mockResolvedValue(user);
+  await useAuthStore.getState().hydrate();
+  const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => {
+    await useAuthStore.getState().logout();
+    throw gatewayFailure(config);
+  });
+  apiClient.defaults.adapter = adapter;
+  await expect(apiClient.get('/ai/quota')).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  expect(adapter).toHaveBeenCalledTimes(1);
+});
+
 test('a wrong deletion password keeps the account session and skips refresh', async () => {
   storage.get.mockResolvedValue(refreshable);
   api.me.mockResolvedValue(user);

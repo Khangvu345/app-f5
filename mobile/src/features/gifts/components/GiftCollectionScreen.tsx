@@ -70,13 +70,15 @@ export function GiftCollectionScreen() {
     return [...seen.entries()].map(([id, name]) => ({ id, name }));
   }, [gifts, tab]);
 
+  const activeRecipient = recipients.some((item) => item.id === recipientId) ? recipientId : null;
   const visible = useMemo(
     () =>
       gifts.filter(
         (gift) =>
-          tabOfStatus(gift.status) === tab && (!recipientId || gift.recipientId === recipientId),
+          tabOfStatus(gift.status) === tab &&
+          (!activeRecipient || gift.recipientId === activeRecipient),
       ),
-    [gifts, tab, recipientId],
+    [gifts, tab, activeRecipient],
   );
 
   if (!profile) return <Loading />;
@@ -124,20 +126,24 @@ export function GiftCollectionScreen() {
           >
             <Chip
               label="Tất cả"
-              isSelected={recipientId === null}
+              isSelected={activeRecipient === null}
               onPress={() => setRecipientId(null)}
             />
             {recipients.map((item) => (
               <Chip
                 key={item.id}
                 label={item.name}
-                isSelected={recipientId === item.id}
+                isSelected={activeRecipient === item.id}
                 onPress={() => setRecipientId(item.id)}
               />
             ))}
           </ScrollView>
         ) : null}
-        <Text style={styles.note}>Giá ở đây là ước tính, chưa tính vào chi tiêu.</Text>
+        <Text style={styles.note}>
+          {tab === 'IDEA' || tab === 'SELECTED'
+            ? 'Giá ở đây là ước tính, chưa tính vào chi tiêu.'
+            : 'Chỉ giá thực tế được tính vào chi tiêu.'}
+        </Text>
       </View>
       {isLoading && !hasGifts ? (
         <Loading />

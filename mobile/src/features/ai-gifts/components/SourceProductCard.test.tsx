@@ -30,12 +30,20 @@ it('D03, R03 mở nguyên URL đã duyệt và hiển thị đúng dữ kiện k
   await fireEvent.press(screen.getByRole('link'));
   expect(open).toHaveBeenCalledWith(purchaseUrl);
   const storeAddress = '40 Nguyễn Huệ, TP.HCM';
-  await view.rerender(<SourceProductCard product={{ ...product, storeAddress }} />);
+  await view.rerender(<SourceProductCard product={{ ...product, storeAddress }} number={1} />);
   expect(screen.queryByRole('link')).toBeNull();
   expect(screen.getByText(storeAddress)).toBeOnTheScreen();
   expect(screen.getByText('1. Ngòi bút Kakimori')).toBeOnTheScreen();
   expect(screen.getByText('450.000 ₫')).toBeOnTheScreen();
   expect(screen.getByText(product.reason)).toBeOnTheScreen();
+});
+
+it('đánh số theo danh sách đang xem thay vì vị trí trên từng trang API', async () => {
+  const item = { ...product, position: 3 };
+  const view = await render(<SourceProductCard product={item} number={1} />);
+  expect(screen.getByText('1. Ngòi bút Kakimori')).toBeOnTheScreen();
+  await view.rerender(<SourceProductCard product={item} />);
+  expect(screen.getByText(product.title)).toBeOnTheScreen();
 });
 
 it('D03 xóa cảnh báo khi mở lại liên kết thành công', async () => {

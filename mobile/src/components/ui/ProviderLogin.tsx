@@ -9,7 +9,7 @@ import { toApiError } from '@/utils/api-error';
 
 import { Button } from './Button';
 
-export function ProviderLogin({ needsConsent = false }: { needsConsent?: boolean }) {
+export function ProviderLogin() {
   const googleLogin = useAuthStore((state) => state.googleLogin);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -39,14 +39,11 @@ export function ProviderLogin({ needsConsent = false }: { needsConsent?: boolean
       <Button
         title="Tiếp tục với Google"
         variant="secondary"
-        disabled={!!unavailable || needsConsent}
+        disabled={!!unavailable}
         loading={isLoading}
         onPress={handlePress}
       />
       {unavailable ? <Text style={styles.hint}>{unavailable}</Text> : null}
-      {!unavailable && needsConsent ? (
-        <Text style={styles.hint}>Đồng ý với Điều khoản sử dụng để tiếp tục với Google.</Text>
-      ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </>
   );

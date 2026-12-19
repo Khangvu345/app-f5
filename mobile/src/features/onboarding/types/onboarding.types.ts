@@ -47,7 +47,9 @@ export type OnboardingSaveResult =
   | { status: 'saved'; recipientId: string; eventTitle: string | null; eventId: string | null }
   | { status: 'limit-reached'; recipientId: string | null }
   /** Chưa đủ ngày sinh nên chưa tạo hồ sơ thật; người dùng cần lưu nháp. */
-  | { status: 'needs-birth' };
+  | { status: 'needs-birth' }
+  /** Dịp không hợp lệ (ví dụ tiêu đề quá 150 ký tự); chưa tạo gì, người dùng sửa rồi lưu lại. */
+  | { status: 'invalid-occasion'; message: string };
 
 /** Bảng đề nghị bật thông báo chờ hiện trên Trang chủ sau khi xong onboarding. */
 export interface PermissionPrompt {

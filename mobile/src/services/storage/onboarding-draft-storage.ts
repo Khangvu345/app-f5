@@ -5,6 +5,7 @@ import type { OnboardingDraft } from '@/types/onboarding-draft';
 
 import { newOperationId } from './local-db';
 import { linkedGuestProfiles } from './local-storage';
+import { onboardingDraftKey } from './onboarding-draft-cleanup';
 
 export type { OnboardingDraft };
 
@@ -13,7 +14,7 @@ const LEGACY_KEY = 'onboarding_draft_v1';
 
 /** Mỗi hồ sơ một khóa, nên hồ sơ khác không đọc, ghi hay xóa được nháp này. */
 function keyFor(profile: Pick<LocalProfile, 'dbName'>): string {
-  return `onboarding_draft_v2.${profile.dbName}`;
+  return onboardingDraftKey(profile.dbName);
 }
 
 function parseDraft(raw: string | null): OnboardingDraft | null {

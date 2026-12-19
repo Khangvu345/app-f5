@@ -46,10 +46,7 @@ export function OnboardingPermissionPrompt() {
       isRequesting={prompt.isRequesting}
       onPrivateChange={changePrivate}
       onEnable={() => void prompt.enable()}
-      onOpenSettings={() => {
-        void prompt.openSettings();
-        prompt.close();
-      }}
+      onOpenSettings={() => void prompt.openSettings()}
       onDismiss={prompt.close}
     />
   );

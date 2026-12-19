@@ -266,11 +266,12 @@ export async function createRecipientRecord(
   profile: LocalProfile,
   values: RecipientFormValues,
   operationId: string = newOperationId('recipient'),
+  options: { yearOptional?: boolean } = {},
 ): Promise<{ status: CreateOutcome; localId: string | null }> {
   const result = await guardedCreateRecipient({
     profile,
     operationId,
-    statements: buildCreateStatements(values),
+    statements: buildCreateStatements(values, options.yearOptional ?? false),
   });
   if (result.status === 'limit-reached') return { status: 'limit-reached', localId: null };
   return { status: 'created', localId: result.localId };

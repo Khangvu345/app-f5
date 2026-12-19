@@ -114,6 +114,7 @@ jest.mock('expo-crypto', () => ({
 }));
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('expo', () => ({ isRunningInExpoGo: () => false }));
+jest.mock('expo-secure-store', () => ({ deleteItemAsync: jest.fn(async () => undefined) }));
 jest.mock('expo-notifications', () => ({ AndroidImportance: { DEFAULT: 3 } }));
 jest.mock('expo-file-system', () => ({
   File: class {

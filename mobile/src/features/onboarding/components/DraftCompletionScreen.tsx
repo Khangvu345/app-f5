@@ -21,7 +21,7 @@ import { toApiError } from '@/utils/api-error';
 import { completeDraft } from '../api/onboarding.api';
 import { useOnboardingDraft } from '../hooks/useOnboardingDraft';
 import { useOnboardingStore } from '../store/onboarding.store';
-import { occasionTitle } from '../utils/onboardingDraft';
+import { allowsBirthWithoutYear, occasionTitle } from '../utils/onboardingDraft';
 
 import { DateInput } from './DateInput';
 
@@ -76,11 +76,16 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
   const [limit, setLimit] = useState<'recipient' | 'event' | null>(null);
 
   const occasionLabel = draft.occasion ? occasionTitle(draft.occasion.occasion, draft.name) : null;
+  // Chọn "Tôi không nhớ năm sinh" thì năm sinh được để trống, vẫn lưu được hồ sơ.
+  const isYearOptional = allowsBirthWithoutYear(draft.occasion);
 
   const handleSave = async () => {
     if (isSaving) return;
-    if (!isOccasionPending && (!birthDay.trim() || !birthMonth.trim() || !birthYear.trim())) {
-      setError('Hãy nhập đủ ngày, tháng và năm sinh.');
+    const isYearMissing = !isYearOptional && !birthYear.trim();
+    if (!isOccasionPending && (!birthDay.trim() || !birthMonth.trim() || isYearMissing)) {
+      setError(
+        isYearOptional ? 'Hãy nhập ngày và tháng sinh.' : 'Hãy nhập đủ ngày, tháng và năm sinh.',
+      );
       return;
     }
     setError(null);
@@ -110,6 +115,10 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
       if (result.status === 'recipient-gone') {
         setIsDone(true);
         setError('Người nhận này đã bị xóa nên không thể thêm dịp. Nháp đã được bỏ.');
+        return;
+      }
+      if (result.status === 'invalid-occasion') {
+        setError(result.message);
         return;
       }
       if (result.status === 'recipient-limit') {
@@ -193,8 +202,9 @@ function DraftForm({ profile, draft }: { profile: LocalProfile; draft: Onboardin
               />
             </View>
             <Text style={styles.hint}>
-              Cần đủ ngày, tháng và năm sinh để lưu hồ sơ. Hồ sơ chỉ được tạo sau khi có đủ thông
-              tin này.
+              {isYearOptional
+                ? 'Năm sinh có thể để trống. Dịp sẽ lặp hằng năm theo ngày và tháng.'
+                : 'Cần đủ ngày, tháng và năm sinh để lưu hồ sơ. Hồ sơ chỉ được tạo sau khi có đủ thông tin này.'}
             </Text>
           </>
         )}

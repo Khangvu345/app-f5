@@ -31,7 +31,7 @@ import {
   EMPTY_OCCASION,
 } from '@/features/onboarding/utils/onboardingDraft';
 import { deleteRecipient } from '@/features/recipients/api/recipients.api';
-import { newOperationId, queryFirst } from '@/services/storage/local-db';
+import { newOperationId, queryFirst, withProfileDb } from '@/services/storage/local-db';
 import {
   getTrialUsage,
   linkGuestProfile,
@@ -239,13 +239,13 @@ test('saves the recipient with birth date when the occasion step is skipped', as
   });
 });
 
-test('writes nothing and asks for a draft when the birth date is incomplete', async () => {
+test('writes nothing and asks for a draft when the birth date is incomplete and no occasion is chosen', async () => {
   const profile = await openGuestProfile();
 
   const result = await saveOnboarding(
     profile,
     { ...RECIPIENT, birthYear: '' },
-    OCCASION,
+    null,
     operations(),
     () => undefined,
   );
@@ -255,30 +255,29 @@ test('writes nothing and asks for a draft when the birth date is incomplete', as
   expect((await getTrialUsage()).recipient).toBe(0);
 });
 
-test('a failed occasion keeps the recipient, and retrying charges nothing twice', async () => {
+test('an invalid occasion is refused before any recipient is written, and the retry charges once', async () => {
   const profile = await openGuestProfile();
   const saved: string[] = [];
   const ops = operations();
 
-  // Dịp không hợp lệ: người nhận đã lưu, bước dịp báo lỗi.
-  await expect(
-    saveOnboarding(profile, RECIPIENT, { ...OCCASION, day: '31', month: '2' }, ops, (id) => {
-      saved.push(id);
-    }),
-  ).rejects.toThrow();
-  expect(saved).toHaveLength(1);
-  expect(await count(profile, 'recipients')).toBe(1);
-
-  // Thử lại với dịp hợp lệ, dùng ID người nhận đã lưu và mã thao tác của dịp mới.
-  const retry = await saveOnboarding(
+  const refused = await saveOnboarding(
     profile,
     RECIPIENT,
-    OCCASION,
-    { ...ops, eventOperationId: newOperationId('retry-event'), savedRecipientId: saved[0] ?? null },
+    { ...OCCASION, day: '31', month: '2' },
+    ops,
     (id) => {
       saved.push(id);
     },
   );
+  expect(refused.status).toBe('invalid-occasion');
+  expect(saved).toHaveLength(0);
+  expect(await count(profile, 'recipients')).toBe(0);
+  expect((await getTrialUsage()).recipient).toBe(0);
+
+  // Thử lại với dịp hợp lệ: người nhận được tạo đúng một lần.
+  const retry = await saveOnboarding(profile, RECIPIENT, OCCASION, ops, (id) => {
+    saved.push(id);
+  });
 
   expect(retry).toMatchObject({ status: 'saved', eventTitle: 'Sinh nhật Mẹ' });
   expect(saved).toHaveLength(1);
@@ -434,28 +433,80 @@ test('a draft with a skipped occasion creates only the recipient', async () => {
   expect(await usage()).toEqual({ recipient: 1, event: 0 });
 });
 
-test('a failed occasion keeps the recipient ID in the draft, and the retry adds only the event', async () => {
+test('when the birth date differs from the occasion date, the occasion follows the birth date', async () => {
   const profile = await openGuestProfile();
-  const bad = createDraft(
+  const draft = createDraft(
     { name: 'Mẹ', relationship: 'FAMILY' },
-    { ...OCCASION, day: '31', month: '2' },
+    { ...OCCASION, day: '10', month: '5' },
   );
-  await saveOnboardingDraft(profile, bad);
+  await saveOnboardingDraft(profile, draft);
 
-  await expect(completeDraft(profile, bad, BIRTH)).rejects.toThrow();
-  const kept = await readOnboardingDraft(profile);
-  expect(kept?.recipientId).not.toBeNull();
-  expect(await usage()).toEqual({ recipient: 1, event: 0 });
+  const done = await completeDraft(profile, draft, {
+    birthDay: '11',
+    birthMonth: '5',
+    birthYear: '2000',
+  });
 
-  // Mở lại màn hoàn thiện (đọc lại nháp từ máy) với dịp hợp lệ.
-  const fixed = { ...kept!, occasion: OCCASION };
-  const done = await completeDraft(profile, fixed, BIRTH);
-
-  expect(done).toMatchObject({ status: 'saved', recipientId: kept?.recipientId });
-  expect(await count(profile, 'recipients')).toBe(1);
-  expect(await count(profile, 'events')).toBe(1);
-  expect(await usage()).toEqual({ recipient: 1, event: 1 });
+  expect(done).toMatchObject({ status: 'saved', eventTitle: 'Sinh nhật Mẹ' });
+  expect(await queryFirst(profile, 'SELECT original_day, original_month FROM events')).toEqual({
+    original_day: 11,
+    original_month: 5,
+  });
   expect(await readOnboardingDraft(profile)).toBeNull();
+});
+
+test('a recipient ID above 2^53 is matched exactly, not rounded to a neighbouring recipient', async () => {
+  const profile = await openGuestProfile();
+  // Người nhận có ID đúng bằng số làm tròn của 9007199254740993 (…992).
+  await withProfileDb(profile, (db) =>
+    db.runAsync(
+      "INSERT INTO recipients (local_id, name, relationship) VALUES (9007199254740992, 'Bố', 'FRIEND')",
+    ),
+  );
+  const draft = createDraft({ name: 'Mẹ', relationship: 'FAMILY' }, OCCASION, '9007199254740993');
+  await saveOnboardingDraft(profile, draft);
+
+  expect(await completeDraft(profile, draft, BIRTH)).toEqual({ status: 'recipient-gone' });
+  expect(await count(profile, 'events')).toBe(0);
+});
+
+test('a name that makes the event title longer than 150 characters is refused before saving', async () => {
+  const profile = await openGuestProfile();
+  const longName = 'A'.repeat(145);
+  const result = await saveOnboarding(
+    profile,
+    { ...RECIPIENT, name: longName },
+    OCCASION,
+    operations(),
+    () => undefined,
+  );
+
+  expect(result).toMatchObject({ status: 'invalid-occasion' });
+  expect(await count(profile, 'recipients')).toBe(0);
+  expect((await getTrialUsage()).recipient).toBe(0);
+});
+
+test('choosing unknown year saves the recipient without a year and a yearly occasion', async () => {
+  const profile = await openGuestProfile();
+  const result = await saveOnboarding(
+    profile,
+    { ...RECIPIENT, birthYear: '' },
+    { ...OCCASION, isYearUnknown: true, year: '' },
+    operations(),
+    () => undefined,
+  );
+
+  expect(result).toMatchObject({ status: 'saved', eventTitle: 'Sinh nhật Mẹ' });
+  expect(
+    await queryFirst(profile, 'SELECT birth_year, birth_day, birth_month FROM recipients'),
+  ).toEqual({
+    birth_year: null,
+    birth_day: 3,
+    birth_month: 11,
+  });
+  expect(await queryFirst(profile, 'SELECT original_year FROM events')).toEqual({
+    original_year: null,
+  });
 });
 
 test('when the event trial is full the occasion stays pending and is added after login', async () => {
@@ -471,7 +522,9 @@ test('when the event trial is full the occasion stays pending and is added after
   const blocked = await completeDraft(guest, draft, { ...BIRTH, birthDay: '5' });
   expect(blocked.status).toBe('event-limit');
   const pending = await readOnboardingDraft(guest);
-  expect(pending).toMatchObject({ occasion: OCCASION, recipientId: expect.any(String) });
+  // Dịp theo ngày sinh đã nhập (5/11/1980), không còn theo ngày 3/11 ban đầu.
+  const followed = { ...OCCASION, day: '5', month: '11', year: '1980', isYearUnknown: false };
+  expect(pending).toMatchObject({ occasion: followed, recipientId: expect.any(String) });
   // Thử lại khi vẫn hết lượt: không thêm người nhận, không trừ thêm lượt.
   expect((await completeDraft(guest, pending!, EMPTY_BIRTH)).status).toBe('event-limit');
   expect(await usage()).toEqual({ recipient: 2, event: 3 });
@@ -480,7 +533,7 @@ test('when the event trial is full the occasion stays pending and is added after
   // Đăng nhập: hồ sơ Khách thành hồ sơ tài khoản, nháp vẫn còn và dịp được thêm.
   const account = await linkGuestProfile('501');
   const carried = await readOnboardingDraft(account);
-  expect(carried).toMatchObject({ recipientId: pending?.recipientId, occasion: OCCASION });
+  expect(carried).toMatchObject({ recipientId: pending?.recipientId, occasion: followed });
   expect(await completeDraft(account, carried!, EMPTY_BIRTH)).toMatchObject({ status: 'saved' });
   expect(await count(account, 'recipients')).toBe(2);
   expect(await count(account, 'events')).toBe(4);

@@ -1,7 +1,7 @@
 import type { EventDraft } from '@/features/events/types/events.types';
 import { validateEventDraft } from '@/features/events/utils/eventDraft';
 import type { RecipientFormValues } from '@/features/recipients/types/recipients.types';
-import { validateForm } from '@/features/recipients/utils/recipientForm';
+import { parseBirth, validateForm } from '@/features/recipients/utils/recipientForm';
 
 import type {
   FirstRecipient,
@@ -113,6 +113,65 @@ export function knownBirthFromOccasion(occasion: OccasionFields | null): {
     return { day: '', month: '' };
   }
   return { day: occasion.day.trim(), month: occasion.month.trim() };
+}
+
+/**
+ * Chọn "Tôi không nhớ năm sinh" ở Sinh nhật dương lịch: vẫn lưu được người nhận với ngày và tháng,
+ * năm để trống. Không tự điền năm hiện tại (#11, nhận xét của Khang ngày 18/12).
+ */
+export function allowsBirthWithoutYear(occasion: OccasionFields | null): boolean {
+  return (
+    !!occasion &&
+    occasion.occasion === 'BIRTHDAY' &&
+    occasion.calendarType === 'SOLAR' &&
+    occasion.isYearUnknown
+  );
+}
+
+/** Ngày sinh để lưu người nhận ở bước 2: đủ năm, hoặc chỉ ngày/tháng khi không nhớ năm. */
+export function birthForRecipient(
+  occasion: OccasionFields | null,
+  recipientName: string,
+): BirthFields {
+  const full = birthFromOccasion(occasion, recipientName);
+  if (full) return full;
+  if (!allowsBirthWithoutYear(occasion) || !occasion) return EMPTY_BIRTH;
+  const birthDay = occasion.day.trim();
+  const birthMonth = occasion.month.trim();
+  if (!birthDay || !birthMonth || parseBirth(birthDay, birthMonth, '').error) return EMPTY_BIRTH;
+  return { birthDay, birthMonth, birthYear: '' };
+}
+
+/** Đủ thông tin để tạo người nhận thật: đủ ngày/tháng/năm, hoặc ngày/tháng khi không nhớ năm. */
+export function canSaveRecipient(
+  recipient: FirstRecipient,
+  occasion: OccasionFields | null,
+): boolean {
+  if (isBirthComplete(recipient)) return true;
+  return (
+    allowsBirthWithoutYear(occasion) &&
+    recipient.birthDay.trim() !== '' &&
+    recipient.birthMonth.trim() !== ''
+  );
+}
+
+/**
+ * Khi hoàn thiện nháp, ngày sinh là nguồn đúng: dịp sinh nhật theo cùng ngày/tháng/năm đó
+ * (ví dụ sửa 10/05 thành 11/05/2000 thì dịp cũng là 11/05).
+ */
+export function occasionFollowingBirth(
+  occasion: OccasionFields | null,
+  birth: BirthFields,
+): OccasionFields | null {
+  if (!occasion || occasion.occasion !== 'BIRTHDAY' || occasion.calendarType !== 'SOLAR') {
+    return occasion;
+  }
+  const day = birth.birthDay.trim();
+  const month = birth.birthMonth.trim();
+  const year = birth.birthYear.trim();
+  if (!day || !month) return occasion;
+  if (year) return { ...occasion, day, month, year, isYearUnknown: false };
+  return { ...occasion, day, month, year: '', isYearUnknown: true };
 }
 
 export function occasionTitle(occasion: OccasionChoice, recipientName: string): string {

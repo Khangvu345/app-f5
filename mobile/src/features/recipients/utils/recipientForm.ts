@@ -112,8 +112,11 @@ const INSERT_PREFERENCE =
  * Câu lệnh cho `guardedCreate`: câu đầu tạo người nhận, các câu sau gắn sở thích vào người vừa tạo.
  * Mọi câu lệnh đều bắt đầu bằng `INSERT INTO profile.`.
  */
-export function buildCreateStatements(values: RecipientFormValues): LocalStatement[] {
-  const errors = validateForm(values);
+export function buildCreateStatements(
+  values: RecipientFormValues,
+  yearOptional = false,
+): LocalStatement[] {
+  const errors = validateForm(values, yearOptional);
   if (hasErrors(errors)) throw new Error(Object.values(errors)[0]);
   const { parts } = parseBirth(values.birthDay, values.birthMonth, values.birthYear);
   const notes = values.notes.trim();

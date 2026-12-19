@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { useNotificationPermission } from '@/features/notifications/hooks/useNotificationPermission';
 import { useAuthStore } from '@/store/auth.store';
@@ -27,6 +28,20 @@ export function usePermissionPrompt() {
     setIsVisible(false);
     useOnboardingStore.getState().setPermissionPrompt(null);
   }, []);
+
+  // Sau khi mở Cài đặt, lời nhắc vẫn hiện; khi quay lại app thì kiểm tra lại quyền.
+  useEffect(() => {
+    if (!isVisible || !prompt) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      void refresh().then((current) => {
+        if (current.status !== 'granted') return;
+        void remindNewOccasion(prompt.eventId);
+        close();
+      });
+    });
+    return () => subscription.remove();
+  }, [isVisible, prompt, refresh, close]);
 
   useEffect(() => {
     if (!prompt) return;

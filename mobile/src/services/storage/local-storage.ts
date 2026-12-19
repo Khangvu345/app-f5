@@ -17,6 +17,7 @@ import {
   LOCAL_MIGRATION_SNOOZE_V3,
   LOCAL_SCHEMA,
 } from './local-schema';
+import { clearOnboardingDraftsFor } from './onboarding-draft-cleanup';
 import {
   readProfileExport,
   readProfileSettings,
@@ -931,6 +932,8 @@ async function removeAccountFiles(owner: string, scheduler: DeletionScheduler) {
         throw error;
       }
     }
+    // Nháp onboarding của các hồ sơ vừa xóa nằm ngoài SQLite, phải dọn trước khi báo đã xóa xong.
+    await clearOnboardingDraftsFor(dbNames);
     await finishProfileDeletion(db, owner, plan);
   } finally {
     await db.closeAsync();

@@ -11,7 +11,7 @@ import { useAuthStore } from '@/store/auth.store';
 import { createDraft, saveOnboarding } from '../api/onboarding.api';
 import { useOnboardingStore } from '../store/onboarding.store';
 import type { OccasionFields } from '../types/onboarding.types';
-import { birthFromOccasion, EMPTY_BIRTH } from '../utils/onboardingDraft';
+import { birthForRecipient } from '../utils/onboardingDraft';
 
 const HOME = '/(app)/(tabs)';
 
@@ -62,8 +62,8 @@ export function useOnboardingFlow() {
       try {
         const store = useOnboardingStore.getState();
         const name = store.name.trim();
-        // Sinh nhật dương lịch đủ năm hợp lệ thì dùng luôn làm ngày sinh, không bắt nhập lại.
-        const birth = birthFromOccasion(occasion, name) ?? EMPTY_BIRTH;
+        // Sinh nhật dương lịch thì dùng luôn ngày/tháng (và năm nếu có) làm ngày sinh, không bắt nhập lại.
+        const birth = birthForRecipient(occasion, name);
         const recipient = { name, relationship: store.relationship, ...birth };
         const eventOperationId = occasion ? eventOperationFor(occasion) : '';
         const result = await saveOnboarding(
@@ -100,6 +100,10 @@ export function useOnboardingFlow() {
             hasPendingDraft.current = true;
           }
           setLimit(result.recipientId ? 'event' : 'recipient');
+          return;
+        }
+        if (result.status === 'invalid-occasion') {
+          setError(result.message);
           return;
         }
         if (result.status === 'needs-birth') {

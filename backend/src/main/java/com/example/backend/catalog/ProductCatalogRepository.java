@@ -107,9 +107,12 @@ class ProductCatalogRepository {
             params.addValue("category", category.strip());
         }
         if (search != null && !search.isBlank()) {
+            // The database locale may be C, where lower() leaves Vietnamese capitals unchanged.
             filters += """
-                     AND (strpos(lower(v.title), lower(:search)) > 0
-                       OR strpos(lower(v.category), lower(:search)) > 0
+                     AND (strpos(lower(v.title COLLATE pg_catalog.pg_unicode_fast),
+                                 lower(:search COLLATE pg_catalog.pg_unicode_fast)) > 0
+                       OR strpos(lower(v.category COLLATE pg_catalog.pg_unicode_fast),
+                                 lower(:search COLLATE pg_catalog.pg_unicode_fast)) > 0
                        OR p.id::text = :search)
                     """;
             params.addValue("search", search.strip());

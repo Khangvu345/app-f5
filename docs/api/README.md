@@ -1,6 +1,6 @@
 # Dùng API GiftMate
 
-[Quên mật khẩu qua email](password-reset.md) · Hai bước cho mobile, cấu hình SMTP và nâng cấp DB cloud.
+[Quên mật khẩu qua email](password-reset.md) · Hai bước cho mobile, cấu hình Resend và nâng cấp DB cloud.
 
 **[Thiết lập DB và chạy thử AI GĐ2 từ đầu](gd2/README.md)** · Tạo PostgreSQL riêng, kiểm tra 1.000 sản phẩm, thử API, bật Gemini và xử lý lỗi kết nối trên điện thoại.
 

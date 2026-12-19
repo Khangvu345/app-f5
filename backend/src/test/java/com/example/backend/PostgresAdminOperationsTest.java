@@ -102,6 +102,7 @@ class PostgresAdminOperationsTest extends PostgresTestSupport {
             var products = app.getBean(ProductCatalogService.class);
             var secondPage = products.list(" BẾP ", null, true, 1, 1);
             assertThat(secondPage.total()).isEqualTo(2);
+            assertThat(products.list("GIỮ NHIỆT", null, true, 0, 10).total()).isOne();
             assertThat(secondPage.categories()).hasSize(2);
             assertThat(products.list(null, "Nhà bếp", true, 0, 10).total())
                     .isEqualTo(2);

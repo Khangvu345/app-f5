@@ -16,6 +16,14 @@ npm run android             # hoặc: npm start rồi mở bằng Expo Go
 
 Phiên bản thư viện đã được ghim theo Expo SDK 58. Khi nâng cấp SDK, dùng `npx expo install --fix` để căn chỉnh lại.
 
+## Build Android có ExpoSQLite
+
+Sau khi kéo thay đổi cấu hình native, chạy `npx expo prebuild --platform android` trong `mobile` rồi build và cài lại APK. Lưu riêng các chỉnh sửa thủ công trong `android/` trước khi tạo lại thư mục này. Khởi động lại Metro không cập nhật thư viện native trong APK đã cài.
+
+Với bản `expo-sqlite` của SDK 58 trong dự án, cấu hình Android đặt rõ `useSQLCipher: false` để Gradle biên dịch SQLite từ mã nguồn với chế độ SQLite mặc định. Kiểm tra `android/gradle.properties` có dòng `expo.sqlite.useSQLCipher=false`. Trên Windows, plugin `withShortCmakePaths` giới hạn độ dài đường dẫn tệp đối tượng của CMake để Ninja có thể build trong thư mục dự án dài.
+
+Để kiểm tra bản release, chạy `./gradlew :app:assembleRelease` trong `mobile/android` (Windows dùng `.\gradlew.bat :app:assembleRelease`). Mở APK trên máy thử khi không có Metro, lưu một người nhận có tên và đủ ngày, tháng, năm sinh, đóng hẳn rồi mở lại ứng dụng. Kiểm tra hồ sơ vẫn còn và log không có lỗi `Cannot find native module 'ExpoSQLite'`.
+
 ## Lệnh thường dùng
 
 | Lệnh                                        | Công dụng                                 |

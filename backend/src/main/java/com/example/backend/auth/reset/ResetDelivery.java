@@ -38,11 +38,11 @@ public class ResetDelivery {
 
     private void deliver(String email) {
         try {
-            // Giao dịch cấp mã đã kết thúc trước khi gọi SMTP.
+            // Giao dịch cấp mã đã kết thúc trước khi gọi Resend.
             resets.issue(email).ifPresent(message ->
                     mailer.send(message.email(), message.code()));
         } catch (RuntimeException failure) {
-            // Lỗi SMTP có thể chứa địa chỉ người nhận hoặc nội dung thư.
+            // Lỗi từ dịch vụ gửi thư có thể chứa thông tin người nhận.
             log.warn("Không thể hoàn tất yêu cầu gửi mã đặt lại mật khẩu.");
         }
     }

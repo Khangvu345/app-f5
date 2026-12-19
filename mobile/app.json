@@ -1,16 +1,23 @@
 {
   "expo": {
-    "name": "MyApp",
-    "slug": "my-app",
-    "version": "1.0.0",
-    "scheme": "myapp",
+    "name": "GiftMate 1.0.4",
+    "slug": "giftmate-dev",
+    "version": "1.0.4",
+    "scheme": "giftmate-dev",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "platforms": ["android", "ios"],
     "android": {
-      "package": "com.example.myapp"
+      "package": "com.giftmate.dev",
+      "versionCode": 5,
+      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"]
     },
-    "plugins": ["expo-router", "expo-secure-store", "expo-sqlite", "expo-notifications"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      ["expo-sqlite", { "android": { "useSQLCipher": false } }],
+      "expo-notifications"
+    ],
     "experiments": {
       "typedRoutes": true
     },

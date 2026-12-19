@@ -11,6 +11,7 @@ module.exports = {
   ...app.expo,
   plugins: [
     ...app.expo.plugins,
+    ...(process.platform === 'win32' ? ['./plugins/withShortCmakePaths'] : []),
     ...(iosScheme
       ? [['@react-native-google-signin/google-signin', { iosUrlScheme: iosScheme }]]
       : []),

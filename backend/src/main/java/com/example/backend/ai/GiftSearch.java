@@ -49,6 +49,33 @@ final class GiftSearch {
     private final String ageGroup;
     private final String note;
     private final boolean adult;
+    private final boolean requireClothing;
+    private final boolean avoidClothing;
+
+    // Match a requested product type, not references like "sách về quần áo" or "tủ quần áo".
+    private static final Pattern CLOTHING_REQUEST = Pattern.compile(
+            "^(?:(?:toi|minh|em|ban|hay|chi|muon|can|tim|mua|tang|chon|goi y|uu tien|qua|la|ve|mot bo) )*"
+                    + "(?:quan ao|trang phuc|do mac)(?: |$)");
+    private static final Pattern NO_CLOTHING = Pattern.compile(
+            "(?:^| )(?:khong|tranh|loai tru|dung)(?: (?:muon|mua|tang|chon|goi y|lay|thich))* (?:quan ao|trang phuc|do mac)(?: |$)");
+
+    private static boolean clothingType(String term) {
+        return term.equals("quan ao") || term.equals("trang phuc") || term.equals("do mac");
+    }
+
+    private static boolean isClothing(Candidate product) {
+        if (product.profile() != null) {
+            return switch (product.profile().kind()) {
+                case "Áo thể thao", "Quần thể thao", "Đồ bơi" -> true;
+                default -> false;
+            };
+        }
+        String category = fold(product.category());
+        if (contains(category, "sach")) return false;
+        String title = fold(product.title());
+        return clothingType(category) || title.startsWith("ao ") || title.startsWith("quan ")
+                || title.startsWith("vay ") || title.startsWith("dam ") || title.startsWith("hoodie ");
+    }
 
     GiftSearch(GiftCriteria criteria) {
         excluded = criteria.avoid().stream().map(GiftSearch::fold).filter(t -> !t.isEmpty()).toList();
@@ -61,6 +88,10 @@ final class GiftSearch {
         preferences.keySet().forEach(term -> context(term, 1));
         occasion = fold(criteria.occasion());
         note = fold(criteria.additionalInstruction());
+        avoidClothing = excluded.stream().anyMatch(GiftSearch::clothingType) || NO_CLOTHING.matcher(note).find();
+        requireClothing = CLOTHING_REQUEST.matcher(note).find()
+                || (note.isEmpty() && (clothingType(occasion) || (criteria.interests().size() == 1
+                    && clothingType(fold(criteria.interests().getFirst())))));
         context(criteria.additionalInstruction(), 0.8f);
         context(criteria.occasion(), 0.35f);
         context(criteria.relationship(), 0.25f);
@@ -102,8 +133,10 @@ final class GiftSearch {
 
     List<Candidate> rank(List<Candidate> products, Map<String, float[]> vectors) {
         var hits = new ArrayList<Hit>();
+        if (requireClothing && avoidClothing) return List.of();
         boolean hasVector = GiftVectorIndex.dot(query, query) > 0;
         for (var product : products) {
+            if ((requireClothing || avoidClothing) && isClothing(product) != requireClothing) continue;
             var profile = product.profile();
             var features = product.searchTags();
             var tags = features.stream().map(GiftSearch::fold).filter(t -> !t.isBlank()).toList();
@@ -115,6 +148,7 @@ final class GiftSearch {
 
             var evidence = new TreeSet<>(product.matches());
             evidence.retainAll(features);
+            if (requireClothing) evidence.add("quần áo");
             boolean unrelatedAccessory = false;
             double score = 0;
             for (var preference : preferences.entrySet()) {

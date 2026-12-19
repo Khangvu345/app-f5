@@ -36,6 +36,9 @@ beforeEach(() => {
 
 test('giữ số 0 đầu mã và chỉ trở về đăng nhập sau khi đổi thành công', async () => {
   await start();
+  expect(
+    screen.getByText(/có mật khẩu GiftMate.*Tiếp tục với Google/),
+  ).toBeOnTheScreen();
   expect(post).toHaveBeenCalledWith(
     '/auth/forgot-password',
     { email },

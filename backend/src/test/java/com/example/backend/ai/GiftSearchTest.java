@@ -15,6 +15,38 @@ import java.util.TreeSet;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GiftSearchTest {
+    @Test
+    void clothingRequestOverridesBookPreferencesEvenWhenOnlyAFewItemsFit() throws IOException {
+        var products = catalog();
+        var criteria = new GiftCriteria("Sinh nhật", 0, 500000, 25, "Bạn bè",
+                List.of("đọc sách"), List.of(), List.of(), "Mình muốn tìm quần áo");
+        var eligible = products.stream().filter(p -> p.priceVnd() <= criteria.budgetMax()).toList();
+        var search = new GiftSearch(criteria);
+        var ranked = search.rank(eligible);
+        assertThat(ranked).isNotEmpty().allSatisfy(item -> {
+            assertThat(item.profile().kind()).isIn("Áo thể thao", "Quần thể thao", "Đồ bơi");
+            assertThat(item.matches()).contains("quần áo");
+        });
+        assertThat(GiftSearch.forRanking(ranked, 10, criteria.occasion())).containsExactlyInAnyOrderElementsOf(ranked);
+        assertThat(search.rank(eligible.stream().filter(item -> item.priceVnd() < 250000).toList())).isEmpty();
+        assertThat(new GiftSearch(query("quan ao", List.of())).rank(eligible)).containsExactlyInAnyOrderElementsOf(ranked);
+    }
+
+    @Test
+    void clothingExclusionsAndBooksAboutClothingDoNotTriggerClothingSearch() throws IOException {
+        var products = catalog();
+        var clothes = new GiftSearch(query("quần áo", List.of())).rank(products);
+        assertThat(clothes).isNotEmpty();
+        assertThat(new GiftSearch(query("thể thao", List.of("quần áo"))).rank(clothes)).isEmpty();
+        for (String note : List.of("Không muốn mua quần áo", "Sách về quần áo")) {
+            var criteria = new GiftCriteria("Sinh nhật", 0, 2000000, 25, "Bạn bè",
+                    List.of("đọc sách"), List.of(), List.of(), note);
+            var results = new GiftSearch(criteria).rank(products);
+            assertThat(results).anyMatch(item -> item.category().equals("Sách"));
+            if (note.startsWith("Không")) assertThat(new GiftSearch(criteria).rank(clothes)).isEmpty();
+        }
+    }
+
     private static GiftCriteria query(String interest, List<String> avoid) {
         return new GiftCriteria("Sinh nhật", 700000, 1000000, 25, "Bạn bè",
                 List.of(interest), List.of(), avoid, null);

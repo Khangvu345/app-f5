@@ -38,8 +38,7 @@ export function ForgotPasswordScreen() {
           {step === 'email' && (
             <>
               <Text style={styles.hint}>
-                Nhập email đã đăng ký để nhận mã đặt lại mật khẩu. Nếu đăng
-                nhập bằng Google, hãy tiếp tục dùng Google.
+                Nhập email đã đăng ký để nhận mã đặt lại mật khẩu. {resetHint}
               </Text>
               <TextField
                 label="Email"
@@ -55,8 +54,8 @@ export function ForgotPasswordScreen() {
           {step === 'code' && (
             <>
               <Text style={styles.hint}>
-                Nếu tài khoản đủ điều kiện, bạn sẽ nhận được mã tại{' '}
-                {form.email}. Mã có hiệu lực trong 10 phút.
+                Kiểm tra email {form.email} để lấy mã 8 chữ số. Mã có hiệu lực
+                trong 10 phút. {resetHint}
               </Text>
               <TextField
                 label="Mã xác nhận"
@@ -150,3 +149,6 @@ const styles = StyleSheet.create({
   hint: { fontFamily: fonts.regular, color: colors.textMuted },
   error: { fontFamily: fonts.regular, color: colors.danger },
 });
+
+const resetHint =
+  'Chỉ tài khoản đang hoạt động có mật khẩu GiftMate mới nhận được mã. Nếu bạn chỉ dùng Google, hãy chọn “Tiếp tục với Google” ở màn hình đăng nhập.';

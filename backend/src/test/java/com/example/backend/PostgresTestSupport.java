@@ -55,6 +55,7 @@ public abstract class PostgresTestSupport {
             }
             try (var app = new SpringApplicationBuilder(BackendApplication.class).sources(testConfig).profiles(profiles).run(
                     "--app.oauth.google-client-id=" + GoogleTestKeys.CLIENT_ID,
+                    "--app.resend.api-key=", "--app.resend.from=",
                     "--server.port=0", "--spring.datasource.url=" + baseUrl + database,
                     "--spring.datasource.username=postgres", "--spring.datasource.password=" + password,
                     "--app.jwt.secret=giftmate-integration-test-signing-secret")) {

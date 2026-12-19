@@ -12,6 +12,7 @@ import { HomeScreen } from './HomeScreen';
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
+  router: { push: (...args: unknown[]) => mockPush(...args) },
   useFocusEffect(effect: () => void | (() => void)) {
     jest.requireActual('react').useEffect(effect, [effect]);
   },
@@ -53,7 +54,7 @@ test('Hôm nay vẫn tải và hiển thị ngân sách năm khi lịch không c
     </SafeAreaInsetsContext.Provider>,
   );
 
-  expect(await screen.findByText('Chưa có sự kiện sắp tới')).toBeOnTheScreen();
+  expect(await screen.findByText('Chưa có dịp nào sắp tới')).toBeOnTheScreen();
   expect(screen.getByText('Đã chi 300.000đ / 500.000đ')).toBeOnTheScreen();
   expect(getAnnualBudget).toHaveBeenCalledWith(profile, parseYmd(todayVn()).year);
   await fireEvent.press(screen.getByRole('button', { name: 'Mở quản lý ngân sách' }));
@@ -81,7 +82,8 @@ test('Bắt đầu nhanh đếm đúng tiến độ thật và mở đúng màn 
   );
 
   expect(await screen.findByText('Bắt đầu nhanh · 1/3')).toBeOnTheScreen();
-  await fireEvent.press(screen.getByRole('button', { name: 'Thêm người nhận' }));
+  expect(screen.getByRole('button', { name: 'Thêm sự kiện đầu tiên' })).toBeOnTheScreen();
+  await fireEvent.press(screen.getByRole('button', { name: 'Thêm người nhận đầu tiên' }));
   expect(mockPush).toHaveBeenCalledWith('/recipients/new');
 });
 
@@ -124,4 +126,37 @@ test('Việc vừa tick được gạch ngang, Hoàn tác mở lại và ghi l�
   expect(setTaskDone).toHaveBeenLastCalledWith(profile, '11', true);
   await fireEvent.press(await screen.findByRole('button', { name: 'Hoàn tác Mua quà' }));
   expect(setTaskDone).toHaveBeenLastCalledWith(profile, '11', false);
+});
+
+test('Thẻ sự kiện gần nhất có Gợi ý quà và Chi tiết mở đúng màn', async () => {
+  jest.mocked(listOccurrencesBetween).mockResolvedValue([
+    {
+      id: '5',
+      eventId: '1',
+      title: 'Sinh nhật Mẹ',
+      eventType: 'BIRTHDAY',
+      date: todayVn(),
+      status: 'PLANNED',
+      timezone: 'Asia/Ho_Chi_Minh',
+      recipientNames: ['Mẹ'],
+      primaryRecipientName: 'Mẹ',
+      openTaskCount: 0,
+      doneTaskCount: 0,
+    } as never,
+  ]);
+  jest.mocked(listTasksDue).mockResolvedValue([]);
+  jest.mocked(countActiveEvents).mockResolvedValue(1);
+  jest.mocked(getAnnualBudget).mockResolvedValue(null as never);
+  mockPush.mockClear();
+
+  await render(
+    <SafeAreaInsetsContext.Provider value={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+      <HomeScreen />
+    </SafeAreaInsetsContext.Provider>,
+  );
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Gợi ý quà' }));
+  expect(mockPush).toHaveBeenLastCalledWith('/(app)/(tabs)/discover');
+  await fireEvent.press(screen.getByRole('button', { name: 'Chi tiết' }));
+  expect(mockPush).toHaveBeenLastCalledWith('/events/1?occurrence=5');
 });

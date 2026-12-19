@@ -1,8 +1,9 @@
 import { assertActiveBudgetProfile } from '@/services/storage/budget-access';
 import { getBudgetSummary } from '@/services/storage/budget-read';
-import { queryAll, toLocalId, withProfileDb } from '@/services/storage/local-db';
+import { queryAll, queryFirst, toLocalId, withProfileDb } from '@/services/storage/local-db';
 import type { LocalProfile } from '@/types/local-storage';
 
+import { refreshEventReminders } from '../../notifications/api/reminders.api';
 import type { EventTask, GiftIdeaItem, OccurrenceBudget } from '../types/events.types';
 import { todayVn } from '../utils/dates';
 
@@ -85,6 +86,14 @@ export async function setTaskDone(
       toLocalId(taskId),
     );
   });
+  // Đối soát lại lịch nhắc của dịp: xong hết việc thì hủy, hoàn tác thì đặt lại.
+  const owner = await queryFirst<{ eventId: string }>(
+    profile,
+    `SELECT CAST(o.event_id AS TEXT) AS eventId FROM occurrence_tasks t
+     JOIN event_occurrences o ON o.local_id = t.occurrence_id WHERE t.local_id = ?`,
+    [toLocalId(taskId)],
+  );
+  if (owner) await refreshEventReminders(profile, owner.eventId).catch(() => undefined);
 }
 
 /** Ý tưởng quà gắn với lần diễn ra (chỉ đọc từ bảng của feature quà). */

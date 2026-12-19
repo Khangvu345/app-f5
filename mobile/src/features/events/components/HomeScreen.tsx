@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -24,6 +25,7 @@ import { ProgressBar } from './ProgressBar';
 import { QuickAddSheet } from './QuickAddSheet';
 
 function NextEventCard({ data }: { data: HomeData }) {
+  const router = useRouter();
   const next = data.next;
   if (!next) return null;
 
@@ -64,6 +66,18 @@ function NextEventCard({ data }: { data: HomeData }) {
         ) : (
           <Text style={styles.muted}>Chưa có việc chuẩn bị nào cho dịp này.</Text>
         )}
+        <View style={styles.nextActions}>
+          <View style={styles.nextActionMain}>
+            <Button
+              title="Gợi ý quà"
+              icon="sparkles-outline"
+              onPress={() => router.push('/(app)/(tabs)/discover')}
+            />
+          </View>
+          <View style={styles.nextActionSide}>
+            <Button title="Chi tiết" variant="secondary" onPress={() => openOccurrence(next)} />
+          </View>
+        </View>
       </Card>
     </Pressable>
   );
@@ -147,19 +161,19 @@ function QuickStartCard({ data, isGuest }: { data: HomeData; isGuest: boolean })
   const steps = [
     {
       id: 'recipient',
-      title: 'Thêm người nhận',
+      title: 'Thêm người nhận đầu tiên',
       done: data.recipientCount > 0,
       onPress: () => router.push('/recipients/new'),
     },
     {
       id: 'event',
-      title: 'Thêm sự kiện',
+      title: 'Thêm một sự kiện',
       done: data.hasEvents,
       onPress: () => router.push('/events/new'),
     },
     {
       id: 'budget',
-      title: 'Đặt ngân sách năm',
+      title: 'Đặt ngân sách quà năm nay',
       done: typeof data.budget?.amount === 'number',
       // Khách chưa có tài khoản nên ngân sách phải đăng nhập trước.
       onPress: () => router.push(isGuest ? '/(auth)/login' : '/(app)/budget'),
@@ -182,8 +196,8 @@ function QuickStartCard({ data, isGuest }: { data: HomeData; isGuest: boolean })
             style={styles.task}
           >
             <Icon
-              name={step.done ? 'checkbox' : 'square-outline'}
-              size={22}
+              name={step.done ? 'checkmark-circle' : 'ellipse-outline'}
+              size={24}
               color={step.done ? colors.primary : colors.textMuted}
             />
             <Text
@@ -191,7 +205,11 @@ function QuickStartCard({ data, isGuest }: { data: HomeData; isGuest: boolean })
             >
               {step.title}
             </Text>
-            <Icon name="chevron-forward" size={18} color={colors.textMuted} />
+            {step.done ? (
+              <Text style={styles.muted}>Xong</Text>
+            ) : (
+              <Icon name="chevron-forward" size={18} color={colors.textMuted} />
+            )}
           </Pressable>
         ))}
       </Card>
@@ -351,9 +369,13 @@ export function HomeScreen() {
           <>
             <EmptyState
               icon="calendar-outline"
-              title="Chưa có sự kiện sắp tới"
-              description="Thêm sinh nhật, kỷ niệm hay ngày lễ để GiftMate nhắc bạn chuẩn bị quà đúng lúc."
-              actionTitle="Thêm sự kiện"
+              title="Chưa có dịp nào sắp tới"
+              description={
+                profile.serverUserId === null
+                  ? 'Thêm sinh nhật hoặc ngày kỷ niệm đầu tiên. GiftMate sẽ nhắc bạn đúng ngày.'
+                  : 'Thêm sinh nhật hoặc ngày kỷ niệm đầu tiên. GiftMate sẽ nhắc bạn từ 2 tuần trước.'
+              }
+              actionTitle="Thêm sự kiện đầu tiên"
               onAction={() => router.push('/events/new')}
             />
             <QuickStartCard data={data} isGuest={profile.serverUserId === null} />
@@ -442,6 +464,9 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   progress: { gap: spacing.sm },
+  nextActions: { flexDirection: 'row', gap: spacing.sm },
+  nextActionMain: { flex: 2 },
+  nextActionSide: { flex: 1 },
   progressLabels: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   progressValue: { fontFamily: fonts.semiBold, fontSize: fontSize.sm, color: colors.text },
   sectionCard: { padding: spacing.md, gap: spacing.sm + 4 },

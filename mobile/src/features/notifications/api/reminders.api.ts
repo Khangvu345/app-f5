@@ -123,6 +123,12 @@ export async function getReminderEventInfo(
     profile,
     `SELECT CAST(local_id AS TEXT) AS id, local_date AS date FROM event_occurrences
      WHERE event_id = ? AND deleted_at IS NULL AND status IN ('PLANNED', 'PREPARING', 'ACTIVE')
+       -- Đã xong mọi việc chuẩn bị thì không nhắc nữa; bỏ đánh dấu sẽ đặt lại lịch.
+       AND NOT (
+         EXISTS (SELECT 1 FROM occurrence_tasks t WHERE t.occurrence_id = event_occurrences.local_id)
+         AND NOT EXISTS (SELECT 1 FROM occurrence_tasks t
+           WHERE t.occurrence_id = event_occurrences.local_id AND t.completed_at IS NULL)
+       )
        AND (local_date >= ? OR EXISTS (
          SELECT 1 FROM notification_schedules s WHERE s.occurrence_id = event_occurrences.local_id
            AND (s.pending_snooze_id IS NOT NULL OR (s.status = 'SCHEDULED'

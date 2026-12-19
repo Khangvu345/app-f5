@@ -1537,6 +1537,22 @@ test('reminders charge on first OS acceptance, recover a pending result and canc
   await refreshEventReminders(profile, f.event_id, { now, scheduler });
   expect([...os.values()]).toEqual(['2026-12-20T02:00:00.000Z']);
   expect((await getTrialUsage()).reminder).toBe(1);
+
+  // Xong hết việc chuẩn bị của lần diễn ra thì hủy nhắc; bỏ đánh dấu thì đặt lại, không tính thêm lượt.
+  const tasks = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  tasks.exec(`INSERT INTO occurrence_tasks(occurrence_id,title,completed_at)
+    SELECT local_id,'Mua quà','2026-12-01T00:00:00.000Z' FROM event_occurrences
+    WHERE event_id='${f.event_id}' AND local_date='2026-12-27' AND deleted_at IS NULL`);
+  tasks.close();
+  await refreshEventReminders(profile, f.event_id, { now, scheduler });
+  expect(os.size).toBe(0);
+  const reopen = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  reopen.exec("UPDATE occurrence_tasks SET completed_at = NULL WHERE title = 'Mua quà'");
+  reopen.close();
+  await refreshEventReminders(profile, f.event_id, { now, scheduler });
+  expect([...os.values()]).toEqual(['2026-12-20T02:00:00.000Z']);
+  expect((await getTrialUsage()).reminder).toBe(1);
+
   await deleteEvent(profile, f.event_id, 'THIS', f.occurrence_id);
   await refreshEventReminders(profile, f.event_id, { now, scheduler });
   expect(os.size).toBe(0);

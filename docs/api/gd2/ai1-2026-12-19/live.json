@@ -1,0 +1,102 @@
+{
+  "utc": "2026-12-19T05:24:58.290Z",
+  "runs": [
+    {
+      "body": {
+        "relationship": "Bạn bè",
+        "occasion": "Sinh nhật",
+        "interests": [
+          "đọc sách"
+        ],
+        "budgetMin": 300000,
+        "budgetMax": 500000
+      },
+      "id": "27",
+      "status": "GENERATED",
+      "catalog": "3000",
+      "products": [
+        {
+          "suggestionId": "1081",
+          "productId": "581",
+          "title": "Khi thế giới chao nghiêng",
+          "priceVnd": 335000,
+          "reason": true,
+          "fallback": false,
+          "valid": true
+        },
+        {
+          "suggestionId": "1082",
+          "productId": "710",
+          "title": "Ăn ngăn bách bệnh",
+          "priceVnd": 320000,
+          "reason": true,
+          "fallback": false,
+          "valid": true
+        },
+        {
+          "suggestionId": "1083",
+          "productId": "729",
+          "title": "Tạng thư sinh tử",
+          "priceVnd": 358000,
+          "reason": true,
+          "fallback": false,
+          "valid": true
+        }
+      ],
+      "remaining": 1,
+      "same": true,
+      "afterRetry": 1,
+      "detailMatch": true
+    },
+    {
+      "body": {
+        "relationship": "Bạn bè",
+        "occasion": "Sinh nhật",
+        "interests": [
+          "đọc sách"
+        ],
+        "budgetMin": 300000,
+        "budgetMax": 400000
+      },
+      "id": "28",
+      "status": "GENERATED",
+      "catalog": "3000",
+      "products": [
+        {
+          "suggestionId": "1101",
+          "productId": "581",
+          "title": "Khi thế giới chao nghiêng",
+          "priceVnd": 335000,
+          "reason": true,
+          "fallback": false,
+          "valid": true
+        },
+        {
+          "suggestionId": "1102",
+          "productId": "710",
+          "title": "Ăn ngăn bách bệnh",
+          "priceVnd": 320000,
+          "reason": true,
+          "fallback": false,
+          "valid": true
+        },
+        {
+          "suggestionId": "1103",
+          "productId": "729",
+          "title": "Tạng thư sinh tử",
+          "priceVnd": 358000,
+          "reason": true,
+          "fallback": false,
+          "valid": true
+        }
+      ],
+      "remaining": 0,
+      "detailMatch": true
+    }
+  ],
+  "before": 2,
+  "history": [
+    "28",
+    "27"
+  ]
+}

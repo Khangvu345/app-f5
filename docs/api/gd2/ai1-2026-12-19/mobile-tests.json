@@ -1,0 +1,1447 @@
+[
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "UC-15 lưu kết quả đúng người, gộp một lần, xác nhận mâu thuẫn và giữ nguyên thực chi",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "collection blocks skipped states, duplicate writes and moving recorded expenses",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "quota, idempotence, rollback, and cross-file profile merge use real SQLite",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "event, idea and reminder trial boundaries, races and compensation",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "process crash during attached database transaction leaves no partial record or quota",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "account A and B reopen separate profiles while installation usage persists",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "a registration with a reused server ID cannot inherit another account’s recipients",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "new registrations skip legacy profiles even when the numeric ID matches",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "an existing session keeps its legacy file and a new registration cannot reuse it",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "colliding 64-bit IDs remap relationships and survive interrupted merge",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "gift trial charges only new ideas and preserves them when the same device links to Free",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "collection recording requires an account and history uses actual gift prices per currency",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "purchase, retries, duplicate matches and expense edits agree with SQLite spend views",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "local transition choices agree with every edge enforced by the SQLite trigger",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "G06 giữ dịp, lịch nhắc và quà từ Khách sang Free, chỉ tính một khoản khi mua rồi tặng",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "event created offline keeps all 64-bit links when changing the date and retries the same result",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "a distant leap-day occurrence is generated once and retains its linked ID when moved",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "reminders charge on first OS acceptance, recover a pending result and cancel when the event moves",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "reopening after the OS accepts a snooze recovers one alarm without charging another slot",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "account export scopes settings and data to one owner and preserves 64-bit keys",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "deletion checks the SQLite owner even when File.exists is false",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "deletion completes if the profile database was already missing before planning",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-storage.integration.test.ts",
+  "confirmed deletion retries only owner files and schedules and keeps installation quotas",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "ngưỡng 500.000 VND, 80%: 300.000 chưa báo, 399.999 chưa báo, 400.000 bắt đầu báo, 450.000 báo",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "đổi ngưỡng riêng rồi sửa số tiền ngân sách: giữ ngưỡng mới, chỉ một bản ghi",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "hai lần diễn ra của cùng sự kiện và một khoản ngoài dịp: mỗi dịp chỉ nhận phần chi của mình",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "cùng kỳ nhưng có VND và USD: không cộng lẫn tiền, xem được tổng USD khi chưa đặt ngân sách USD",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "chưa có chi, chưa đặt ngân sách, sửa hoặc bỏ khoản đã tính: phân biệt tổng 0 với chưa có ngân sách",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "hai hồ sơ có cùng ID dịp 9007199254740993: giữ đúng từng chữ số, cách ly A/B, đóng mở lại vẫn đúng",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "tham chiếu A cũ bị chặn sau khi chuyển sang B hoặc đăng xuất",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "Trang chủ và chi tiết dịp từ chối Khách và hồ sơ cũ, cách ly Free và Premium",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "cả hai đường đọc từ chối kết quả SQLite nếu đổi tài khoản hoặc đăng xuất trong lúc đọc",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "đọc ngân sách ngay sau giao dịch quà thật, phân nhóm theo kỳ, dịp và đồng tiền",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "Trang chủ và chi tiết dịp giữ nguyên số tiền lớn rồi hiển thị chính xác theo VND",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget.integration.test.ts",
+  "tổng vượt INTEGER 64 bit vẫn chính xác theo năm, dịp và đồng tiền",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "Quản trị viên gói FREE đăng nhập, khôi phục phiên và đăng xuất độc lập với SQLite",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "Quản trị viên gói PREMIUM đăng nhập, khôi phục phiên và đăng xuất độc lập với SQLite",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "opens a guest profile on first launch without network",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "restores exact account profile offline while session remains valid",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "expired session returns to guest without opening account data",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "logout clears private lists and invalidates late reads before the next tab opens",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "registration remains a new account when a failed link is resumed after restart",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "the same server ID with a different email cannot restore a cached session",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "wrong login preserves guest data and session",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "failed local link keeps successful login pending for the same account",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "a logout during login prevents the delayed response from selecting an account",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "an online rejection of a pending link requires reauthentication",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "does not open account data if the session expires while checking the server",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "foreground check clears an expired session",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "failed secure deletion immediately closes account access and retries clearing before restore",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "missing secure session closes account access on foreground",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "retains the issued refresh token after linking and revokes it on online logout",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "refreshes an expired access token before opening its account on startup",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "preserves an expired session for the next foreground check after a network failure",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "a revoked refresh credential clears the secure session",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "a rejected logout bearer is refreshed before revoking the rotated token",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "offline logout closes the local profile and reports the unconfirmed server operation",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "startup deletion recovery clears only the matching stored account and does not log out remotely",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "a wrong deletion password keeps the account session and skips refresh",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "concurrent rejected bearer tokens share one rotation and each request replays once",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "a rejected retry clears the rotated session without a second refresh",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "a network error during refresh keeps the locally valid profile open",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "logout during rotation revokes the rotated server token without reopening its profile",
+  "passed"
+ ],
+ [
+  "/src/store/auth.store.test.ts",
+  "an old 401 cannot rotate or clear the subsequently logged-in account",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-write.test.ts",
+  "tạo mới ngân sách năm: ngưỡng mặc định 80, đọc lại đúng chuỗi thập phân",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-write.test.ts",
+  "cập nhật cùng năm: một bản ghi, giữ ngưỡng khi sửa tiền, đổi tiền vẫn một bản ghi",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-write.test.ts",
+  "dữ liệu sai: từ chối và giữ nguyên ngân sách cũ",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-write.test.ts",
+  "khách bị chặn: LOGIN_REQUIRED, không ghi gì",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-write.test.ts",
+  "cách ly hồ sơ A/B và mở lại tài khoản vẫn cập nhật đúng bản ghi",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-write.test.ts",
+  "ngân sách dịp: dịp tồn tại thì lưu, dịp lạ hoặc dịp của hồ sơ khác thì chặn",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-write.test.ts",
+  "khôi phục ngân sách đã xóa mềm: đúng một bản ghi, cùng local_id",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-write.test.ts",
+  "PROFILE_MISMATCH khi hồ sơ không thuộc tài khoản đang mở",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-write.test.ts",
+  "hai lần lưu đồng thời cùng phạm vi chỉ tạo một bản ghi",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-read.test.ts",
+  "ngân sách năm chưa có chi thì tổng 0, phần trăm 0, chưa cảnh báo",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-read.test.ts",
+  "ngưỡng 80%: 300.000 → 60%, 399.999 → 79.9%, 400.000 → 80% cảnh báo, 450.000 → 90%",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-read.test.ts",
+  "có chi nhưng chưa đặt ngân sách thì vẫn trả tổng, các trường ngân sách null",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-read.test.ts",
+  "ngân sách VND, xem USD thì ngân sách null nhưng vẫn trả tổng USD riêng",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-read.test.ts",
+  "khoản ngoài dịp tính vào năm nhưng không tính vào dịp",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-read.test.ts",
+  "đọc lại sau khi sửa hoặc bỏ khoản chi thì tổng cập nhật theo",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-read.test.ts",
+  "ngân sách đã xóa mềm coi như chưa đặt",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-read.test.ts",
+  "khách thì lỗi LOGIN_REQUIRED",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-read.test.ts",
+  "dịp không tồn tại trong hồ sơ thì lỗi OCCURRENCE_NOT_FOUND",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-read.test.ts",
+  "sai hồ sơ thì lỗi PROFILE_MISMATCH",
+  "passed"
+ ],
+ [
+  "/src/services/storage/budget-read.test.ts",
+  "hai hồ sơ có cùng ID dịp 9007199254740993 thì đọc đúng từng hồ sơ",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "[Function LoginScreen] ẩn Apple và đăng nhập Google bằng cấu hình từ backend",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "[Function RegisterScreen] ẩn Apple và đăng nhập Google bằng cấu hình từ backend",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "iOS dùng cấu hình riêng, bỏ lựa chọn cũ và cho phép hủy mà không đổi hồ sơ",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "Expo Go • ios • Đăng nhập giữ email hoạt động, không gọi Google và ẩn Apple",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "Expo Go • ios • Đăng ký giữ email hoạt động, không gọi Google và ẩn Apple",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "Expo Go • android • Đăng nhập giữ email hoạt động, không gọi Google và ẩn Apple",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "Expo Go • android • Đăng ký giữ email hoạt động, không gọi Google và ẩn Apple",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "chặn Google trên iOS chưa đăng ký callback",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "giữ hồ sơ khách khi Google trùng tài khoản email",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "không dùng Web client ID sai định dạng từ backend",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "báo lỗi cấu hình khi máy chủ trả 503 và giữ nguyên hồ sơ",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "không gửi token trống hoặc chuyển màn khi SDK thiếu ID token",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "dừng trước khi mở đăng nhập nếu thiếu dịch vụ Google Play",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "Google báo lỗi chữ ký Android \"10\", không hiển thị lỗi gốc của SDK",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "Google báo lỗi chữ ký Android 10, không hiển thị lỗi gốc của SDK",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "Google báo lỗi chữ ký Android \"DEVELOPER_ERROR\", không hiển thị lỗi gốc của SDK",
+  "passed"
+ ],
+ [
+  "/src/components/ui/ProviderLogin.test.tsx",
+  "phản hồi OAuth rỗng không được coi là người dùng chủ động hủy",
+  "passed"
+ ],
+ [
+  "/src/store/account-actions.test.ts",
+  "refresh and display-name updates publish the response to the scoped session",
+  "passed"
+ ],
+ [
+  "/src/store/account-actions.test.ts",
+  "an account switch discards a late display-name response and rejects later actions for A",
+  "passed"
+ ],
+ [
+  "/src/store/account-actions.test.ts",
+  "a new session for the same user cannot accept a late password change",
+  "passed"
+ ],
+ [
+  "/src/store/account-actions.test.ts",
+  "wrong password keeps the session, data, and reminders after securing the lookup receipt",
+  "passed"
+ ],
+ [
+  "/src/store/account-actions.test.ts",
+  "blocks OAuth-only deletion before requesting or saving proof",
+  "passed"
+ ],
+ [
+  "/src/store/account-actions.test.ts",
+  "preserves A on an inconclusive request and resolves its saved receipt while B is open",
+  "passed"
+ ],
+ [
+  "/src/store/account-actions.test.ts",
+  "a pending deletion is scoped to the original profile when two emails share an ID",
+  "passed"
+ ],
+ [
+  "/src/store/account-actions.test.ts",
+  "records server confirmation before local cleanup and retries confirmed cleanup without network",
+  "passed"
+ ],
+ [
+  "/src/store/account-actions.test.ts",
+  "a late response after a switch requires independent server confirmation for the original account",
+  "passed"
+ ],
+ [
+  "/src/store/account-actions.test.ts",
+  "shares the active profile JSON with exact keys and references and only allowed server fields",
+  "passed"
+ ],
+ [
+  "/src/store/account-actions.test.ts",
+  "aborts sharing profile A if the account changes before its file can be presented",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-schema.integration.test.ts",
+  "bundled SQL exactly matches canonical scripts",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-schema.integration.test.ts",
+  "profile open upgrades a populated v1 file and preserves relationships and OS schedule",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-schema.integration.test.ts",
+  "profile open upgrades a populated v2 file and preserves relationships and OS schedule",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-schema.integration.test.ts",
+  "interrupted upgrade rolls back and can be retried",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-schema.integration.test.ts",
+  "new and upgraded files have the same schema and preserve 64-bit IDs",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-schema.integration.test.ts",
+  "a failed upgrade leaves the original file intact for a later retry",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-schema.integration.test.ts",
+  "skips an orphan and refuses mismatched profile files without modifying them",
+  "passed"
+ ],
+ [
+  "/src/services/storage/local-schema.integration.test.ts",
+  "v4 migration rollback preserves old birthdays, exact IDs and pending snooze data",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "parseReminderRequest nhận dữ liệu đúng dạng và từ chối dữ liệu sai",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "ensureScheduled dùng kênh mặc định trên Android Expo Go",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "ensureScheduled dùng kênh nhắc riêng trong bản Android cài riêng",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "ensureScheduled đặt lịch với identifier = operationId",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "ensureScheduled idempotent: đã có lịch cùng identifier thì không tạo lại",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "ensureScheduled chưa cấp quyền thì từ chối chắc chắn",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "ensureScheduled không xác nhận lịch nếu giờ nhắc trống hoặc đã qua",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "ensureScheduled request sai dạng bị từ chối, lỗi hệ điều hành được ném ra",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "restoreScheduled đăng ký lại cùng mã trên Android dù Expo vẫn lưu mã lịch",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "restoreScheduled bỏ qua lịch đã qua và không đặt khi Android chưa cấp quyền",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "cancelScheduled true khi lịch đã vắng mặt",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "cancelScheduled false khi vẫn còn lịch hoặc hủy lỗi",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "cancelScheduled true khi lần hủy báo lỗi nhưng lịch đã vắng mặt",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/notification.scheduler.test.ts",
+  "tìm lịch của đúng file hồ sơ kể cả lịch hoãn chưa lưu",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/reminders.api.test.ts",
+  "listReminderRules ánh xạ hàng SQLite sang ReminderRule",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/reminders.api.test.ts",
+  "saveReminderRules tạo mốc mới qua scheduleReminder với INSERT đầu vào reminder_rules và lịch kèm theo",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/reminders.api.test.ts",
+  "saveReminderRules một mốc lặp đặt lịch cho mỗi lần diễn ra và chỉ dùng một lần gọi bộ đếm",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/reminders.api.test.ts",
+  "saveReminderRules dừng tạo thêm và báo hết lượt khi scheduleReminder trả limit-reached",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/reminders.api.test.ts",
+  "saveReminderRules kiểm tra lịch đang chờ rồi lưu lại khi lượt giữ chỗ đã được giải phóng",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/reminders.api.test.ts",
+  "saveReminderRules thử lại giờ mới sau khi đối soát lịch cũ trùng mã thao tác",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/reminders.api.test.ts",
+  "saveReminderRules báo lịch đang chờ nếu lượt còn lại vẫn bị giữ chỗ",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/api/reminders.api.test.ts",
+  "saveReminderRules báo thiếu quyền khi hệ điều hành từ chối lịch",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/ProductSearch.test.tsx",
+  "F01 chặn giá sai trước khi gọi API và cập nhật hạn mức",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/ProductSearch.test.tsx",
+  "F02 và G16 gửi đúng lời nhắn, không kèm tên, tuổi chưa biết hoặc ghi chú riêng",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/ProductSearch.test.tsx",
+  "R02 bỏ thẻ đã chọn, gộp thẻ trùng và ưu tiên giá trị cần tránh khi gửi",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/ProductSearch.test.tsx",
+  "gửi theo thao tác, retry giữ khóa, danh sách mới đổi khóa",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/ProductSearch.test.tsx",
+  "hủy giữ form, bỏ phản hồi đến muộn, chuyển hồ sơ xóa tiêu chí cũ",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/ProductSearch.test.tsx",
+  "rời màn hình khi đang tìm thì hủy yêu cầu mà không tải hạn mức của phiên cũ",
+  "passed"
+ ],
+ [
+  "/src/features/account/components/ProfileDataActions.test.tsx",
+  "xuất dữ liệu của hồ sơ được hiển thị",
+  "passed"
+ ],
+ [
+  "/src/features/account/components/ProfileDataActions.test.tsx",
+  "lưu tùy chọn vào đúng hồ sơ trên thiết bị",
+  "passed"
+ ],
+ [
+  "/src/features/account/components/ProfileDataActions.test.tsx",
+  "xóa tài khoản xác nhận mật khẩu và cho kiểm tra yêu cầu đang chờ",
+  "passed"
+ ],
+ [
+  "/src/features/account/components/ProfileDataActions.test.tsx",
+  "tài khoản nhà cung cấp hiển thị tình trạng hỗ trợ xóa",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/hooks/useReminderSettings.test.ts",
+  "chọn hết lượt còn lại trên form vẫn có thể lưu và chưa báo đã dùng hết",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/hooks/useReminderSettings.test.ts",
+  "hết lượt vẫn lưu được khi đổi giờ của một mốc đã đặt",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/hooks/useReminderSettings.test.ts",
+  "a reminder save from the previous profile cannot dismiss the current screen",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/ResultViewer.test.tsx",
+  "mở lại hiển thị ý tưởng đã lưu về đúng đích trên máy mới",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/ResultViewer.test.tsx",
+  "hoàn tác trước khi gửi, rồi thử lại cùng mã gợi ý sau khi phản hồi mất mạng",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/ResultViewer.test.tsx",
+  "máy mới cho xem chi tiết, hủy chọn giữ nguyên sổ quà và chỉ lưu sau khi chọn người lẫn dịp",
+  "passed"
+ ],
+ [
+  "/src/features/budget/components/BudgetScreen.test.tsx",
+  "tạo ngân sách năm từ đường dẫn không có ID lần diễn ra",
+  "passed"
+ ],
+ [
+  "/src/features/budget/components/BudgetScreen.test.tsx",
+  "chỉnh ngưỡng theo lần diễn ra giữ nguyên ID 64 bit và số tiền đã lưu",
+  "passed"
+ ],
+ [
+  "/src/features/budget/components/BudgetScreen.test.tsx",
+  "Khách mở đường dẫn ngân sách của lần diễn ra được mời đăng nhập",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "computeReminderDate trừ daysBefore và đặt giờ địa phương",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "computeReminderDate đúng ngày giữ nguyên ngày diễn ra",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "computeReminderDate lùi qua đầu năm và năm nhuận",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "computeReminderDate trả null khi dữ liệu sai",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "fireAt khứ hồi theo giờ địa phương",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "pickUpcomingOccurrence chọn lần diễn ra gần nhất còn nhắc được",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "pickUpcomingOccurrence bỏ qua lần đã quá giờ nhắc và chuyển sang năm sau",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "pickUpcomingOccurrence trả null khi không còn lần nào",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "computeSnoozeDate 1 giờ sau",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "computeSnoozeDate tối nay 20:00, null khi đã qua",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "computeSnoozeDate ngày mai theo giờ nhắc",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "định dạng kiểm tra giờ HH:mm",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "định dạng ngày/tháng",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "định dạng nội dung thông báo và chế độ riêng tư",
+  "passed"
+ ],
+ [
+  "/src/features/notifications/utils/reminderTime.test.ts",
+  "formatTimeInput chèn dấu hai chấm và giới hạn 4 chữ số",
+  "passed"
+ ],
+ [
+  "/src/features/admin/catalog/AdminCatalog.test.tsx",
+  "tìm từ trang đầu, giữ từ khóa khi đổi trạng thái",
+  "passed"
+ ],
+ [
+  "/src/features/admin/catalog/AdminCatalog.test.tsx",
+  "chọn danh mục dù trang hiện tại không có sản phẩm",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/SourceProductCard.test.tsx",
+  "D03, R03 mở nguyên URL đã duyệt và hiển thị đúng dữ kiện khi chỉ có địa chỉ",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/SourceProductCard.test.tsx",
+  "D03 xóa cảnh báo khi mở lại liên kết thành công",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/SourceProductCard.test.tsx",
+  "D05 thay ảnh thiếu hoặc tải lỗi, thử lại khi thẻ nhận URL mới",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/services/suggestions.test.ts",
+  "F01 chặn thiếu hồ sơ, dịp và giới hạn trên",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/services/suggestions.test.ts",
+  "F02 và G16 chỉ gửi tiêu chí cho phép, không gửi ngày sinh, tên, ID và ghi chú riêng",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/services/suggestions.test.ts",
+  "R02 gộp thẻ trùng, ưu tiên tránh và chỉ gửi trường đơn đã xác nhận",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/services/suggestions.test.ts",
+  "G17 giữ nguyên hồ sơ khi bỏ chip, chấp nhận hai biên trùng nhau",
+  "passed"
+ ],
+ [
+  "/src/components/gifts/GiftIdeaForm.test.tsx",
+  "the sixth guest idea offers a working sign-in button",
+  "passed"
+ ],
+ [
+  "/src/components/gifts/GiftIdeaForm.test.tsx",
+  "shows the earlier gift and date; cancelling keeps the draft and continuing saves it once",
+  "passed"
+ ],
+ [
+  "/src/features/password-reset/components/ForgotPasswordScreen.test.tsx",
+  "giữ số 0 đầu mã và chỉ trở về đăng nhập sau khi đổi thành công",
+  "passed"
+ ],
+ [
+  "/src/features/password-reset/components/ForgotPasswordScreen.test.tsx",
+  "chặn gửi lại sớm, mật khẩu quá 72 byte và xác nhận khác nhau",
+  "passed"
+ ],
+ [
+  "/src/features/password-reset/components/ForgotPasswordScreen.test.tsx",
+  "giữ bước nhập email nếu chưa cấu hình SMTP",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/services/result-api.test.ts",
+  "tìm hết món mới trong cùng yêu cầu trước khi lặp món đã thấy hoặc đã tặng",
+  "passed"
+ ],
+ [
+  "/src/features/admin/limits/AdminLimits.test.tsx",
+  "thiếu model thì không thể sửa giá",
+  "passed"
+ ],
+ [
+  "/src/features/admin/limits/AdminLimits.test.tsx",
+  "lưu giá theo model và xem lịch sử người sửa",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientForm.test.ts",
+  "recipientForm requires a name",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientForm.test.ts",
+  "recipientForm accepts an empty birth date",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientForm.test.ts",
+  "recipientForm requires day and month together",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientForm.test.ts",
+  "recipientForm rejects a date that does not exist",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientForm.test.ts",
+  "recipientForm accepts 29/2 without a year",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientForm.test.ts",
+  "recipientForm requires a complete birth date when creating and permits legacy dates when editing",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientForm.test.ts",
+  "recipientForm removes blank and duplicate tags",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientForm.test.ts",
+  "recipientForm builds statements that all insert into the profile schema",
+  "passed"
+ ],
+ [
+  "/src/features/events/components/HomeScreen.test.tsx",
+  "Hôm nay vẫn tải và hiển thị ngân sách năm khi lịch không có lần diễn ra sắp tới",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/eventDraft.test.ts",
+  "validateEventDraft accepts a complete form",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/eventDraft.test.ts",
+  "validateEventDraft requires a title and a recipient with a primary one",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/eventDraft.test.ts",
+  "validateEventDraft rejects impossible solar and lunar dates",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/eventDraft.test.ts",
+  "validateEventDraft allows Feb 29 only when the year is unknown or leap",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/eventDraft.test.ts",
+  "validateEventDraft needs a year for one-off events and parses the budget",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/occurrences.test.ts",
+  "occurrenceDates repeats a solar event every requested year",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/occurrences.test.ts",
+  "occurrenceDates applies the leap day policy in common years",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/occurrences.test.ts",
+  "occurrenceDates converts lunar events to solar dates",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/occurrences.test.ts",
+  "occurrenceDates maps lunar December onto the matching solar year",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/occurrences.test.ts",
+  "occurrenceDates falls back to a regular month when the leap month does not exist",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/occurrences.test.ts",
+  "occurrenceDates returns a single date for a one-off event and respects the end date",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/giftStatus.test.ts",
+  "gift status transitions allows only the steps accepted by the gifts_check_status trigger",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/giftStatus.test.ts",
+  "gift status transitions has no way out of the final states",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/giftStatus.test.ts",
+  "gift status transitions rejects skipping straight to PURCHASED or GIVEN",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/giftStatus.test.ts",
+  "gift status transitions never lists a status as its own next step",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/giftStatus.test.ts",
+  "gift status transitions rejects implicit intermediate steps",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/giftStatus.test.ts",
+  "gift status transitions returns an empty path for the same status and null when unreachable",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/giftStatus.test.ts",
+  "gift status transitions maps statuses to collection tabs",
+  "passed"
+ ],
+ [
+  "/src/services/storage/share-account-export.test.ts",
+  "writes a JSON file, shares its file URI as JSON, and removes the cache copy",
+  "passed"
+ ],
+ [
+  "/src/services/storage/share-account-export.test.ts",
+  "does not present the file if the active account changed while the write was in progress",
+  "passed"
+ ],
+ [
+  "/src/components/RoleNavigation.test.tsx",
+  "đổi từ Khám phá sang Admin và đăng xuất không điều hướng lại nhóm đã khóa",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/D03Evidence.test.tsx",
+  "D03 · mã 234 trong danh mục 1000 mở nguyên link bán lẻ Artbook",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/D03Evidence.test.tsx",
+  "D03 · mã 1 trong danh mục 32 hiện đúng địa chỉ và ẩn nút mở link",
+  "passed"
+ ],
+ [
+  "/src/features/events/api/event-statements.test.ts",
+  "buildCreateEventStatements starts with the events insert and only inserts into profile tables",
+  "passed"
+ ],
+ [
+  "/src/features/events/api/event-statements.test.ts",
+  "buildCreateEventStatements binds the anchor, trimmed title and budget x100",
+  "passed"
+ ],
+ [
+  "/src/features/events/api/event-statements.test.ts",
+  "buildCreateEventStatements links every recipient with exactly one primary",
+  "passed"
+ ],
+ [
+  "/src/features/events/api/event-statements.test.ts",
+  "buildCreateEventStatements creates occurrences and their recipients for each date",
+  "passed"
+ ],
+ [
+  "/src/services/storage/session-storage.test.ts",
+  "restores a provider session with no email and preserves the guest source",
+  "passed"
+ ],
+ [
+  "/src/services/storage/session-storage.test.ts",
+  "stores both credentials in the same secure record",
+  "passed"
+ ],
+ [
+  "/src/utils/api-error.test.ts",
+  "toApiError returns an existing ApiError unchanged",
+  "passed"
+ ],
+ [
+  "/src/utils/api-error.test.ts",
+  "toApiError maps an axios error without response to a network error",
+  "passed"
+ ],
+ [
+  "/src/utils/api-error.test.ts",
+  "toApiError uses message, code and status from the server response body",
+  "passed"
+ ],
+ [
+  "/src/utils/api-error.test.ts",
+  "toApiError falls back to a generic message when the body has none",
+  "passed"
+ ],
+ [
+  "/src/utils/api-error.test.ts",
+  "toApiError wraps plain errors and unknown values",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/ViewableProducts.test.ts",
+  "đếm một giây liên tục và một lần sau khi rời ngưỡng hoặc về nền",
+  "passed"
+ ],
+ [
+  "/src/features/ai-gifts/components/ViewableProducts.test.ts",
+  "kiểm tra biên 49% và 50% bằng phép đo của FlatList",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientDates.test.ts",
+  "recipientDates formats the local date without UTC shifting",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientDates.test.ts",
+  "recipientDates counts days across a month boundary",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientDates.test.ts",
+  "recipientDates rolls a passed birthday to next year",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientDates.test.ts",
+  "recipientDates moves 29/2 to 1/3 in a non-leap year",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientDates.test.ts",
+  "recipientDates picks the earlier of event occurrence and birthday",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientDates.test.ts",
+  "recipientDates returns null without any date",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientDates.test.ts",
+  "recipientDates shows a badge only for near occasions",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/recipientDates.test.ts",
+  "recipientDates formats money stored x100",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/lunar.test.ts",
+  "lunar conversion maps Tet to the right solar dates",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/lunar.test.ts",
+  "lunar conversion maps Mid-Autumn 2024",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/lunar.test.ts",
+  "lunar conversion converts a solar date to lunar",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/lunar.test.ts",
+  "lunar conversion handles leap months",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/lunar.test.ts",
+  "lunar conversion round-trips every day of 2024 and 2025",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/store/gifts.store.test.ts",
+  "a late response from A cannot replace the visible gifts of B",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/store/gifts.store.test.ts",
+  "reset invalidates an in-flight response",
+  "passed"
+ ],
+ [
+  "/src/components/RootLayout.test.tsx",
+  "startup failure retries deletion recovery before reopening the stored session",
+  "passed"
+ ],
+ [
+  "/src/features/admin/shared/ai-cost.test.ts",
+  "chấp nhận đơn giá 0, dấu phẩy và tối đa 4 chữ số thập phân",
+  "passed"
+ ],
+ [
+  "/src/features/admin/shared/ai-cost.test.ts",
+  "giữ chi phí nhỏ trong nhật ký, chỉ làm tròn sau khi cộng kỳ",
+  "passed"
+ ],
+ [
+  "/src/features/admin/shared/ai-cost.test.ts",
+  "phân biệt thiếu giá với đơn giá bằng 0",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/dates.test.ts",
+  "dates uses the Ho Chi Minh calendar day",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/dates.test.ts",
+  "dates counts days across month and year boundaries",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/dates.test.ts",
+  "dates formats labels",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/dates.test.ts",
+  "dates validates calendar days",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/preferenceSync.test.ts",
+  "planPreferenceSync removes live rows that are no longer wanted",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/preferenceSync.test.ts",
+  "planPreferenceSync revives a previously removed value instead of inserting",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/preferenceSync.test.ts",
+  "planPreferenceSync inserts new values and leaves unchanged ones",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/utils/preferenceSync.test.ts",
+  "planPreferenceSync ignores DISLIKE rows",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/formatVnd.test.ts",
+  "formatVnd groups thousands with dots and appends the dong sign",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/formatVnd.test.ts",
+  "formatVnd converts amounts stored times 100",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/formatVnd.test.ts",
+  "VND input helpers formats digits while typing and drops other characters",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/formatVnd.test.ts",
+  "VND input helpers parses the formatted text back to a number",
+  "passed"
+ ],
+ [
+  "/src/components/ui/Button.test.tsx",
+  "Button shows the title and calls onPress when pressed",
+  "passed"
+ ],
+ [
+  "/src/components/ui/Button.test.tsx",
+  "Button does not call onPress while loading and hides the title",
+  "passed"
+ ],
+ [
+  "/src/components/ui/Button.test.tsx",
+  "Button does not call onPress when disabled",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/giftDate.test.ts",
+  "gift dates uses the Vietnam calendar day instead of UTC",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/giftDate.test.ts",
+  "gift dates converts between ISO and display formats",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/giftDate.test.ts",
+  "gift dates rejects impossible dates",
+  "passed"
+ ],
+ [
+  "/src/features/gifts/utils/giftDate.test.ts",
+  "gift dates formats an occasion label",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/store/recipients.store.test.ts",
+  "filterRecipients filters by name ignoring case",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/store/recipients.store.test.ts",
+  "filterRecipients filters by relationship",
+  "passed"
+ ],
+ [
+  "/src/features/recipients/store/recipients.store.test.ts",
+  "filterRecipients returns everything without filters",
+  "passed"
+ ],
+ [
+  "/src/components/ui/TextField.test.tsx",
+  "TextField renders the label and forwards text changes",
+  "passed"
+ ],
+ [
+  "/src/components/ui/TextField.test.tsx",
+  "TextField shows the error message only when provided",
+  "passed"
+ ],
+ [
+  "/src/features/events/components/QuickAddSheet.test.tsx",
+  "recording a gift from quick add opens the new given-gift form",
+  "passed"
+ ],
+ [
+  "/src/features/admin/catalog/admin-product.test.ts",
+  "Chỉ gửi trường đã sửa và yêu cầu nơi mua hợp lệ",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/calendarGrid.test.ts",
+  "calendar grid starts weeks on Monday and pads with nulls",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/calendarGrid.test.ts",
+  "calendar grid handles leap February",
+  "passed"
+ ],
+ [
+  "/src/features/events/utils/calendarGrid.test.ts",
+  "calendar grid moves across year boundaries",
+  "passed"
+ ],
+ [
+  "/src/features/admin/operations/admin-dates.test.ts",
+  "Lọc trọn một ngày Việt Nam, loại mốc 0 giờ ngày kế tiếp",
+  "passed"
+ ],
+ [
+  "/src/utils/token-expiry.test.ts",
+  "reads expiry in seconds without losing the bound",
+  "passed"
+ ],
+ [
+  "/src/utils/token-expiry.test.ts",
+  "rejects malformed tokens and missing expiry",
+  "passed"
+ ]
+]

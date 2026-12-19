@@ -1,0 +1,47 @@
+Sat Dec 19 13:02:40 +07 2026
+RTC_WAKEUP #12: Alarm{7706562 type 0 origWhen 1797660300000 whenElapsed 1037317407 com.giftmate.qa19}
+operation=PendingIntent{58b36f3: PendingIntentRecord{9f69fb0 com.giftmate.qa19 broadcastIntent}}
+RTC_WAKEUP #145: Alarm{b9b2a5b type 0 origWhen 1829196300000 whenElapsed 32573317407 com.giftmate.qa19}
+operation=PendingIntent{55af2f8: PendingIntentRecord{19133d1 com.giftmate.qa19 broadcastIntent}}
+Sat Dec 19 13:03:24 +07 2026
+RTC_WAKEUP #120: Alarm{77c6b4a type 0 origWhen 1797746700000 whenElapsed 1123717407 com.giftmate.qa19}
+operation=PendingIntent{de66abb: PendingIntentRecord{7429bd8 com.giftmate.qa19 broadcastIntent}}
+RTC_WAKEUP #145: Alarm{c06f797 type 0 origWhen 1829282700000 whenElapsed 32659717406 com.giftmate.qa19}
+operation=PendingIntent{4319d84: PendingIntentRecord{f36796d com.giftmate.qa19 broadcastIntent}}
+Sat Dec 19 13:03:58 +07 2026
+RTC_WAKEUP #11: Alarm{e90efb8 type 0 origWhen 1797660300000 whenElapsed 1037317407 com.giftmate.qa19}
+operation=PendingIntent{d105191: PendingIntentRecord{ff318f6 com.giftmate.qa19 broadcastIntent}}
+RTC_WAKEUP #145: Alarm{60c4f7 type 0 origWhen 1829196300000 whenElapsed 32573317407 com.giftmate.qa19}
+operation=PendingIntent{3414f64: PendingIntentRecord{19133d1 com.giftmate.qa19 broadcastIntent}}
+Sat Dec 19 13:05:19 +07 2026
+RTC_WAKEUP #146: Alarm{60c4f7 type 0 origWhen 1829196300000 whenElapsed 32573317407 com.giftmate.qa19}
+operation=PendingIntent{3414f64: PendingIntentRecord{19133d1 com.giftmate.qa19 broadcastIntent}}
+u0a248:com.giftmate.qa19 +58ms running, 1 wakeups:
+NotificationRecord(0x0bb5f6de: pkg=com.giftmate.qa19 user=UserHandle{0} id=0 tag=giftmate-giftmate-profile-1.db-1-1-1-2026-12-19T06:05:00.000Z importance=3 key=0|com.giftmate.
+Sat Dec 19 13:07:30 +07 2026
+u0a248:com.giftmate.qa19 +58ms running, 1 wakeups:
+NotificationRecord(0x0bb5f6de: pkg=com.giftmate.qa19 user=UserHandle{0} id=0 tag=giftmate-giftmate-profile-1.db-1-1-1-2026-12-19T06:05:00.000Z importance=3 key=0|com.giftmate.
+Sat Dec 19 13:21:33 +07 2026
+RTC_WAKEUP #123: Alarm{6b2c1bd type 0 origWhen 1797746700000 whenElapsed 1123717407 com.giftmate.qa19}
+operation=PendingIntent{65243b2: PendingIntentRecord{f533f03 com.giftmate.qa19 broadcastIntent}}
+RTC_WAKEUP #149: Alarm{b40c85f type 0 origWhen 1829196300000 whenElapsed 32573317407 com.giftmate.qa19}
+operation=PendingIntent{1c72ac: PendingIntentRecord{4156b75 com.giftmate.qa19 broadcastIntent}}
+RTC_WAKEUP #150: Alarm{55a970a type 0 origWhen 1829282700000 whenElapsed 32659717407 com.giftmate.qa19}
+operation=PendingIntent{d538b7b: PendingIntentRecord{d340d98 com.giftmate.qa19 broadcastIntent}}
+RTC_WAKEUP #151: Alarm{6de49f1 type 0 origWhen 1860818700000 whenElapsed 64195717407 com.giftmate.qa19}
+operation=PendingIntent{89319d6: PendingIntentRecord{a056457 com.giftmate.qa19 broadcastIntent}}
+RTC_WAKEUP #152: Alarm{b286b44 type 0 origWhen 1860905100000 whenElapsed 64282117407 com.giftmate.qa19}
+NotificationRecord(0x0bb5f6de: pkg=com.giftmate.qa19 user=UserHandle{0} id=0 tag=giftmate-giftmate-profile-1.db-1-1-1-2026-12-19T06:05:00.000Z importance=3 key=0|com.giftmate.
+Sat Dec 19 13:22:26 +07 2026
+RTC_WAKEUP #124: Alarm{6b2c1bd type 0 origWhen 1797746700000 whenElapsed 1123717407 com.giftmate.qa19}
+operation=PendingIntent{65243b2: PendingIntentRecord{f533f03 com.giftmate.qa19 broadcastIntent}}
+RTC_WAKEUP #150: Alarm{55a970a type 0 origWhen 1829282700000 whenElapsed 32659717407 com.giftmate.qa19}
+operation=PendingIntent{d538b7b: PendingIntentRecord{d340d98 com.giftmate.qa19 broadcastIntent}}
+RTC_WAKEUP #151: Alarm{b286b44 type 0 origWhen 1860905100000 whenElapsed 64282117407 com.giftmate.qa19}
+operation=PendingIntent{b7c942d: PendingIntentRecord{fefd62 com.giftmate.qa19 broadcastIntent}}
+u0a248:com.giftmate.qa19 +58ms running, 1 wakeups:
+NotificationRecord(0x0bb5f6de: pkg=com.giftmate.qa19 user=UserHandle{0} id=0 tag=giftmate-giftmate-profile-1.db-1-1-1-2026-12-19T06:05:00.000Z importance=3 key=0|com.giftmate.
+Sat Dec 19 13:23:48 +07 2026
+u0a248:com.giftmate.qa19 +58ms running, 1 wakeups:
+NotificationRecord(0x0bb5f6de: pkg=com.giftmate.qa19 user=UserHandle{0} id=0 tag=giftmate-giftmate-profile-1.db-1-1-1-2026-12-19T06:05:00.000Z importance=3 key=0|com.giftmate.
+12-19 13:05:00.113 notification_enqueue com.giftmate.qa19

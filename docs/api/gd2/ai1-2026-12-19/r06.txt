@@ -1,0 +1,5 @@
+{"requestId":"1","catalogVersion":"1000","products":["581","710","810","895","531"],"suggestions":["1","2","3","4","5"]}
+{"requestId":"2","catalogVersion":"1000","products":["581","710","810","895","531"],"suggestions":["21","22","23","24","25"]}
+{"requestId":"3","catalogVersion":"1000","products":["581","710","810","895","531"],"suggestions":["41","42","43","44","45"]}
+{"common":["581","710","810","895","531"],"count":5}
+Đạt phần đối chiếu phản hồi. Cần kiểm tra model, cấu hình, lịch sử, khóa và tập ứng viên trong log.

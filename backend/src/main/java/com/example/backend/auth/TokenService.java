@@ -25,11 +25,12 @@ public class TokenService {
         return properties.accessTokenTtl().toSeconds();
     }
 
-    public String generateAccessToken(Long userId, String email) {
+    public String generateAccessToken(Long userId, String email, long resetVersion) {
         Instant now = Instant.now();
         JwtClaimsSet.Builder claimsBuilder = JwtClaimsSet.builder()
                 .issuer(properties.issuer())
                 .issuedAt(now)
+                .claim("rv", resetVersion)
                 .expiresAt(now.plus(properties.accessTokenTtl()))
                 .subject(userId.toString());
         if (email != null) {

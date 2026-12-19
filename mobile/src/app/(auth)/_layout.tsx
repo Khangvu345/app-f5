@@ -7,6 +7,7 @@ export default function AuthLayout() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="login" />
+      <Stack.Screen name="forgot-password" />
       <Stack.Protected guard={!isLocked}>
         <Stack.Screen name="register" />
       </Stack.Protected>

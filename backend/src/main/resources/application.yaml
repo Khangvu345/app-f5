@@ -14,6 +14,19 @@ spring:
       ddl-auto: validate   # schema is owned by Flyway migrations
   flyway:
     enabled: true
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.ssl.checkserveridentity: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 
 springdoc:
   enable-default-api-docs: false
@@ -26,12 +39,17 @@ server:
   port: ${SERVER_PORT:8080}
 
 management:
+  # SMTP là dịch vụ tùy chọn, không ảnh hưởng trạng thái sẵn sàng của API.
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
         include: health
 
 app:
+  password-reset-from: ${SMTP_FROM:}
   gift-ai:
     demo-catalog: ${GIFT_AI_DEMO_CATALOG:false}
     api-key: ${GEMINI_API_KEY:}

@@ -55,6 +55,9 @@ export default function LoginScreen() {
             secureTextEntry
             autoComplete="password"
           />
+          <Link href="/forgot-password" style={styles.forgot}>
+            Quên mật khẩu?
+          </Link>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Button title="Đăng nhập" onPress={onSubmit} loading={isLoading} />
           <ProviderLogin />
@@ -83,4 +86,10 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', justifyContent: 'center' },
   muted: { fontFamily: fonts.regular, color: colors.textMuted },
   link: { fontFamily: fonts.semiBold, color: colors.primary },
+  forgot: {
+    alignSelf: 'flex-end',
+    fontFamily: fonts.semiBold,
+    color: colors.primary,
+    paddingVertical: spacing.sm,
+  },
 });

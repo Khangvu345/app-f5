@@ -728,13 +728,33 @@ export async function reconcileReminders(scheduler: ReminderScheduler): Promise<
     const unresolved: unknown[] = [];
     for (const row of rows) {
       try {
+        const profile = profileHandle(row.profile_id, row.owner);
+        const settings = await readLocalAccountSettings(profile);
+
+        if (!settings.remindersEnabled) {
+          const didRelease = await releasePendingReminder(
+            db,
+            row.operation_id,
+            row.payload,
+            scheduler,
+          );
+
+          if (!didRelease) {
+            unresolved.push(new Error('Reminder cancellation is still pending'));
+          }
+
+          continue;
+        }
+
         if (!row.payload) throw new Error('Missing saved reminder operation');
+
         const saved: Pick<ReminderWrite, 'statements' | 'request' | 'existingRuleId'> = JSON.parse(
           row.payload,
         );
+
         await writeReminder(
           {
-            profile: profileHandle(row.profile_id, row.owner),
+            profile,
             operationId: row.operation_id,
             ...saved,
           },

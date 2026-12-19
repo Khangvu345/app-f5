@@ -58,6 +58,8 @@ const settings = {
   language: 'vi',
   currency: 'VND',
   notificationPrivacy: false,
+  remindersEnabled: true,
+  reminderTime: '08:00',
 };
 const logout = jest.fn();
 

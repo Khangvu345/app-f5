@@ -12,13 +12,7 @@ export default function Index() {
     return null;
   }
 
-  if (status === 'authenticated' && role === 'ADMIN') {
-    return <Redirect href="/admin" />;
-  }
-
-  if (status === 'locked') {
-    return <Redirect href="/login" />;
-  }
-
+  if (status === 'authenticated' && role === 'ADMIN') return <Redirect href="/admin" />;
+  if (status === 'locked') return <Redirect href="/login" />;
   return <Redirect href="/(app)/(tabs)" />;
 }

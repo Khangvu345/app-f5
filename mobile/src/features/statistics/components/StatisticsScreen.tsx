@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -20,7 +20,8 @@ function SummaryCard({ data }: { data: StatisticsData }) {
   const budget = data.budgetAmountX100 ? formatMoney(0, data.budgetAmountX100) : 'Chưa đặt';
   const spentValue = BigInt(data.actualSpendX100);
   const budgetValue = data.budgetAmountX100 ? BigInt(data.budgetAmountX100) : 0n;
-  const percent = budgetValue > 0n ? Math.min(100, Number((spentValue * 100n) / budgetValue)) : 0;
+  const percent = budgetValue > 0n ? Number((spentValue * 100n) / budgetValue) : 0;
+  const actualWidth = Math.min(Math.max(percent, 0), 100);
   const forecastValue = BigInt(data.forecastSpendX100);
   const forecast = data.forecastSpendX100;
   const remaining =
@@ -28,7 +29,9 @@ function SummaryCard({ data }: { data: StatisticsData }) {
       ? (budgetValue - spentValue - forecastValue).toString()
       : '0';
   const forecastPercent =
-    budgetValue > 0n ? Math.min(100 - percent, Number((forecastValue * 100n) / budgetValue)) : 0;
+    budgetValue > 0n
+      ? Math.min(Math.max(100 - actualWidth, 0), Number((forecastValue * 100n) / budgetValue))
+      : 0;
 
   return (
     <View style={styles.card}>
@@ -38,7 +41,7 @@ function SummaryCard({ data }: { data: StatisticsData }) {
       </View>
       <Text style={styles.total}>{spent}</Text>
       <View style={styles.track}>
-        <View style={[styles.actualFill, { width: `${percent}%` }]} />
+        <View style={[styles.actualFill, { width: `${actualWidth}%` }]} />
         <View style={[styles.forecastFill, { width: `${forecastPercent}%` }]} />
       </View>
       <View style={styles.legendRow}>
@@ -167,19 +170,39 @@ export function StatisticsScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const year = new Date().getFullYear();
+  const requestRef = useRef(0);
 
   const load = useCallback(
     async (isActive: () => boolean = () => true) => {
-      if (!profile || status !== 'authenticated') return;
+      const requestedProfile = profile;
+
+      if (!requestedProfile || status !== 'authenticated') return;
+
+      const requestId = ++requestRef.current;
+
+      const isCurrentRequest = () =>
+        isActive() &&
+        requestRef.current === requestId &&
+        useAuthStore.getState().profile === requestedProfile &&
+        useAuthStore.getState().status === 'authenticated';
+
       setIsLoading(true);
       setError(null);
+
       try {
-        const result = await getStatistics(profile, year, todayVn());
-        if (isActive()) setData(result);
+        const result = await getStatistics(requestedProfile, year, todayVn());
+
+        if (isCurrentRequest()) {
+          setData(result);
+        }
       } catch {
-        if (isActive()) setError('Không thể tải thống kê. Vui lòng thử lại.');
+        if (isCurrentRequest()) {
+          setError('Không thể tải thống kê. Vui lòng thử lại.');
+        }
       } finally {
-        if (isActive()) setIsLoading(false);
+        if (isCurrentRequest()) {
+          setIsLoading(false);
+        }
       }
     },
     [profile, status, year],
@@ -197,6 +220,7 @@ export function StatisticsScreen() {
 
       return () => {
         isActive = false;
+        requestRef.current += 1;
       };
     }, [load, profile, status]),
   );

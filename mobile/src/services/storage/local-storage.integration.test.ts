@@ -1649,6 +1649,8 @@ test('account export scopes settings and data to one owner and preserves 64-bit 
     language: 'ja',
     currency: 'JPY',
     notificationPrivacy: false,
+    remindersEnabled: true,
+    reminderTime: '08:00',
   });
   const exactId = '9007199254740993';
   for (const rows of Object.values(JSON.parse(JSON.stringify(exportedA.data))) as Record<

@@ -88,6 +88,13 @@ export function ReminderSettingsScreen() {
               <Text style={styles.subtitle}>{subtitle}</Text>
             </View>
 
+            {!settings.isGloballyEnabled ? (
+              <Text style={styles.hint}>
+                Nhắc nhở toàn cục đang tắt. Bạn vẫn có thể chỉnh quy tắc cho sự kiện; lịch hệ điều
+                hành sẽ được khôi phục khi bật lại trong cài đặt tài khoản.
+              </Text>
+            ) : null}
+
             <View style={styles.masterRow}>
               <Text style={styles.masterLabel}>Bật nhắc cho sự kiện này</Text>
               <Checkbox

@@ -11,6 +11,7 @@ import { Header } from '@/components/ui/Header';
 import { Icon } from '@/components/ui/Icon';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
+import { getTrialUsage } from '@/services/storage/local-storage';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
@@ -23,6 +24,7 @@ import { formatMoney, progressPercent } from '../utils/format';
 import { OccurrenceRow, openOccurrence } from './OccurrenceRow';
 import { ProgressBar } from './ProgressBar';
 import { QuickAddSheet } from './QuickAddSheet';
+import { TrialUsageCard } from './TrialUsageCard';
 
 function NextEventCard({ data }: { data: HomeData }) {
   const router = useRouter();
@@ -228,7 +230,7 @@ function BudgetCard({ data }: { data: HomeData }) {
       return;
     }
 
-    router.push('/(app)/budget');
+    router.push('/(app)/statistics');
   }
 
   if (budget === null) {
@@ -258,7 +260,7 @@ function BudgetCard({ data }: { data: HomeData }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Mở quản lý ngân sách"
+      accessibilityLabel="Mở thống kê ngân sách"
       onPress={handlePress}
     >
       <Card style={styles.sectionCard}>
@@ -293,9 +295,38 @@ function BudgetCard({ data }: { data: HomeData }) {
 export function HomeScreen() {
   const router = useRouter();
   const profile = useAuthStore((s) => s.profile);
+  const isGuest = useAuthStore((s) => s.status === 'guest');
 
   const { state, reload, refresh } = useHome();
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [trialUsage, setTrialUsage] = useState<Awaited<ReturnType<typeof getTrialUsage>> | null>(
+    null,
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+
+      if (!isGuest) {
+        setTrialUsage(null);
+        return () => {
+          isActive = false;
+        };
+      }
+
+      void getTrialUsage()
+        .then((usage) => {
+          if (isActive) setTrialUsage(usage);
+        })
+        .catch(() => {
+          if (isActive) setTrialUsage(null);
+        });
+
+      return () => {
+        isActive = false;
+      };
+    }, [isGuest]),
+  );
   // Việc vừa tick: giữ trên màn hình, gạch ngang trong vài giây để có thể Hoàn tác.
   const [undoTaskId, setUndoTaskId] = useState<string | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -352,6 +383,8 @@ export function HomeScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        {isGuest ? <TrialUsageCard usage={trialUsage} /> : null}
+
         {hasNextEvent ? (
           <>
             <Text style={styles.sectionTitle}>Sự kiện gần nhất</Text>
@@ -382,7 +415,7 @@ export function HomeScreen() {
           </>
         )}
 
-        <BudgetCard data={data} />
+        {!isGuest ? <BudgetCard data={data} /> : null}
 
         {hasNextEvent ? (
           <>

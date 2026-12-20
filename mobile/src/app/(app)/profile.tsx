@@ -8,7 +8,6 @@ import { Card } from '@/components/ui/Card';
 import { Divider } from '@/components/ui/Divider';
 import { Header } from '@/components/ui/Header';
 import { Screen } from '@/components/ui/Screen';
-import { ProfileDataActions } from '@/features/account/components/ProfileDataActions';
 import { getTrialUsage } from '@/services/storage/local-storage';
 import { refreshAccount } from '@/store/account-actions';
 import { useAuthStore } from '@/store/auth.store';
@@ -127,7 +126,9 @@ export default function ProfileScreen() {
               </Link>
             ) : null}
 
-            <ProfileDataActions key={user.id} user={user} profile={profile} logout={logout} />
+            <Link href="/(app)/settings" style={styles.link}>
+              Cài đặt tài khoản
+            </Link>
           </>
         ) : !isPendingLink ? (
           <Link href="/(auth)/login" style={styles.link}>

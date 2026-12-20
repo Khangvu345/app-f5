@@ -10,7 +10,8 @@ const iosScheme = iosClientId.endsWith(suffix)
 module.exports = {
   ...app.expo,
   plugins: [
-    ...app.expo.plugins,
+    ...(app.expo.plugins || []),
+    'expo-sharing',
     ...(process.platform === 'win32' ? ['./plugins/withShortCmakePaths'] : []),
     ...(iosScheme
       ? [['@react-native-google-signin/google-signin', { iosUrlScheme: iosScheme }]]

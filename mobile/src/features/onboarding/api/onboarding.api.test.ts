@@ -23,6 +23,8 @@ beforeEach(() => {
     language: 'vi',
     currency: 'VND',
     notificationPrivacy: true,
+    remindersEnabled: true,
+    reminderTime: '08:00',
   });
 });
 

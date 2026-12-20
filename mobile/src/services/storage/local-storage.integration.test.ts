@@ -1706,6 +1706,13 @@ test('account export scopes settings and data to one owner and preserves 64-bit 
     currency: 'JPY',
     notificationPrivacy: false,
   });
+  expect((await readLocalAccountSettings(accountA)).timezone).toBe('Asia/Tokyo');
+  expect((await readLocalAccountSettings(accountA)).notificationPrivacy).toBe(false);
+
+  expect((await readLocalAccountSettings(accountB)).timezone).toBe('Asia/Ho_Chi_Minh');
+  expect((await readLocalAccountSettings(accountB)).notificationPrivacy).toBe(true);
+
+  expect((await readLocalAccountSettings(accountA)).timezone).toBe('Asia/Tokyo');
 
   const exportedA = await exportLocalProfile(accountA);
   expect(exportedA.settings).toEqual({
@@ -1713,6 +1720,8 @@ test('account export scopes settings and data to one owner and preserves 64-bit 
     language: 'ja',
     currency: 'JPY',
     notificationPrivacy: false,
+    remindersEnabled: true,
+    reminderTime: '08:00',
   });
   const exactId = '9007199254740993';
   for (const rows of Object.values(JSON.parse(JSON.stringify(exportedA.data))) as Record<

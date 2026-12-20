@@ -280,6 +280,8 @@ function prepareExport() {
       language: 'vi',
       currency: 'VND',
       notificationPrivacy: true,
+      remindersEnabled: true,
+      reminderTime: '08:00',
     },
     data: {
       recipients: [{ local_id: userA.id }],

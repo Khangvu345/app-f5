@@ -205,13 +205,23 @@ export async function completeDraft(
  * Đặt lịch nhắc mặc định cho dịp vừa tạo, giống màn Cài nhắc nhở: tài khoản nhắc 14, 7, 3, 1 ngày
  * và đúng ngày; khách dùng thử chỉ nhắc đúng ngày để không tốn nhiều lượt.
  */
+
 export async function saveDefaultReminders(profile: LocalProfile, eventId: string): Promise<void> {
   const remaining = await getReminderTrialRemaining(profile);
-  const days = remaining === null ? REMINDER_DAYS : REMINDER_DAYS.filter((day) => day === 0);
-  const rules = days
-    .slice(0, remaining ?? days.length)
-    .map((daysBefore) => ({ daysBefore, reminderTime: DEFAULT_REMINDER_TIME, isEnabled: true }));
-  if (rules.length === 0) return;
   const settings = await readLocalAccountSettings(profile);
-  await saveReminderRules(profile, eventId, rules, { isPrivate: settings.notificationPrivacy });
+  const reminderTime = settings.reminderTime || DEFAULT_REMINDER_TIME;
+
+  const days = remaining === null ? REMINDER_DAYS : REMINDER_DAYS.filter((day) => day === 0);
+
+  const rules = days.slice(0, remaining ?? days.length).map((daysBefore) => ({
+    daysBefore,
+    reminderTime,
+    isEnabled: true,
+  }));
+
+  if (rules.length === 0) return;
+
+  await saveReminderRules(profile, eventId, rules, {
+    isPrivate: settings.notificationPrivacy,
+  });
 }

@@ -57,8 +57,8 @@ test('Hôm nay vẫn tải và hiển thị ngân sách năm khi lịch không c
   expect(await screen.findByText('Chưa có dịp nào sắp tới')).toBeOnTheScreen();
   expect(screen.getByText('Đã chi 300.000đ / 500.000đ')).toBeOnTheScreen();
   expect(getAnnualBudget).toHaveBeenCalledWith(profile, parseYmd(todayVn()).year);
-  await fireEvent.press(screen.getByRole('button', { name: 'Mở quản lý ngân sách' }));
-  expect(mockPush).toHaveBeenCalledWith('/(app)/budget');
+  await fireEvent.press(screen.getByRole('button', { name: 'Mở thống kê ngân sách' }));
+  expect(mockPush).toHaveBeenCalledWith('/(app)/statistics');
 });
 
 test('Bắt đầu nhanh đếm đúng tiến độ thật và mở đúng màn khi chạm', async () => {

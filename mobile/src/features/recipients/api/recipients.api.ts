@@ -5,7 +5,7 @@ import {
   runInTransaction,
   toLocalId,
 } from '@/services/storage/local-db';
-import { guardedCreate } from '@/services/storage/local-storage';
+import { guardedCreateRecipient } from '@/services/storage/local-storage';
 import type { LocalProfile } from '@/types/local-storage';
 
 import type {
@@ -30,6 +30,7 @@ interface RecipientRow {
   relationship: Relationship | null;
   birth_day: number | null;
   birth_month: number | null;
+  birth_year: number | null;
 }
 
 interface OccurrenceRow {
@@ -51,7 +52,22 @@ export class RecipientInUseError extends Error {
 }
 
 const RECIPIENT_COLUMNS =
-  'CAST(local_id AS TEXT) AS id, name, relationship, birth_day, birth_month';
+  'CAST(local_id AS TEXT) AS id, name, relationship, birth_day, birth_month, birth_year';
+
+// Older installs could save future dates. Keep the original fields available for correction.
+function savedBirthday(row: RecipientRow, today: string) {
+  return parseBirth(
+    String(row.birth_day ?? ''),
+    String(row.birth_month ?? ''),
+    String(row.birth_year ?? ''),
+    today,
+  );
+}
+
+function nextOccasion(today: string, event: UpcomingOccurrence | null, row: RecipientRow) {
+  const { parts } = savedBirthday(row, today);
+  return pickNextOccasion(today, event, parts.day, parts.month);
+}
 
 /** Dịp sắp tới (chỉ đọc từ bảng sự kiện) của mọi người nhận, sớm nhất trước. */
 const UPCOMING_OCCURRENCES_SQL = `
@@ -94,12 +110,7 @@ export async function listRecipientItems(profile: LocalProfile): Promise<Recipie
       id: row.id,
       name: row.name,
       relationship: row.relationship,
-      nextOccasion: pickNextOccasion(
-        today,
-        byRecipient.get(row.id) ?? null,
-        row.birth_day,
-        row.birth_month,
-      ),
+      nextOccasion: nextOccasion(today, byRecipient.get(row.id) ?? null, row),
     }))
     .sort((a, b) => {
       if (a.nextOccasion && b.nextOccasion) {
@@ -136,7 +147,6 @@ interface DetailRow extends RecipientRow {
   gender: string | null;
   occupations_json: string;
   age_group: AgeGroup | null;
-  birth_year: number | null;
   notes: string | null;
 }
 
@@ -169,7 +179,7 @@ export async function getRecipientDetail(
 ): Promise<RecipientDetail | null> {
   const row = await queryFirst<DetailRow>(
     profile,
-    `SELECT ${RECIPIENT_COLUMNS}, gender, occupations_json, age_group, birth_year, notes FROM recipients
+    `SELECT ${RECIPIENT_COLUMNS}, gender, occupations_json, age_group, notes FROM recipients
      WHERE local_id = ? AND deleted_at IS NULL`,
     [toLocalId(id)],
   );
@@ -181,6 +191,7 @@ export async function getRecipientDetail(
   ]);
   const own = firstOccurrenceByRecipient(occurrences).get(row.id) ?? null;
   const live = preferences.filter((item) => item.isLive);
+  const { parts: birth, error: birthError } = savedBirthday(row, today);
   return {
     id: row.id,
     name: row.name,
@@ -188,14 +199,15 @@ export async function getRecipientDetail(
     gender: row.gender ?? '',
     occupations: JSON.parse(row.occupations_json ?? '[]') as string[],
     age:
-      row.birth_year !== null && row.birth_month !== null && row.birth_day !== null
+      birth.year !== null && birth.month !== null && birth.day !== null
         ? Number(today.slice(0, 4)) -
-          row.birth_year -
+          birth.year -
           (today.slice(5) <
-          String(row.birth_month).padStart(2, '0') + '-' + String(row.birth_day).padStart(2, '0')
+          String(birth.month).padStart(2, '0') + '-' + String(birth.day).padStart(2, '0')
             ? 1
             : 0)
         : null,
+    birthError,
     ageGroup: row.age_group,
     birthDay: row.birth_day,
     birthMonth: row.birth_month,
@@ -203,7 +215,7 @@ export async function getRecipientDetail(
     notes: row.notes,
     likes: live.filter((item) => item.polarity === 'LIKE').map((item) => item.value),
     avoids: live.filter((item) => item.polarity === 'AVOID').map((item) => item.value),
-    nextOccasion: pickNextOccasion(today, own, row.birth_day, row.birth_month),
+    nextOccasion: pickNextOccasion(today, own, birth.day, birth.month),
   };
 }
 
@@ -258,18 +270,30 @@ export async function listGiftIdeas(profile: LocalProfile, id: string): Promise<
   );
 }
 
+/**
+ * Tạo người nhận và trả về ID cục bộ của chính bản ghi đó. Thử lại với cùng `operationId`
+ * sẽ trả đúng ID cũ, không tạo thêm bản ghi và không trừ thêm lượt dùng thử.
+ */
+export async function createRecipientRecord(
+  profile: LocalProfile,
+  values: RecipientFormValues,
+  operationId: string = newOperationId('recipient'),
+): Promise<{ status: CreateOutcome; localId: string | null }> {
+  const result = await guardedCreateRecipient({
+    profile,
+    operationId,
+    statements: buildCreateStatements(values),
+  });
+  if (result.status === 'limit-reached') return { status: 'limit-reached', localId: null };
+  return { status: 'created', localId: result.localId };
+}
+
 export async function createRecipient(
   profile: LocalProfile,
   values: RecipientFormValues,
   operationId: string = newOperationId('recipient'),
 ): Promise<CreateOutcome> {
-  const result = await guardedCreate({
-    profile,
-    kind: 'recipient',
-    operationId,
-    statements: buildCreateStatements(values),
-  });
-  return result === 'limit-reached' ? 'limit-reached' : 'created';
+  return (await createRecipientRecord(profile, values, operationId)).status;
 }
 
 export async function updateRecipient(
@@ -412,4 +436,13 @@ export async function deleteRecipient(
       toLocalId(id),
     );
   });
+}
+
+/** Số người nhận đang hoạt động trên máy (dùng cho tiến độ Bắt đầu nhanh). */
+export async function countActiveRecipients(profile: LocalProfile): Promise<number> {
+  const row = await queryFirst<{ count: number }>(
+    profile,
+    'SELECT count(*) AS count FROM recipients WHERE deleted_at IS NULL',
+  );
+  return row?.count ?? 0;
 }

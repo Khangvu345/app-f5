@@ -12,6 +12,7 @@ module.exports = {
   plugins: [
     ...(app.expo.plugins || []),
     'expo-sharing',
+    ...(process.platform === 'win32' ? ['./plugins/withShortCmakePaths'] : []),
     ...(iosScheme
       ? [['@react-native-google-signin/google-signin', { iosUrlScheme: iosScheme }]]
       : []),

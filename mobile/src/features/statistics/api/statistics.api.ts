@@ -15,15 +15,6 @@ interface RelationshipRow {
   amountX100: string;
 }
 
-function addDays(date: string, days: number): string {
-  const value = new Date(`${date}T12:00:00`);
-  value.setDate(value.getDate() + days);
-  const year = value.getFullYear();
-  const month = String(value.getMonth() + 1).padStart(2, '0');
-  const day = String(value.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 export async function getStatistics(
   profile: LocalProfile,
   year: number,
@@ -96,16 +87,25 @@ export async function getStatistics(
     [String(year)],
   );
 
-  const occurrences = await listOccurrencesBetween(profile, today, addDays(today, 365));
+  const yearStart = `${year}-01-01`;
+  const yearEnd = `${year}-12-31`;
+  const startDate = today > yearStart ? today : yearStart;
 
-  const unpreparedEvents = occurrences.filter((item) =>
-    ['PLANNED', 'PREPARING', 'ACTIVE'].includes(item.status),
-  );
+  const occurrences =
+    startDate <= yearEnd ? await listOccurrencesBetween(profile, startDate, yearEnd) : [];
+
+  const unpreparedEvents = occurrences.filter((item) => {
+    const isUnpreparedStatus = ['PLANNED', 'PREPARING', 'ACTIVE'].includes(item.status);
+    const hasCompletedAllTasks = item.doneTaskCount > 0 && item.openTaskCount === 0;
+
+    return isUnpreparedStatus && !hasCompletedAllTasks;
+  });
 
   return {
     year,
     budgetAmountX100: budget.budgetAmountX100,
     actualSpendX100: budget.actualSpendX100,
+    percent: budget.percent,
     forecastSpendX100: forecastRow[0]?.amountX100 ?? '0',
     monthly,
     relationships: relationshipRows,

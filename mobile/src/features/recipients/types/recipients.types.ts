@@ -68,6 +68,7 @@ export interface RecipientDetail extends RecipientSummary {
   birthMonth: number | null;
   age: number | null;
   birthYear: number | null;
+  birthError?: string | null;
   notes: string | null;
   likes: string[];
   avoids: string[];

@@ -1,8 +1,9 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -16,7 +17,7 @@ import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
 import { setTaskDone } from '../api/event-detail.api';
 import { useHome, type HomeData } from '../hooks/useHome';
-import { EVENT_TYPE_ICONS } from '../types/events.types';
+import { EVENT_TYPE_ICONS, type EventTask } from '../types/events.types';
 import { daysUntil, formatDate, formatDayLabel, formatDaysUntil, parseYmd } from '../utils/dates';
 import { formatMoney, progressPercent } from '../utils/format';
 
@@ -26,6 +27,7 @@ import { QuickAddSheet } from './QuickAddSheet';
 import { TrialUsageCard } from './TrialUsageCard';
 
 function NextEventCard({ data }: { data: HomeData }) {
+  const router = useRouter();
   const next = data.next;
   if (!next) return null;
 
@@ -66,12 +68,44 @@ function NextEventCard({ data }: { data: HomeData }) {
         ) : (
           <Text style={styles.muted}>Chưa có việc chuẩn bị nào cho dịp này.</Text>
         )}
+        <View style={styles.nextActions}>
+          <View style={styles.nextActionMain}>
+            <Button
+              title="Gợi ý quà"
+              icon="sparkles-outline"
+              onPress={() => router.push('/(app)/(tabs)/discover')}
+            />
+          </View>
+          <View style={styles.nextActionSide}>
+            <Button title="Chi tiết" variant="secondary" onPress={() => openOccurrence(next)} />
+          </View>
+        </View>
       </Card>
     </Pressable>
   );
 }
 
-function TodayTasks({ data, onToggle }: { data: HomeData; onToggle: (id: string) => void }) {
+/** Thời gian giữ việc vừa tick để có thể Hoàn tác trước khi ghi nhận xong. */
+const UNDO_WINDOW_MS = 5000;
+
+function clearUndoTimer(ref: { current: ReturnType<typeof setTimeout> | null }) {
+  if (ref.current) {
+    clearTimeout(ref.current);
+    ref.current = null;
+  }
+}
+
+function TodayTasks({
+  data,
+  undoTaskId,
+  onToggle,
+  onUndo,
+}: {
+  data: HomeData;
+  undoTaskId: string | null;
+  onToggle: (task: EventTask) => void;
+  onUndo: () => void;
+}) {
   if (data.tasks.length === 0) {
     return (
       <Card style={styles.sectionCard}>
@@ -82,28 +116,106 @@ function TodayTasks({ data, onToggle }: { data: HomeData; onToggle: (id: string)
 
   return (
     <Card style={styles.sectionCard}>
-      {data.tasks.map((task) => (
-        <Pressable
-          key={task.id}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: task.isDone }}
-          accessibilityLabel={`${task.title}, ${task.eventTitle}`}
-          onPress={() => onToggle(task.id)}
-          style={styles.task}
-        >
-          <Icon
-            name={task.isDone ? 'checkbox' : 'square-outline'}
-            size={22}
-            color={task.isDone ? colors.primary : colors.textMuted}
-          />
-          <View style={styles.taskText}>
-            <Text style={styles.taskTitle}>{task.title}</Text>
-            <Text style={styles.muted}>{task.eventTitle}</Text>
+      {data.tasks.map((task) => {
+        const isDone = task.isDone || task.id === undoTaskId;
+        return (
+          <View key={task.id} style={styles.task}>
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: isDone }}
+              accessibilityLabel={`${task.title}, ${task.eventTitle}`}
+              disabled={isDone}
+              onPress={() => onToggle(task)}
+              style={styles.taskMain}
+            >
+              <Icon
+                name={isDone ? 'checkbox' : 'square-outline'}
+                size={22}
+                color={isDone ? colors.primary : colors.textMuted}
+              />
+              <View style={styles.taskText}>
+                <Text style={[styles.taskTitle, isDone && styles.taskTitleDone]}>{task.title}</Text>
+                <Text style={styles.muted}>{task.eventTitle}</Text>
+              </View>
+            </Pressable>
+            {task.id === undoTaskId ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Hoàn tác ${task.title}`}
+                hitSlop={8}
+                onPress={onUndo}
+              >
+                <Text style={styles.undo}>Hoàn tác</Text>
+              </Pressable>
+            ) : task.dueOn && task.dueOn < data.today && !isDone ? (
+              <Badge label="Quá hạn" tone="danger" />
+            ) : null}
           </View>
-          {task.dueOn && task.dueOn < data.today ? <Badge label="Quá hạn" tone="danger" /> : null}
-        </Pressable>
-      ))}
+        );
+      })}
     </Card>
+  );
+}
+
+/** Thẻ Bắt đầu nhanh (SCR-02b): tiến độ lấy từ dữ liệu thật của hồ sơ, không tự đánh dấu. */
+function QuickStartCard({ data, isGuest }: { data: HomeData; isGuest: boolean }) {
+  const router = useRouter();
+  const steps = [
+    {
+      id: 'recipient',
+      title: 'Thêm người nhận đầu tiên',
+      done: data.recipientCount > 0,
+      onPress: () => router.push('/recipients/new'),
+    },
+    {
+      id: 'event',
+      title: 'Thêm một sự kiện',
+      done: data.hasEvents,
+      onPress: () => router.push('/events/new'),
+    },
+    {
+      id: 'budget',
+      title: 'Đặt ngân sách quà năm nay',
+      done: typeof data.budget?.amount === 'number',
+      // Khách chưa có tài khoản nên ngân sách phải đăng nhập trước.
+      onPress: () => router.push(isGuest ? '/(auth)/login' : '/(app)/budget'),
+    },
+  ];
+  const doneCount = steps.filter((step) => step.done).length;
+  const percent = Math.round((doneCount / steps.length) * 100);
+
+  return (
+    <>
+      <Text style={styles.sectionTitle}>{`Bắt đầu nhanh · ${doneCount}/${steps.length}`}</Text>
+      <Card style={styles.sectionCard}>
+        <ProgressBar percent={percent} label="Tiến độ bắt đầu nhanh" />
+        {steps.map((step) => (
+          <Pressable
+            key={step.id}
+            accessibilityRole="button"
+            accessibilityLabel={step.done ? `${step.title}, đã xong` : step.title}
+            onPress={step.onPress}
+            style={styles.task}
+          >
+            <Icon
+              name={step.done ? 'checkmark-circle' : 'ellipse-outline'}
+              size={24}
+              color={step.done ? colors.primary : colors.textMuted}
+            />
+            <Text
+              style={[styles.taskTitle, styles.taskTextFlex, step.done && styles.taskTitleDone]}
+            >
+              {step.title}
+            </Text>
+            {step.done ? (
+              <Text style={styles.muted}>Xong</Text>
+            ) : (
+              <Icon name="chevron-forward" size={18} color={colors.textMuted} />
+            )}
+          </Pressable>
+        ))}
+      </Card>
+    </>
   );
 }
 
@@ -185,7 +297,7 @@ export function HomeScreen() {
   const profile = useAuthStore((s) => s.profile);
   const isGuest = useAuthStore((s) => s.status === 'guest');
 
-  const { state, reload } = useHome();
+  const { state, reload, refresh } = useHome();
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [trialUsage, setTrialUsage] = useState<Awaited<ReturnType<typeof getTrialUsage>> | null>(
     null,
@@ -215,11 +327,47 @@ export function HomeScreen() {
       };
     }, [isGuest]),
   );
+  // Việc vừa tick: giữ trên màn hình, gạch ngang trong vài giây để có thể Hoàn tác.
+  const [undoTaskId, setUndoTaskId] = useState<string | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bản sao đồng bộ của undoTaskId để dùng trong cleanup khi rời màn (state có thể đã cũ).
+  const pendingUndoRef = useRef<string | null>(null);
 
-  async function handleToggleTask(taskId: string) {
-    if (!profile) return;
-    await setTaskDone(profile, taskId, true);
-    reload();
+  const commitUndoWindow = useCallback(() => {
+    clearUndoTimer(undoTimer);
+    pendingUndoRef.current = null;
+    setUndoTaskId(null);
+    refresh();
+  }, [refresh]);
+
+  // Rời màn (blur) khi còn đang chờ Hoàn tác: chốt việc đã xong, không để nút Hoàn tác treo.
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        if (pendingUndoRef.current !== null) commitUndoWindow();
+      };
+    }, [commitUndoWindow]),
+  );
+
+  useEffect(() => () => clearUndoTimer(undoTimer), []);
+
+  async function handleToggleTask(task: EventTask) {
+    if (!profile || task.isDone) return;
+    if (pendingUndoRef.current !== null) commitUndoWindow();
+    await setTaskDone(profile, task.id, true);
+    pendingUndoRef.current = task.id;
+    setUndoTaskId(task.id);
+    undoTimer.current = setTimeout(commitUndoWindow, UNDO_WINDOW_MS);
+  }
+
+  async function handleUndo() {
+    const taskId = pendingUndoRef.current;
+    if (!profile || taskId === null) return;
+    clearUndoTimer(undoTimer);
+    pendingUndoRef.current = null;
+    setUndoTaskId(null);
+    await setTaskDone(profile, taskId, false);
+    refresh();
   }
 
   function renderBody() {
@@ -243,16 +391,28 @@ export function HomeScreen() {
             <NextEventCard data={data} />
 
             <Text style={styles.sectionTitle}>Việc hôm nay</Text>
-            <TodayTasks data={data} onToggle={(id) => void handleToggleTask(id)} />
+            <TodayTasks
+              data={data}
+              undoTaskId={undoTaskId}
+              onToggle={(task) => void handleToggleTask(task)}
+              onUndo={() => void handleUndo()}
+            />
           </>
         ) : (
-          <EmptyState
-            icon="calendar-outline"
-            title="Chưa có sự kiện sắp tới"
-            description="Thêm sinh nhật, kỷ niệm hay ngày lễ để GiftMate nhắc bạn chuẩn bị quà đúng lúc."
-            actionTitle="Thêm sự kiện"
-            onAction={() => router.push('/events/new')}
-          />
+          <>
+            <EmptyState
+              icon="calendar-outline"
+              title="Chưa có dịp nào sắp tới"
+              description={
+                profile.serverUserId === null
+                  ? 'Thêm sinh nhật hoặc ngày kỷ niệm đầu tiên. GiftMate sẽ nhắc bạn đúng ngày.'
+                  : 'Thêm sinh nhật hoặc ngày kỷ niệm đầu tiên. GiftMate sẽ nhắc bạn từ 2 tuần trước.'
+              }
+              actionTitle="Thêm sự kiện đầu tiên"
+              onAction={() => router.push('/events/new')}
+            />
+            <QuickStartCard data={data} isGuest={profile.serverUserId === null} />
+          </>
         )}
 
         {!isGuest ? <BudgetCard data={data} /> : null}
@@ -337,12 +497,19 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   progress: { gap: spacing.sm },
+  nextActions: { flexDirection: 'row', gap: spacing.sm },
+  nextActionMain: { flex: 2 },
+  nextActionSide: { flex: 1 },
   progressLabels: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   progressValue: { fontFamily: fonts.semiBold, fontSize: fontSize.sm, color: colors.text },
   sectionCard: { padding: spacing.md, gap: spacing.sm + 4 },
   task: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   taskText: { flex: 1, gap: 2 },
   taskTitle: { fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.text },
+  taskTitleDone: { textDecorationLine: 'line-through', color: colors.textMuted },
+  taskTextFlex: { flex: 1 },
+  taskMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  undo: { fontFamily: fonts.semiBold, fontSize: fontSize.sm, color: colors.primary },
   list: { gap: spacing.sm },
   fabWrap: { position: 'absolute', right: spacing.screen, bottom: spacing.md },
   fab: {

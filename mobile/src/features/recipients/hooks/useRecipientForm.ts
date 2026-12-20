@@ -109,6 +109,7 @@ export function useRecipientForm(recipientId?: string): RecipientFormState {
         };
         originalValues.current = loaded;
         setValues(loaded);
+        setErrors(detail.birthError ? { birth: detail.birthError } : {});
         setStatus('ready');
       } catch {
         if (isCurrent) setStatus('error');

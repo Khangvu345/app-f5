@@ -28,11 +28,15 @@ import { ApiError, toApiError } from '@/utils/api-error';
 import { tokenExpiry } from '@/utils/token-expiry';
 
 type AuthStatus = 'loading' | 'authenticated' | 'guest' | 'locked' | 'error';
+/** 'user': người dùng tự đăng xuất hoặc xóa tài khoản. 'expired': phiên hết hạn hoặc bị thu hồi. */
+export type SignOutReason = 'user' | 'expired';
 interface AuthState {
   status: AuthStatus;
   user: User | null;
   profile: LocalProfile | null;
   pendingLink: boolean;
+  /** Lý do vừa đóng phiên, gửi cùng lúc với trạng thái cuối (guest/locked). Hook reset onboarding đọc rồi xóa. */
+  signOutReason?: SignOutReason;
   hydrate: () => Promise<void>;
   login: (payload: LoginPayload) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
@@ -167,7 +171,11 @@ export const useAuthStore = create<AuthState>((set, get) => {
     );
   };
 
-  const closeSession = async (current: number, isAdmin = get().user?.role === 'ADMIN') => {
+  const closeSession = async (
+    current: number,
+    isAdmin = get().user?.role === 'ADMIN',
+    reason: SignOutReason = 'expired',
+  ) => {
     if (current !== generation) return;
     const next = ++generation;
     shouldClearSession = true;
@@ -178,12 +186,18 @@ export const useAuthStore = create<AuthState>((set, get) => {
       if (next !== generation) return;
       shouldClearSession = false;
       if (isAdmin) {
-        set({ status: 'locked', user: null, profile: null, pendingLink: false });
+        set({
+          status: 'locked',
+          user: null,
+          profile: null,
+          pendingLink: false,
+          signOutReason: reason,
+        });
         return;
       }
       const profile = await openGuestProfile();
       if (next === generation) {
-        set({ status: 'guest', user: null, profile, pendingLink: false });
+        set({ status: 'guest', user: null, profile, pendingLink: false, signOutReason: reason });
       }
     } catch (error) {
       if (next === generation) set({ status: 'error', user: null, profile: null });
@@ -578,14 +592,14 @@ export const useAuthStore = create<AuthState>((set, get) => {
       const owner =
         user && expectedOwner.includes(':') ? await accountKey(user.id, user.email) : user?.id;
       if (shouldClearSession || owner === expectedOwner) {
-        await closeSession(current);
+        await closeSession(current, undefined, 'user');
       }
     },
     logout: async () => {
       const current = generation;
       const pending = refreshFlight?.credentials.generation === current ? refreshFlight : undefined;
       const stored = withStorage(() => sessionStorage.get());
-      const closing = closeSession(current);
+      const closing = closeSession(current, undefined, 'user');
       const revoking = async () => {
         const session = await stored;
         if (!session?.refreshToken) return;

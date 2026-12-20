@@ -34,7 +34,9 @@ function subtitleOf(detail: RecipientDetail): string {
   if (detail.age !== null) parts.push(detail.age + ' tuổi');
   if (detail.gender) parts.push(detail.gender);
   if (detail.occupations?.length) parts.push(detail.occupations.join(', '));
-  if (detail.birthDay !== null && detail.birthMonth !== null) {
+  if (detail.birthError) {
+    parts.push('Hãy sửa ngày sinh không hợp lệ');
+  } else if (detail.birthDay !== null && detail.birthMonth !== null) {
     const base = `Sinh nhật ${detail.birthDay}/${detail.birthMonth}`;
     parts.push(
       detail.birthYear === null ? `${base} (không lưu năm)` : `${base}/${detail.birthYear}`,

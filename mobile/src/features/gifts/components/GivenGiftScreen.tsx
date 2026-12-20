@@ -1,6 +1,6 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { confirmDuplicates } from '@/components/gifts/gift-controls';
 import {
@@ -180,10 +180,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
   return (
     <Screen isFlush edges={['left', 'right', 'bottom']}>
       <Header variant="bar" title="Ghi nhận quà" leftLabel="Huỷ" />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={styles.flex}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {gift ? (
             <Card style={styles.summary}>
@@ -304,7 +301,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
         <View style={styles.footer}>
           <Button title={saveTitle} onPress={() => void handleSave()} loading={isSaving} />
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }

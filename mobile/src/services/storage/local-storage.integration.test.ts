@@ -114,6 +114,7 @@ jest.mock('expo-crypto', () => ({
 }));
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 jest.mock('expo', () => ({ isRunningInExpoGo: () => false }));
+jest.mock('expo-secure-store', () => ({ deleteItemAsync: jest.fn(async () => undefined) }));
 jest.mock('expo-notifications', () => ({ AndroidImportance: { DEFAULT: 3 } }));
 jest.mock('expo-file-system', () => ({
   File: class {
@@ -232,6 +233,49 @@ const recipient = (id: string) => ({
 });
 const id = (n: number) => String(n);
 
+test('future birthdays never consume a trial or overwrite a saved birthday, and old errors can be corrected', async () => {
+  const guest = await openGuestProfile();
+  const values = {
+    name: 'Mai',
+    relationship: null,
+    ageGroup: null,
+    birthDay: '02',
+    birthMonth: '03',
+    birthYear: '3000',
+    likes: [],
+    avoids: [],
+    notes: '',
+  };
+  await expect(createRecipient(guest, values, 'birth')).rejects.toThrow(/Năm sinh/);
+  expect((await getTrialUsage()).recipient).toBe(0);
+  expect(await listRecipientItems(guest)).toEqual([]);
+  const valid = { ...values, birthYear: '2000' };
+  expect(await createRecipient(guest, valid, 'birth')).toBe('created');
+  await expect(updateRecipient(guest, '1', values, '[2,3,2000]')).rejects.toThrow();
+  expect((await getRecipientDetail(guest, '1'))?.birthYear).toBe(2000);
+
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, guest.dbName));
+  try {
+    db.exec('UPDATE recipients SET birth_year=3000 WHERE local_id=1');
+  } finally {
+    db.close();
+  }
+  expect(await getRecipientDetail(guest, '1')).toMatchObject({
+    birthYear: 3000,
+    birthError: expect.stringMatching(/Năm sinh/),
+    age: null,
+    nextOccasion: null,
+  });
+  expect((await listRecipientItems(guest))[0].nextOccasion).toBeNull();
+  await updateRecipient(guest, '1', valid, '[2,3,3000]');
+  expect(await getRecipientDetail(guest, '1')).toMatchObject({
+    birthYear: 2000,
+    birthError: null,
+    age: expect.any(Number),
+  });
+  expect((await getTrialUsage()).recipient).toBe(1);
+});
+
 test('UC-15 lưu kết quả đúng người, gộp một lần, xác nhận mâu thuẫn và giữ nguyên thực chi', async () => {
   const a = await linkGuestProfile('718');
   mockAiProfile = a;
@@ -286,6 +330,10 @@ test('UC-15 lưu kết quả đúng người, gộp một lần, xác nhận mâ
       maximum: '500000',
     };
     const dest = { recipientId: '1', occasion: 'Sinh nhật', occurrenceId: null };
+    await expect(
+      rememberResult(session, dest, { ...draft, proposedBirth: '01/01/3000' }, result, () => true),
+    ).rejects.toThrow(/Năm sinh/);
+    expect(await proposals(a, '1')).toEqual([]);
     await expect(rememberResult(session, dest, draft, result, () => false)).rejects.toThrow();
     for (const status of ['EMPTY', 'FAILED'] as const) {
       await rememberResult(
@@ -1536,6 +1584,22 @@ test('reminders charge on first OS acceptance, recover a pending result and canc
   await refreshEventReminders(profile, f.event_id, { now, scheduler });
   expect([...os.values()]).toEqual(['2026-12-20T02:00:00.000Z']);
   expect((await getTrialUsage()).reminder).toBe(1);
+
+  // Xong hết việc chuẩn bị của lần diễn ra thì hủy nhắc; bỏ đánh dấu thì đặt lại, không tính thêm lượt.
+  const tasks = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  tasks.exec(`INSERT INTO occurrence_tasks(occurrence_id,title,completed_at)
+    SELECT local_id,'Mua quà','2026-12-01T00:00:00.000Z' FROM event_occurrences
+    WHERE event_id='${f.event_id}' AND local_date='2026-12-27' AND deleted_at IS NULL`);
+  tasks.close();
+  await refreshEventReminders(profile, f.event_id, { now, scheduler });
+  expect(os.size).toBe(0);
+  const reopen = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  reopen.exec("UPDATE occurrence_tasks SET completed_at = NULL WHERE title = 'Mua quà'");
+  reopen.close();
+  await refreshEventReminders(profile, f.event_id, { now, scheduler });
+  expect([...os.values()]).toEqual(['2026-12-20T02:00:00.000Z']);
+  expect((await getTrialUsage()).reminder).toBe(1);
+
   await deleteEvent(profile, f.event_id, 'THIS', f.occurrence_id);
   await refreshEventReminders(profile, f.event_id, { now, scheduler });
   expect(os.size).toBe(0);
@@ -1642,6 +1706,13 @@ test('account export scopes settings and data to one owner and preserves 64-bit 
     currency: 'JPY',
     notificationPrivacy: false,
   });
+  expect((await readLocalAccountSettings(accountA)).timezone).toBe('Asia/Tokyo');
+  expect((await readLocalAccountSettings(accountA)).notificationPrivacy).toBe(false);
+
+  expect((await readLocalAccountSettings(accountB)).timezone).toBe('Asia/Ho_Chi_Minh');
+  expect((await readLocalAccountSettings(accountB)).notificationPrivacy).toBe(true);
+
+  expect((await readLocalAccountSettings(accountA)).timezone).toBe('Asia/Tokyo');
 
   const exportedA = await exportLocalProfile(accountA);
   expect(exportedA.settings).toEqual({

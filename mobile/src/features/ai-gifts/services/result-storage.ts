@@ -79,9 +79,9 @@ export function resultDestination(person: RecipientDetail, draft: GiftDraft): De
 
 export function birthParts(value: string) {
   const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value.trim());
-  if (!match || parseBirth(match[1], match[2], match[3]).error) {
-    throw new Error('Nhập ngày sinh hợp lệ theo dd/mm/yyyy.');
-  }
+  if (!match) throw new Error('Nhập ngày sinh hợp lệ theo dd/mm/yyyy.');
+  const { error } = parseBirth(match[1], match[2], match[3]);
+  if (error) throw new Error(error);
   return [Number(match[1]), Number(match[2]), Number(match[3])] as const;
 }
 

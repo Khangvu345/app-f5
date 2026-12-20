@@ -17,11 +17,14 @@ import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
 function SummaryCard({ data }: { data: StatisticsData }) {
   const spent = formatMoney(0, data.actualSpendX100);
-  const budget = data.budgetAmountX100 ? formatMoney(0, data.budgetAmountX100) : 'Chưa đặt';
+  const hasBudget = data.budgetAmountX100 !== null;
+  const budget = hasBudget ? formatMoney(0, data.budgetAmountX100) : 'Chưa đặt';
   const spentValue = BigInt(data.actualSpendX100);
-  const budgetValue = data.budgetAmountX100 ? BigInt(data.budgetAmountX100) : 0n;
-  const percent = budgetValue > 0n ? Number((spentValue * 100n) / budgetValue) : 0;
-  const actualWidth = Math.min(Math.max(percent, 0), 100);
+  const budgetValue = data.budgetAmountX100 !== null ? BigInt(data.budgetAmountX100) : 0n;
+  const percent = data.percent;
+  const percentLabel =
+    percent === null ? '—' : `${percent.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%`;
+  const actualWidth = Math.min(Math.max(percent ?? 0, 0), 100);
   const forecastValue = BigInt(data.forecastSpendX100);
   const forecast = data.forecastSpendX100;
   const remaining =
@@ -47,7 +50,7 @@ function SummaryCard({ data }: { data: StatisticsData }) {
       <View style={styles.legendRow}>
         <View style={styles.legendItem}>
           <View style={styles.legendDot} />
-          <Text style={styles.muted}>Thực tế {percent}%</Text>
+          <Text style={styles.muted}>Thực tế {percentLabel}</Text>
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.legendDot, styles.forecastDot]} />

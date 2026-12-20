@@ -23,6 +23,15 @@ import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 import type { BudgetSummary } from '@/types/budget';
 
+function isValidTimeZone(timezone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('vi-VN', { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const DEFAULT_SETTINGS: LocalAccountSettings = {
   timezone: 'Asia/Ho_Chi_Minh',
   language: 'vi',
@@ -44,8 +53,7 @@ export default function AccountSettingsScreen() {
   const [isLoading, setLoading] = useState(true);
   const [isSaving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const initialRemindersEnabled = useRef(true);
-  const initialNotificationPrivacy = useRef(true);
+  const initialTimezone = useRef(DEFAULT_SETTINGS.timezone);
 
   const load = useCallback(
     async (isActive: () => boolean = () => true) => {
@@ -75,8 +83,7 @@ export default function AccountSettingsScreen() {
         if (!isActive()) return;
 
         setSettings(savedSettings);
-        initialRemindersEnabled.current = savedSettings.remindersEnabled;
-        initialNotificationPrivacy.current = savedSettings.notificationPrivacy;
+        initialTimezone.current = savedSettings.timezone;
         setBudget(budgetSummary);
       } catch {
         if (isActive()) {
@@ -104,10 +111,20 @@ export default function AccountSettingsScreen() {
   };
 
   const save = async () => {
-    if (!profile || !user || profile.serverUserId !== user.id) return;
+    if (!profile || !user || profile.serverUserId !== user.id || isSaving) return;
 
     const reminderTime = settings.reminderTime.trim();
+    const timezone = settings.timezone.trim();
     const currency = settings.currency.trim().toUpperCase();
+
+    if (!isValidTimeZone(timezone)) {
+      setSettings((current) => ({
+        ...current,
+        timezone: initialTimezone.current,
+      }));
+      setError('Mã múi giờ không hợp lệ. Vui lòng kiểm tra và thử lại.');
+      return;
+    }
 
     if (!isValidReminderTime(reminderTime)) {
       setError('Giờ nhắc phải theo định dạng 24 giờ, ví dụ 08:00.');
@@ -122,41 +139,69 @@ export default function AccountSettingsScreen() {
     setSaving(true);
     setError(null);
 
+    let persistedSettings: LocalAccountSettings | null = null;
+
     try {
-      const persistedSettings = await readLocalAccountSettings(profile);
+      persistedSettings = await readLocalAccountSettings(profile);
 
       await saveLocalAccountSettings(profile, {
-        timezone: settings.timezone,
+        ...persistedSettings,
+        timezone,
         language: settings.language,
         currency,
         reminderTime,
         notificationPrivacy: settings.notificationPrivacy,
       });
 
-      const shouldSyncReminders =
-        settings.remindersEnabled !== initialRemindersEnabled.current ||
-        settings.remindersEnabled !== persistedSettings.remindersEnabled;
+      const shouldSyncReminders = settings.remindersEnabled !== persistedSettings.remindersEnabled;
+
+      const shouldSyncPrivacy =
+        settings.notificationPrivacy !== persistedSettings.notificationPrivacy;
 
       if (shouldSyncReminders) {
         await setProfileRemindersEnabled(profile, settings.remindersEnabled);
-      } else {
-        const shouldSyncPrivacy =
-          settings.notificationPrivacy !== initialNotificationPrivacy.current ||
-          settings.notificationPrivacy !== persistedSettings.notificationPrivacy;
-
-        if (shouldSyncPrivacy) {
-          await refreshProfileReminderPrivacy(profile, settings.notificationPrivacy);
-        }
       }
 
-      initialRemindersEnabled.current = settings.remindersEnabled;
-      initialNotificationPrivacy.current = settings.notificationPrivacy;
+      if (shouldSyncPrivacy) {
+        await refreshProfileReminderPrivacy(profile, settings.notificationPrivacy);
+      }
 
-      setSettings((current) => ({ ...current, currency }));
+      initialTimezone.current = timezone;
+
+      setSettings((current) => ({
+        ...current,
+        timezone,
+        currency,
+      }));
 
       Alert.alert('Cài đặt tài khoản', 'Đã lưu cài đặt của bạn.');
     } catch {
-      setError('Không lưu hoặc chưa đồng bộ được lịch nhắc. Vui lòng thử lại khi có thể.');
+      if (persistedSettings) {
+        try {
+          await saveLocalAccountSettings(profile, persistedSettings);
+        } catch {
+          setError('Không thể khôi phục cài đặt cũ. Vui lòng tải lại màn hình và kiểm tra.');
+          setSaving(false);
+          return;
+        }
+
+        try {
+          await setProfileRemindersEnabled(profile, persistedSettings.remindersEnabled);
+
+          await refreshProfileReminderPrivacy(profile, persistedSettings.notificationPrivacy);
+        } catch {
+          setError(
+            'Đã khôi phục cài đặt cũ nhưng chưa đồng bộ được lịch nhắc. Vui lòng kiểm tra lại.',
+          );
+          setSaving(false);
+          return;
+        }
+
+        setSettings(persistedSettings);
+        initialTimezone.current = persistedSettings.timezone;
+      }
+
+      setError('Không lưu hoặc đồng bộ được cài đặt. Đã khôi phục trạng thái trước đó.');
     } finally {
       setSaving(false);
     }
@@ -249,9 +294,18 @@ export default function AccountSettingsScreen() {
             <Text style={styles.value}>{languageLabel}</Text>
           </View>
 
-          <View style={styles.infoField}>
+          <View style={styles.field}>
             <Text style={styles.label}>Múi giờ</Text>
-            <Text style={styles.value}>{timezoneLabel}</Text>
+            <TextInput
+              accessibilityLabel="Múi giờ"
+              value={settings.timezone}
+              onChangeText={(value) => update('timezone', value)}
+              placeholder="Asia/Ho_Chi_Minh"
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={styles.input}
+            />
+            <Text style={styles.description}>{timezoneLabel}</Text>
           </View>
 
           <View style={styles.field}>

@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Alert, Modal, ScrollView, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
@@ -226,166 +234,168 @@ export function ResultViewer({ items, destination, onClose, title, openDetail = 
   return (
     <Modal visible onRequestClose={close} animationType="slide">
       <SafeAreaView style={{ flex: 1 }}>
-        <View style={{ padding: 12, gap: 8 }}>
-          <Text accessibilityRole="header">
-            {choosing
-              ? 'Chọn nơi lưu'
-              : feedback
-                ? 'Phản hồi'
-                : detail
-                  ? 'Chi tiết sản phẩm'
-                  : title}
-          </Text>
-          <Button
-            title={choosing || feedback || detail ? 'Quay lại' : 'Đóng kết quả'}
-            variant="secondary"
-            onPress={close}
-            disabled={isBusy}
-          />
-          {error ? <Text accessibilityRole="alert">{error}</Text> : null}
-        </View>
-        {choosing ? (
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 8 }}>
-            <Text>Chọn người nhận và dịp cho ý tưởng này.</Text>
-            {people.map((item) => (
-              <Button
-                key={item.id}
-                title={(person?.id === item.id ? '✓ ' : '') + item.name}
-                variant="secondary"
-                onPress={() => {
-                  setPerson(item);
-                  setChoices([]);
-                  setSelectedHistory(undefined);
-                  setOccurrenceId(null);
-                  setOccasion('');
-                }}
-              />
-            ))}
-            {person?.nextOccasion ? (
-              <Button
-                title={person.nextOccasion.label}
-                variant="secondary"
-                onPress={() => {
-                  setOccasion(person.nextOccasion!.label);
-                  setOccurrenceId(person.nextOccasion!.occurrenceId ?? null);
-                }}
-              />
-            ) : null}
-            {person &&
-              choices
-                .filter((c) =>
-                  person.nextOccasion?.occurrenceId
-                    ? c.occurrenceId !== person.nextOccasion.occurrenceId
-                    : c.occasion !== person.nextOccasion?.label || c.occurrenceId !== null,
-                )
-                .map((c) => (
-                  <Button
-                    key={c.occurrenceId ?? c.occasion}
-                    title={c.occasion}
-                    variant="secondary"
-                    onPress={() => {
-                      setOccasion(c.occasion);
-                      setOccurrenceId(c.occurrenceId);
-                    }}
-                  />
-                ))}
-            <TextInput
-              accessibilityLabel="Dịp lưu ý tưởng"
-              placeholder="Dịp tặng quà"
-              value={occasion}
-              onChangeText={(text) => {
-                setOccasion(text);
-                setOccurrenceId(null);
-              }}
-            />
-            {selectedHistory && isGiven(selectedHistory, choosing) ? (
-              <Text>Đã tặng người nhận món này.</Text>
-            ) : null}
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+          <View style={{ padding: 12, gap: 8 }}>
+            <Text accessibilityRole="header">
+              {choosing
+                ? 'Chọn nơi lưu'
+                : feedback
+                  ? 'Phản hồi'
+                  : detail
+                    ? 'Chi tiết sản phẩm'
+                    : title}
+            </Text>
             <Button
-              title="Lưu vào người và dịp đã chọn"
-              disabled={!person || !occasion.trim() || isBusy}
-              onPress={() =>
-                void act(async () => {
-                  if (!person) return;
-                  const d = {
-                    recipientId: person.id,
-                    occasion: occasion.trim(),
-                    occurrenceId,
-                  };
-                  await saveIdea(session, d, choosing);
-                  setOverrides((v) => ({ ...v, [choosing.suggestionId]: d }));
-                  setChoosing(undefined);
-                })
-              }
+              title={choosing || feedback || detail ? 'Quay lại' : 'Đóng kết quả'}
+              variant="secondary"
+              onPress={close}
+              disabled={isBusy}
             />
-          </ScrollView>
-        ) : feedback ? (
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 8 }}>
-            <Text>Đã ẩn {feedback.title}. Bạn có thể hoàn tác hoặc gửi phản hồi.</Text>
-            <Button title="Hoàn tác" disabled={isBusy} onPress={close} />
-            {(
-              [
-                ['Quá đắt', 'TOO_EXPENSIVE'],
-                ['Đã tặng', 'ALREADY_GIVEN'],
-                ['Không hợp sở thích', 'NOT_MATCHING_INTERESTS'],
-                ['Không hợp dịp', 'NOT_MATCHING_OCCASION'],
-                ['Khác', 'OTHER'],
-                ['Bỏ qua lý do', undefined],
-              ] as const
-            ).map(([label, reason]) => (
+            {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+          </View>
+          {choosing ? (
+            <ScrollView contentContainerStyle={{ padding: 16, gap: 8 }}>
+              <Text>Chọn người nhận và dịp cho ý tưởng này.</Text>
+              {people.map((item) => (
+                <Button
+                  key={item.id}
+                  title={(person?.id === item.id ? '✓ ' : '') + item.name}
+                  variant="secondary"
+                  onPress={() => {
+                    setPerson(item);
+                    setChoices([]);
+                    setSelectedHistory(undefined);
+                    setOccurrenceId(null);
+                    setOccasion('');
+                  }}
+                />
+              ))}
+              {person?.nextOccasion ? (
+                <Button
+                  title={person.nextOccasion.label}
+                  variant="secondary"
+                  onPress={() => {
+                    setOccasion(person.nextOccasion!.label);
+                    setOccurrenceId(person.nextOccasion!.occurrenceId ?? null);
+                  }}
+                />
+              ) : null}
+              {person &&
+                choices
+                  .filter((c) =>
+                    person.nextOccasion?.occurrenceId
+                      ? c.occurrenceId !== person.nextOccasion.occurrenceId
+                      : c.occasion !== person.nextOccasion?.label || c.occurrenceId !== null,
+                  )
+                  .map((c) => (
+                    <Button
+                      key={c.occurrenceId ?? c.occasion}
+                      title={c.occasion}
+                      variant="secondary"
+                      onPress={() => {
+                        setOccasion(c.occasion);
+                        setOccurrenceId(c.occurrenceId);
+                      }}
+                    />
+                  ))}
+              <TextInput
+                accessibilityLabel="Dịp lưu ý tưởng"
+                placeholder="Dịp tặng quà"
+                value={occasion}
+                onChangeText={(text) => {
+                  setOccasion(text);
+                  setOccurrenceId(null);
+                }}
+              />
+              {selectedHistory && isGiven(selectedHistory, choosing) ? (
+                <Text>Đã tặng người nhận món này.</Text>
+              ) : null}
               <Button
-                key={label}
-                title={label}
-                variant="secondary"
-                disabled={isBusy}
+                title="Lưu vào người và dịp đã chọn"
+                disabled={!person || !occasion.trim() || isBusy}
                 onPress={() =>
                   void act(async () => {
-                    await sendFeedback(session, feedback.suggestionId, reason);
-                    await rememberFeedback(session, feedback);
-                    setSubmitted((ids) => [...(ids ?? []), feedback.suggestionId]);
-                    setFeedback(undefined);
+                    if (!person) return;
+                    const d = {
+                      recipientId: person.id,
+                      occasion: occasion.trim(),
+                      occurrenceId,
+                    };
+                    await saveIdea(session, d, choosing);
+                    setOverrides((v) => ({ ...v, [choosing.suggestionId]: d }));
+                    setChoosing(undefined);
                   })
                 }
               />
-            ))}
-          </ScrollView>
-        ) : detail ? (
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-            <SourceProductCard product={detail} />
-            <Text>
-              Mã sản phẩm {detail.productId} · Phiên bản {detail.productVersion}
-            </Text>
-            {actions(detail)}
-          </ScrollView>
-        ) : !submitted ? (
-          <Text>Đang tải kết quả…</Text>
-        ) : items.every(
-            (p) => submitted.includes(p.suggestionId) || hidden.includes(p.suggestionId),
-          ) ? (
-          <Text>Đã ẩn các gợi ý trong danh sách này.</Text>
-        ) : (
-          <ViewableProducts
-            key={dest?.recipientId ?? 'unassigned'}
-            items={items.filter(
-              (p) => !hidden.includes(p.suggestionId) && !submitted.includes(p.suggestionId),
-            )}
-            record={async (p) => {
-              if (dest) await seeCard(session, dest, p);
-            }}
-            render={(p) => (
-              <View style={{ gap: 8 }}>
-                <SourceProductCard product={p} />
-                {history && isGiven(history, p) ? (
-                  <Text>Đã tặng người nhận món này.</Text>
-                ) : history?.seen.has(p.productId) ? (
-                  <Text>Người nhận này đã có món trên trong lịch sử xem.</Text>
-                ) : null}
-                <Button title="Xem chi tiết" variant="secondary" onPress={() => setDetail(p)} />
-                {actions(p)}
-              </View>
-            )}
-          />
-        )}
+            </ScrollView>
+          ) : feedback ? (
+            <ScrollView contentContainerStyle={{ padding: 16, gap: 8 }}>
+              <Text>Đã ẩn {feedback.title}. Bạn có thể hoàn tác hoặc gửi phản hồi.</Text>
+              <Button title="Hoàn tác" disabled={isBusy} onPress={close} />
+              {(
+                [
+                  ['Quá đắt', 'TOO_EXPENSIVE'],
+                  ['Đã tặng', 'ALREADY_GIVEN'],
+                  ['Không hợp sở thích', 'NOT_MATCHING_INTERESTS'],
+                  ['Không hợp dịp', 'NOT_MATCHING_OCCASION'],
+                  ['Khác', 'OTHER'],
+                  ['Bỏ qua lý do', undefined],
+                ] as const
+              ).map(([label, reason]) => (
+                <Button
+                  key={label}
+                  title={label}
+                  variant="secondary"
+                  disabled={isBusy}
+                  onPress={() =>
+                    void act(async () => {
+                      await sendFeedback(session, feedback.suggestionId, reason);
+                      await rememberFeedback(session, feedback);
+                      setSubmitted((ids) => [...(ids ?? []), feedback.suggestionId]);
+                      setFeedback(undefined);
+                    })
+                  }
+                />
+              ))}
+            </ScrollView>
+          ) : detail ? (
+            <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+              <SourceProductCard product={detail} />
+              <Text>
+                Mã sản phẩm {detail.productId} · Phiên bản {detail.productVersion}
+              </Text>
+              {actions(detail)}
+            </ScrollView>
+          ) : !submitted ? (
+            <Text>Đang tải kết quả…</Text>
+          ) : items.every(
+              (p) => submitted.includes(p.suggestionId) || hidden.includes(p.suggestionId),
+            ) ? (
+            <Text>Đã ẩn các gợi ý trong danh sách này.</Text>
+          ) : (
+            <ViewableProducts
+              key={dest?.recipientId ?? 'unassigned'}
+              items={items.filter(
+                (p) => !hidden.includes(p.suggestionId) && !submitted.includes(p.suggestionId),
+              )}
+              record={async (p) => {
+                if (dest) await seeCard(session, dest, p);
+              }}
+              render={(p, index) => (
+                <View style={{ gap: 8 }}>
+                  <SourceProductCard product={p} number={index + 1} />
+                  {history && isGiven(history, p) ? (
+                    <Text>Đã tặng người nhận món này.</Text>
+                  ) : history?.seen.has(p.productId) ? (
+                    <Text>Người nhận này đã có món trên trong lịch sử xem.</Text>
+                  ) : null}
+                  <Button title="Xem chi tiết" variant="secondary" onPress={() => setDetail(p)} />
+                  {actions(p)}
+                </View>
+              )}
+            />
+          )}
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );

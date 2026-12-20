@@ -52,6 +52,7 @@ class OpenApiContractTest {
                 var operation = at(PATHS, path, method);
                 if (List.of().equals(operation.get("security"))) {
                     assertThat(path).isIn("/auth/register", "/auth/login", "/auth/oauth/google/config",
+                            "/auth/forgot-password", "/auth/reset-password",
                             "/auth/oauth/{provider}", "/auth/refresh", "/users/deletion-status");
                     continue;
                 }

@@ -3,6 +3,15 @@ import type { AuthResponse, LoginPayload, RegisterPayload, User } from '@/types/
 import { apiClient } from './client';
 
 export const authApi = {
+  requestPasswordReset: async (email: string) => {
+    await apiClient.post('/auth/forgot-password', { email }, { skipSession: true });
+  },
+
+  resetPassword: async (email: string, code: string, newPassword: string) => {
+    const payload = { email, code, newPassword };
+    await apiClient.post('/auth/reset-password', payload, { skipSession: true });
+  },
+
   login: async (payload: LoginPayload) =>
     (await apiClient.post<AuthResponse>('/auth/login', payload, { skipSession: true })).data,
 

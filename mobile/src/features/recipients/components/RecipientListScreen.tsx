@@ -15,6 +15,7 @@ import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 import { filterRecipients, useRecipientsStore } from '../store/recipients.store';
 import { RELATIONSHIP_LABELS, RELATIONSHIPS } from '../types/recipients.types';
 
+import { DraftRecipientBanner } from './DraftRecipientBanner';
 import { RecipientRow } from './RecipientRow';
 
 export function RecipientListScreen() {
@@ -84,6 +85,7 @@ export function RecipientListScreen() {
         actionLabel="Thêm người nhận"
         onActionPress={() => router.push('/recipients/new')}
       />
+      <DraftRecipientBanner />
       <View style={styles.search}>
         <Icon name="search-outline" size={20} color={colors.textMuted} />
         <TextInput

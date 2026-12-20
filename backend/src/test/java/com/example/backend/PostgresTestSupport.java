@@ -42,11 +42,20 @@ public abstract class PostgresTestSupport {
         JdbcTemplate admin = jdbc("postgres");
         admin.execute("CREATE DATABASE " + database);
         try {
-            if (!history.equals("fresh")) {
+            if (history.equals("cloud-v14")) {
+                Flyway.configure().dataSource(baseUrl + database, "postgres", password)
+                        .locations("classpath:db/migration", "classpath:db/mobile-cloud")
+                        .target("14").load().migrate();
+                jdbc(database).update("""
+                        INSERT INTO users (email, full_name, password_hash)
+                        VALUES ('existing@example.invalid', 'Existing', 'existing-hash')
+                        """);
+            } else if (!history.equals("fresh")) {
                 seedExistingAccount(database, history);
             }
             try (var app = new SpringApplicationBuilder(BackendApplication.class).sources(testConfig).profiles(profiles).run(
                     "--app.oauth.google-client-id=" + GoogleTestKeys.CLIENT_ID,
+                    "--app.resend.api-key=", "--app.resend.from=",
                     "--server.port=0", "--spring.datasource.url=" + baseUrl + database,
                     "--spring.datasource.username=postgres", "--spring.datasource.password=" + password,
                     "--app.jwt.secret=giftmate-integration-test-signing-secret")) {

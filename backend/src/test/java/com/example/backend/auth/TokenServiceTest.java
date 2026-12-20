@@ -26,7 +26,7 @@ class TokenServiceTest {
         TokenService service = new TokenService(new NimbusJwtEncoder(new ImmutableSecret<>(key)), properties);
 
         Long userId = 1L;
-        String token = service.generateAccessToken(userId, "user@example.com");
+        String token = service.generateAccessToken(userId, "user@example.com", 0);
 
         Jwt jwt = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build().decode(token);
         assertEquals(userId.toString(), jwt.getSubject());

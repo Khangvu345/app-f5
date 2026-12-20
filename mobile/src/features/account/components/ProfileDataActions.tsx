@@ -1,21 +1,16 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Alert, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
-import {
-  readLocalAccountSettings,
-  saveLocalAccountSettings,
-  type LocalAccountSettings,
-} from '@/services/storage/local-storage';
 import {
   exportAndShareAccount,
   hasPendingDeletion,
   recoverAccountDeletions,
   requestAccountDeletion,
 } from '@/store/account-actions';
-import { colors, fonts, fontSize, radius, spacing } from '@/theme';
+import { colors, fonts, fontSize, spacing } from '@/theme';
 import type { User } from '@/types/auth';
 import type { LocalProfile } from '@/types/local-storage';
 import { toApiError } from '@/utils/api-error';
@@ -28,15 +23,6 @@ interface Props {
 
 type Action = 'export' | 'delete' | 'check' | 'logout';
 
-const DEFAULT_SETTINGS: LocalAccountSettings = {
-  timezone: 'Asia/Ho_Chi_Minh',
-  language: 'vi',
-  currency: 'VND',
-  notificationPrivacy: true,
-  remindersEnabled: true,
-  reminderTime: '08:00',
-};
-
 export function ProfileDataActions({ profile, user, logout }: Props) {
   const owner = profile.ownerKey ?? user.id;
   const running = useRef(false);
@@ -45,10 +31,6 @@ export function ProfileDataActions({ profile, user, logout }: Props) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [password, setPassword] = useState('');
   const [isDeletionPending, setIsDeletionPending] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isLoadingSettings, setIsLoadingSettings] = useState(false);
-  const [isSavingSettings, setIsSavingSettings] = useState(false);
-  const [deviceSettings, setDeviceSettings] = useState<LocalAccountSettings>(DEFAULT_SETTINGS);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -88,42 +70,6 @@ export function ProfileDataActions({ profile, user, logout }: Props) {
     }
   }
 
-  async function openDeviceSettings() {
-    if (isSettingsOpen) {
-      setIsSettingsOpen(false);
-      return;
-    }
-
-    setIsSettingsOpen(true);
-    setIsLoadingSettings(true);
-    setError(null);
-    setNotice(null);
-
-    try {
-      const settings = await readLocalAccountSettings(profile);
-      setDeviceSettings(settings);
-    } catch (e) {
-      setError(toApiError(e).message);
-    } finally {
-      setIsLoadingSettings(false);
-    }
-  }
-
-  async function saveDeviceSettings() {
-    setIsSavingSettings(true);
-    setError(null);
-    setNotice(null);
-
-    try {
-      await saveLocalAccountSettings(profile, deviceSettings);
-      setNotice('Đã lưu tùy chọn trên thiết bị.');
-    } catch (e) {
-      setError(toApiError(e).message);
-    } finally {
-      setIsSavingSettings(false);
-    }
-  }
-
   function closeForm() {
     setIsConfirmingDelete(false);
     setPassword('');
@@ -155,69 +101,6 @@ export function ProfileDataActions({ profile, user, logout }: Props) {
 
   return (
     <View style={styles.actions}>
-      <Button
-        title="Tùy chọn trên thiết bị"
-        variant="secondary"
-        disabled={isBusy || isConfirmingDelete}
-        onPress={() => void openDeviceSettings()}
-      />
-
-      {isSettingsOpen ? (
-        <View style={styles.settings}>
-          {isLoadingSettings ? (
-            <Text style={styles.secondary}>Đang tải tùy chọn...</Text>
-          ) : (
-            <>
-              <View style={styles.field}>
-                <Text style={styles.label}>Múi giờ</Text>
-                <TextInput
-                  accessibilityLabel="Múi giờ"
-                  value={deviceSettings.timezone}
-                  onChangeText={(value) =>
-                    setDeviceSettings((current) => ({
-                      ...current,
-                      timezone: value,
-                    }))
-                  }
-                  style={styles.input}
-                  autoCapitalize="none"
-                />
-              </View>
-
-              <View style={styles.settingRow}>
-                <View style={styles.settingCopy}>
-                  <Text style={styles.label}>Chế độ riêng tư</Text>
-                  <Text style={styles.secondary}>
-                    Ẩn thông tin chi tiết trong thông báo trên màn hình khóa.
-                  </Text>
-                </View>
-                <Switch
-                  accessibilityLabel="Chế độ riêng tư thông báo"
-                  value={deviceSettings.notificationPrivacy}
-                  onValueChange={(value) =>
-                    setDeviceSettings((current) => ({
-                      ...current,
-                      notificationPrivacy: value,
-                    }))
-                  }
-                  trackColor={{
-                    false: colors.border,
-                    true: colors.primary,
-                  }}
-                />
-              </View>
-
-              <Button
-                title="Lưu tùy chọn"
-                onPress={() => void saveDeviceSettings()}
-                loading={isSavingSettings}
-                disabled={isSavingSettings}
-              />
-            </>
-          )}
-        </View>
-      ) : null}
-
       <Button
         title="Xuất dữ liệu JSON"
         variant="secondary"
@@ -320,43 +203,6 @@ export function ProfileDataActions({ profile, user, logout }: Props) {
 const styles = StyleSheet.create({
   actions: {
     gap: spacing.sm,
-  },
-  settings: {
-    gap: spacing.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-  },
-  field: {
-    gap: spacing.sm,
-  },
-  label: {
-    fontFamily: fonts.medium,
-    fontSize: fontSize.md,
-    color: colors.text,
-  },
-  input: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surface,
-    color: colors.text,
-    fontFamily: fonts.regular,
-    fontSize: fontSize.md,
-  },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  settingCopy: {
-    flex: 1,
-    gap: 4,
   },
   secondary: {
     fontFamily: fonts.regular,

@@ -7,7 +7,13 @@ import {
 } from '@/services/storage/local-storage';
 import type { LocalProfile, ReminderScheduler } from '@/types/local-storage';
 
-import { listReminderRules, saveReminderRules } from './reminders.api';
+import { buildReminderContent } from '../utils/reminderTime';
+
+import {
+  listReminderRules,
+  refreshProfileReminderPrivacy,
+  saveReminderRules,
+} from './reminders.api';
 
 jest.mock('@/services/storage/local-db', () => ({
   newOperationId: (prefix: string) => `${prefix}-test`,
@@ -19,8 +25,12 @@ jest.mock('@/services/storage/local-db', () => ({
 jest.mock('@/services/storage/local-storage', () => ({
   getTrialUsage: jest.fn(),
   PendingReminderConflictError: class extends Error {},
-  readLocalAccountSettings: async () => ({ notificationPrivacy: true }),
+  readLocalAccountSettings: jest.fn(async () => ({
+    notificationPrivacy: true,
+    remindersEnabled: true,
+  })),
   reconcileReminders: jest.fn(),
+  saveLocalAccountSettings: jest.fn(),
   scheduleReminder: jest.fn(),
   withActiveProfile: async (
     _profile: LocalProfile,
@@ -40,7 +50,7 @@ const mockedFirst = jest.mocked(queryFirst);
 const mockedSchedule = jest.mocked(scheduleReminder);
 
 beforeEach(() => {
-  jest.resetAllMocks();
+  jest.clearAllMocks();
   jest.mocked(reconcileReminders).mockResolvedValue(undefined);
   mockedFirst.mockResolvedValue({ title: 'Sinh nhật Mẹ', timezone: 'Asia/Ho_Chi_Minh' });
 });
@@ -206,5 +216,74 @@ describe('saveReminderRules', () => {
       { scheduler, now },
     );
     expect(result).toEqual({ outcome: 'permission-denied' });
+  });
+});
+
+describe('refreshProfileReminderPrivacy', () => {
+  it('hủy lịch cũ và đặt lại lịch với nội dung riêng tư mới', async () => {
+    mockedAll.mockReset();
+
+    const oldSchedule = {
+      occurrenceId: '9',
+      daysBefore: 7,
+      notificationId: 'old-notification',
+      scheduledAt: '2026-10-27T01:00:00.000Z',
+      pendingSnoozeId: null,
+      status: 'SCHEDULED',
+    };
+
+    mockedAll
+      .mockResolvedValueOnce([{ id: '1' }])
+      .mockResolvedValueOnce([{ id: '9', date: '2026-11-03' }])
+      .mockResolvedValueOnce([oldSchedule])
+      .mockResolvedValueOnce([oldSchedule]);
+
+    jest.mocked(scheduler.cancelScheduled).mockResolvedValue(true);
+    jest.mocked(scheduler.ensureScheduled).mockResolvedValue(true);
+
+    await refreshProfileReminderPrivacy(profile, true, {
+      scheduler,
+      now,
+    });
+
+    expect(scheduler.cancelScheduled).toHaveBeenCalledWith('old-notification');
+
+    expect(scheduler.ensureScheduled).toHaveBeenCalledWith('old-notification', {
+      eventId: '1',
+      daysBefore: 7,
+      fireAt: '2026-10-27T01:00:00.000Z',
+      ...buildReminderContent('Sinh nhật Mẹ', 7, true),
+    });
+  });
+
+  it('báo lỗi nếu không hủy được lịch thông báo cũ', async () => {
+    mockedAll.mockReset();
+
+    const oldSchedule = {
+      occurrenceId: '9',
+      daysBefore: 7,
+      notificationId: 'old-notification',
+      scheduledAt: '2026-10-27T01:00:00.000Z',
+      pendingSnoozeId: null,
+      status: 'SCHEDULED',
+    };
+
+    mockedAll
+      .mockResolvedValueOnce([{ id: '1' }])
+      .mockResolvedValueOnce([{ id: '9', date: '2026-11-03' }])
+      .mockResolvedValueOnce([oldSchedule])
+      .mockResolvedValueOnce([oldSchedule]);
+
+    jest.mocked(scheduler.cancelScheduled).mockResolvedValue(false);
+
+    await expect(
+      refreshProfileReminderPrivacy(profile, false, {
+        scheduler,
+        now,
+      }),
+    ).rejects.toThrow('Không thể đồng bộ chế độ riêng tư cho toàn bộ lịch nhắc');
+
+    expect(scheduler.cancelScheduled).toHaveBeenCalledWith('old-notification');
+    expect(scheduler.ensureScheduled).not.toHaveBeenCalled();
   });
 });

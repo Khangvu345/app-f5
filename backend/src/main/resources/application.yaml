@@ -32,6 +32,9 @@ management:
         include: health
 
 app:
+  resend:
+    api-key: ${RESEND_API_KEY:}
+    from: ${RESEND_FROM:}
   gift-ai:
     demo-catalog: ${GIFT_AI_DEMO_CATALOG:false}
     api-key: ${GEMINI_API_KEY:}

@@ -16,6 +16,14 @@ npm run android             # hoặc: npm start rồi mở bằng Expo Go
 
 Phiên bản thư viện đã được ghim theo Expo SDK 58. Khi nâng cấp SDK, dùng `npx expo install --fix` để căn chỉnh lại.
 
+## Build Android có ExpoSQLite
+
+Sau khi kéo thay đổi cấu hình native, chạy `npx expo prebuild --platform android` trong `mobile` rồi build và cài lại APK. Lưu riêng các chỉnh sửa thủ công trong `android/` trước khi tạo lại thư mục này. Khởi động lại Metro không cập nhật thư viện native trong APK đã cài.
+
+Với bản `expo-sqlite` của SDK 58 trong dự án, cấu hình Android đặt rõ `useSQLCipher: false` để Gradle biên dịch SQLite từ mã nguồn với chế độ SQLite mặc định. Kiểm tra `android/gradle.properties` có dòng `expo.sqlite.useSQLCipher=false`. Trên Windows, plugin `withShortCmakePaths` giới hạn độ dài đường dẫn tệp đối tượng của CMake để Ninja có thể build trong thư mục dự án dài.
+
+Để kiểm tra bản release, chạy `./gradlew :app:assembleRelease` trong `mobile/android` (Windows dùng `.\gradlew.bat :app:assembleRelease`). Mở APK trên máy thử khi không có Metro, lưu một người nhận có tên và đủ ngày, tháng, năm sinh, đóng hẳn rồi mở lại ứng dụng. Kiểm tra hồ sơ vẫn còn và log không có lỗi `Cannot find native module 'ExpoSQLite'`.
+
 ## Lệnh thường dùng
 
 | Lệnh                                        | Công dụng                                 |
@@ -71,7 +79,7 @@ Cả màn Đăng nhập và Tạo tài khoản đều có nút Google. Lần đ�
 
 1. Trong cùng dự án Google Cloud, tạo OAuth client loại **Web application** và **Android**. Nếu màn hình đồng ý còn ở chế độ thử nghiệm, thêm tài khoản thử theo cấu hình của dự án.
 2. Đặt `GOOGLE_CLIENT_ID` bằng mã **Web** ở `.env` gốc nếu dùng Docker Compose, hoặc `backend/.env` nếu chạy Gradle. Chạy lại backend, ví dụ `docker compose up -d --build backend` ở gốc. Mở `http://127.0.0.1:8080/api/v1/auth/oauth/google/config` trên máy tính. HTTP 200 phải trả đúng `webClientId`. Mã 503 báo thiếu hoặc sai định dạng. Không nhập client secret.
-3. Android cần Android SDK, JDK phù hợp với Gradle của Android và Platform Tools. Trong `mobile`, chạy `npm ci`. Nếu chưa có thư mục `android`, chạy `npx expo prebuild --platform android`. Từ `mobile/android` chạy `./gradlew :app:signingReport` hoặc `.\gradlew.bat :app:signingReport` trên Windows. Dùng SHA-1 của đúng biến thể đang cài, ví dụ `debug`, cùng package hiện tại `com.example.myapp` cho OAuth client **Android**. Nếu dùng bản phân phối có khóa ký khác, đăng ký đúng SHA-1 tương ứng. Không đổi package tùy tiện vì dữ liệu trên điện thoại gắn với bản cài.
+3. Android cần Android SDK, JDK phù hợp với Gradle của Android và Platform Tools. Trong `mobile`, chạy `npm ci`. Nếu chưa có thư mục `android`, chạy `npx expo prebuild --platform android`. Nếu đã tạo từ cấu hình cũ, kiểm tra lại `applicationId` của APK. Từ `mobile/android` chạy `./gradlew :app:signingReport` hoặc `.\gradlew.bat :app:signingReport` trên Windows. Dùng SHA-1 của đúng biến thể đang cài cùng package `com.giftmate.dev` cho OAuth client **Android**. Nếu dùng bản phân phối có khóa ký khác, đăng ký đúng SHA-1 tương ứng. Bản QA19 dùng `com.giftmate.qa19` và có kho dữ liệu riêng trên thiết bị.
 4. Có thể để trống `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. App lấy Web client ID công khai từ API khi bấm Google. Nếu đã đặt biến này, giá trị phải khớp backend. Kiểm tra và xóa giá trị cũ khi đổi dự án, rồi khởi động lại Metro.
 5. Cài bản native mới sau khi thay đổi plugin. Máy cần Google Play Services và Internet để xác thực. Trên iOS bản native còn cần `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` khớp bundle identifier để tạo URL scheme.
 

@@ -20,3 +20,11 @@ Module đặt, đổi và hủy thông báo cục bộ bằng `expo-notification
 
 - [Test API nhắc nhở](../../../../mobile/src/features/notifications/api/reminders.api.test.ts), [test bộ đặt lịch](../../../../mobile/src/features/notifications/api/notification.scheduler.test.ts) và [test tích hợp SQLite](../../../../mobile/src/services/storage/local-storage.integration.test.ts) kiểm tra đặt lịch giả lập, xử lý lượt chờ và đổi giờ.
 - Android với Expo Go đã lưu thành công và [bộ đếm Khách ghi nhận 1/3](../../../../docs/screenshots/gd1/luot-dung-thu.png). Ca nhận thông báo đến giờ, đổi hoặc hủy lịch trên thiết bị và các ca theo tài khoản còn theo dõi trong [issue #15](../../issues/15.md#tiếp-việc).
+
+## Đồng bộ quyền riêng tư và quyền hệ điều hành · 20/12/2026
+
+- Khi người dùng thay đổi chế độ riêng tư, module đồng bộ lại cả thông báo đã được lên lịch và thông báo tạo mới. Lịch cũ được hủy và đăng ký lại theo nội dung riêng tư hiện tại của hồ sơ. Việc đồng bộ không thay đổi các mốc `days_before`, ngày diễn ra hoặc thời điểm nhắc đã chọn.
+- Trước khi đăng ký lại, module kiểm tra `scheduledAt`. Lịch đã hết hạn hoặc có thời điểm không hợp lệ được hủy, chuyển trạng thái SQLite sang `CANCELLED` và xóa mã thông báo hệ điều hành tương ứng. Không đăng ký lại lịch đã hết hạn.
+- Khi đồng bộ nhiều lịch, lỗi ở một lịch không ngăn các lịch còn lại được xử lý. Các lỗi được tổng hợp và trả về cho bên gọi để không báo đồng bộ thành công khi vẫn còn lịch chưa xử lý.
+- Nếu hệ điều hành từ chối quyền thông báo (`permission-denied`), API nhắc nhở báo lỗi cho bên gọi. Giao diện cần thông báo người dùng bật quyền thông báo trong cài đặt thiết bị; không hiển thị trạng thái thành công khi lịch chưa được đăng ký.
+- Các hành vi trên được kiểm tra trong `reminders.api.test.ts`, gồm từ chối quyền, lịch hết hạn và tiếp tục đồng bộ các lịch khác khi một lịch gặp lỗi.

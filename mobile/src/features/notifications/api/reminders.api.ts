@@ -576,9 +576,15 @@ export async function refreshEventReminders(
 ): Promise<void> {
   const context = await makeContext(profile, eventId, options);
 
-  await serializeReminders(context, () =>
-    applyReminderRules(context, null, options.restoreScheduled),
-  );
+  await serializeReminders(context, async () => {
+    const result = await applyReminderRules(context, null, options.restoreScheduled);
+
+    if (result.outcome === 'permission-denied') {
+      throw new Error(
+        'Bạn chưa cấp quyền thông báo. Vui lòng bật quyền thông báo trong cài đặt thiết bị.',
+      );
+    }
+  });
 }
 
 export async function refreshProfileReminders(
@@ -637,10 +643,14 @@ export async function refreshProfileReminderPrivacy(
         for (const row of schedules) {
           if (!row.pendingSnoozeId) continue;
 
-          const result = await finishSnooze(context, row, context.remindersEnabled ? info : null);
+          try {
+            const result = await finishSnooze(context, row, context.remindersEnabled ? info : null);
 
-          if (result === 'unavailable') {
-            throw new Error('Không thể cập nhật lịch nhắc hoãn');
+            if (result === 'unavailable') {
+              throw new Error('Không thể cập nhật lịch nhắc hoãn');
+            }
+          } catch (error) {
+            errors.push(error);
           }
         }
 
@@ -649,35 +659,16 @@ export async function refreshProfileReminderPrivacy(
         for (const row of schedules) {
           if (!row.notificationId) continue;
 
-          const notificationId = row.notificationId;
+          try {
+            const notificationId = row.notificationId;
+            const scheduledTime = Date.parse(row.scheduledAt);
+            const isExpired =
+              !Number.isFinite(scheduledTime) || scheduledTime <= context.now.getTime();
 
-          await runInTransaction(profile, async (db) => {
-            await db.runAsync(
-              `UPDATE notification_schedules
-               SET status = 'CANCEL_PENDING'
-               WHERE event_id = ?
-                 AND occurrence_id = ?
-                 AND days_before = ?
-                 AND local_notification_id = ?`,
-              context.eventId,
-              row.occurrenceId,
-              row.daysBefore,
-              notificationId,
-            );
-          });
-
-          const isCancelled = await scheduler.cancelScheduled(notificationId);
-
-          if (!isCancelled) {
-            throw new Error('Không thể hủy lịch nhắc cũ');
-          }
-
-          if (!info || !context.remindersEnabled) {
             await runInTransaction(profile, async (db) => {
               await db.runAsync(
                 `UPDATE notification_schedules
-                 SET status = 'CANCELLED',
-                     local_notification_id = NULL
+                 SET status = 'CANCEL_PENDING'
                  WHERE event_id = ?
                    AND occurrence_id = ?
                    AND days_before = ?
@@ -689,47 +680,73 @@ export async function refreshProfileReminderPrivacy(
               );
             });
 
-            continue;
-          }
+            const isCancelled = await scheduler.cancelScheduled(notificationId);
 
-          await runInTransaction(profile, async (db) => {
-            await db.runAsync(
-              `UPDATE notification_schedules
-               SET status = 'PENDING'
-               WHERE event_id = ?
-                 AND occurrence_id = ?
-                 AND days_before = ?
-                 AND local_notification_id = ?`,
-              context.eventId,
-              row.occurrenceId,
-              row.daysBefore,
+            if (!isCancelled) {
+              throw new Error('Không thể hủy lịch nhắc cũ');
+            }
+
+            if (isExpired || !info || !context.remindersEnabled) {
+              await runInTransaction(profile, async (db) => {
+                await db.runAsync(
+                  `UPDATE notification_schedules
+                   SET status = 'CANCELLED',
+                       local_notification_id = NULL
+                   WHERE event_id = ?
+                     AND occurrence_id = ?
+                     AND days_before = ?
+                     AND local_notification_id = ?`,
+                  context.eventId,
+                  row.occurrenceId,
+                  row.daysBefore,
+                  notificationId,
+                );
+              });
+
+              continue;
+            }
+
+            await runInTransaction(profile, async (db) => {
+              await db.runAsync(
+                `UPDATE notification_schedules
+                 SET status = 'PENDING'
+                 WHERE event_id = ?
+                   AND occurrence_id = ?
+                   AND days_before = ?
+                   AND local_notification_id = ?`,
+                context.eventId,
+                row.occurrenceId,
+                row.daysBefore,
+                notificationId,
+              );
+            });
+
+            const isAccepted = await scheduler.ensureScheduled(
               notificationId,
+              buildRequest(context, info, row.daysBefore, row.scheduledAt),
             );
-          });
 
-          const isAccepted = await scheduler.ensureScheduled(
-            notificationId,
-            buildRequest(context, info, row.daysBefore, row.scheduledAt),
-          );
+            if (!isAccepted) {
+              throw new Error('Không thể đặt lại lịch nhắc theo chế độ riêng tư mới');
+            }
 
-          if (!isAccepted) {
-            throw new Error('Không thể đặt lại lịch nhắc theo chế độ riêng tư mới');
+            await runInTransaction(profile, async (db) => {
+              await db.runAsync(
+                `UPDATE notification_schedules
+                 SET status = 'SCHEDULED'
+                 WHERE event_id = ?
+                   AND occurrence_id = ?
+                   AND days_before = ?
+                   AND local_notification_id = ?`,
+                context.eventId,
+                row.occurrenceId,
+                row.daysBefore,
+                notificationId,
+              );
+            });
+          } catch (error) {
+            errors.push(error);
           }
-
-          await runInTransaction(profile, async (db) => {
-            await db.runAsync(
-              `UPDATE notification_schedules
-               SET status = 'SCHEDULED'
-               WHERE event_id = ?
-                 AND occurrence_id = ?
-                 AND days_before = ?
-                 AND local_notification_id = ?`,
-              context.eventId,
-              row.occurrenceId,
-              row.daysBefore,
-              notificationId,
-            );
-          });
         }
       });
     } catch (error) {
@@ -839,36 +856,39 @@ async function finishSnooze(
     } else {
       if (!(await context.scheduler.cancelScheduled(pending.oldId))) return 'unavailable';
 
-      const isFuture = Date.parse(pending.newTime) > context.now.getTime();
-      const isAccepted =
-        !isFuture ||
-        (await context.scheduler.ensureScheduled(
-          pending.newId,
-          buildRequest(context, info, slot.daysBefore, pending.newTime),
-        ));
+      const isFuture =
+        Number.isFinite(Date.parse(pending.newTime)) &&
+        Date.parse(pending.newTime) > context.now.getTime();
 
-      if (isAccepted) {
-        if (!isFuture && !(await context.scheduler.cancelScheduled(pending.newId))) {
+      if (!isFuture) {
+        if (!(await context.scheduler.cancelScheduled(pending.newId))) {
           return 'unavailable';
         }
-
-        notificationId = pending.newId;
-        scheduledAt = pending.newTime;
-        outcome = 'snoozed';
       } else {
-        const isRestored =
-          Date.parse(pending.oldTime) > context.now.getTime() &&
-          (await context.scheduler.ensureScheduled(
-            pending.oldId,
-            buildRequest(context, info, slot.daysBefore, pending.oldTime),
-          ));
+        const isAccepted = await context.scheduler.ensureScheduled(
+          pending.newId,
+          buildRequest(context, info, slot.daysBefore, pending.newTime),
+        );
 
-        if (!isRestored) {
-          notificationId = null;
-          status = 'FAILED';
+        if (isAccepted) {
+          notificationId = pending.newId;
+          scheduledAt = pending.newTime;
+          outcome = 'snoozed';
+        } else {
+          const isRestored =
+            Date.parse(pending.oldTime) > context.now.getTime() &&
+            (await context.scheduler.ensureScheduled(
+              pending.oldId,
+              buildRequest(context, info, slot.daysBefore, pending.oldTime),
+            ));
+
+          if (!isRestored) {
+            notificationId = null;
+            status = 'FAILED';
+          }
+
+          outcome = 'permission-denied';
         }
-
-        outcome = 'permission-denied';
       }
     }
 

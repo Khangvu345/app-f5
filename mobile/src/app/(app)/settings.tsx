@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -51,55 +51,106 @@ export default function AccountSettingsScreen() {
   const [settings, setSettings] = useState<LocalAccountSettings>(DEFAULT_SETTINGS);
   const [budget, setBudget] = useState<BudgetSummary | null>(null);
   const [isLoading, setLoading] = useState(true);
+  const [isBudgetLoading, setBudgetLoading] = useState(false);
   const [isSaving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [budgetError, setBudgetError] = useState<string | null>(null);
+  const [loadedProfileKey, setLoadedProfileKey] = useState<string | null>(null);
+
   const initialTimezone = useRef(DEFAULT_SETTINGS.timezone);
+  const currentProfileKey = useRef<string | null>(null);
+
+  const profileKey =
+    profile && user ? `${profile.dbName}:${profile.serverUserId}:${user.id}` : null;
+
+  useEffect(() => {
+    currentProfileKey.current = profileKey;
+  }, [profileKey]);
+
+  const isSettingsLoaded = profileKey !== null && loadedProfileKey === profileKey;
+
+  const loadBudget = useCallback(
+    async (isActive: () => boolean = () => true) => {
+      if (!profile || !user || !profileKey) return;
+
+      setBudgetLoading(true);
+      setBudgetError(null);
+
+      try {
+        const budgetSummary = await getBudgetSummary({
+          profile,
+          scope: { type: 'ANNUAL', scopeYear: year },
+          currency: 'VND',
+        });
+
+        if (!isActive() || currentProfileKey.current !== profileKey) return;
+
+        setBudget(budgetSummary);
+      } catch {
+        if (isActive() && currentProfileKey.current === profileKey) {
+          setBudget(null);
+          setBudgetError('Không tải được ngân sách. Bạn có thể thử tải lại.');
+        }
+      } finally {
+        if (isActive() && currentProfileKey.current === profileKey) {
+          setBudgetLoading(false);
+        }
+      }
+    },
+    [profile, user, profileKey, year],
+  );
 
   const load = useCallback(
     async (isActive: () => boolean = () => true) => {
-      if (!profile || !user || profile.serverUserId !== user.id) {
+      if (!profile || !user || profile.serverUserId !== user.id || !profileKey) {
         if (isActive()) {
+          setLoadedProfileKey(null);
           setError('Vui lòng đăng nhập để sử dụng cài đặt tài khoản.');
           setLoading(false);
         }
         return;
       }
 
-      if (isActive()) {
-        setLoading(true);
-        setError(null);
-      }
+      setLoading(true);
+      setLoadedProfileKey(null);
+      setError(null);
+      setBudget(null);
+      setBudgetError(null);
+
+      let isSettingsLoaded = false;
 
       try {
-        const [savedSettings, budgetSummary] = await Promise.all([
-          readLocalAccountSettings(profile),
-          getBudgetSummary({
-            profile,
-            scope: { type: 'ANNUAL', scopeYear: year },
-            currency: 'VND',
-          }),
-        ]);
+        const savedSettings = await readLocalAccountSettings(profile);
 
-        if (!isActive()) return;
+        if (!isActive() || currentProfileKey.current !== profileKey) return;
 
         setSettings(savedSettings);
         initialTimezone.current = savedSettings.timezone;
-        setBudget(budgetSummary);
+        setLoadedProfileKey(profileKey);
+        isSettingsLoaded = true;
       } catch {
-        if (isActive()) {
-          setError('Không tải được cài đặt hoặc ngân sách. Vui lòng thử lại.');
+        if (isActive() && currentProfileKey.current === profileKey) {
+          setLoadedProfileKey(null);
+          setError('Không tải được cài đặt tài khoản. Vui lòng thử tải lại.');
         }
       } finally {
-        if (isActive()) setLoading(false);
+        if (isActive() && currentProfileKey.current === profileKey) {
+          setLoading(false);
+        }
+      }
+
+      if (isSettingsLoaded && isActive() && currentProfileKey.current === profileKey) {
+        await loadBudget(isActive);
       }
     },
-    [profile, user, year],
+    [profile, user, profileKey, loadBudget],
   );
 
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
       void load(() => isActive);
+
       return () => {
         isActive = false;
       };
@@ -111,8 +162,21 @@ export default function AccountSettingsScreen() {
   };
 
   const save = async () => {
-    if (!profile || !user || profile.serverUserId !== user.id || isSaving) return;
+    if (
+      !profile ||
+      !user ||
+      profile.serverUserId !== user.id ||
+      !profileKey ||
+      loadedProfileKey !== profileKey ||
+      isSaving
+    ) {
+      if (profileKey && loadedProfileKey !== profileKey) {
+        setError('Cài đặt chưa được tải thành công. Vui lòng tải lại trước khi lưu.');
+      }
+      return;
+    }
 
+    const savingProfileKey = profileKey;
     const reminderTime = settings.reminderTime.trim();
     const timezone = settings.timezone.trim();
     const currency = settings.currency.trim().toUpperCase();
@@ -144,6 +208,8 @@ export default function AccountSettingsScreen() {
     try {
       persistedSettings = await readLocalAccountSettings(profile);
 
+      if (currentProfileKey.current !== savingProfileKey) return;
+
       await saveLocalAccountSettings(profile, {
         ...persistedSettings,
         timezone,
@@ -168,20 +234,23 @@ export default function AccountSettingsScreen() {
 
       initialTimezone.current = timezone;
 
-      setSettings((current) => ({
-        ...current,
-        timezone,
-        currency,
-      }));
+      if (currentProfileKey.current === savingProfileKey) {
+        setSettings((current) => ({
+          ...current,
+          timezone,
+          currency,
+        }));
 
-      Alert.alert('Cài đặt tài khoản', 'Đã lưu cài đặt của bạn.');
-    } catch {
+        Alert.alert('Cài đặt tài khoản', 'Đã lưu cài đặt của bạn.');
+      }
+    } catch (error) {
       if (persistedSettings) {
         try {
           await saveLocalAccountSettings(profile, persistedSettings);
         } catch {
-          setError('Không thể khôi phục cài đặt cũ. Vui lòng tải lại màn hình và kiểm tra.');
-          setSaving(false);
+          if (currentProfileKey.current === savingProfileKey) {
+            setError('Không thể khôi phục cài đặt cũ. Vui lòng tải lại màn hình và kiểm tra.');
+          }
           return;
         }
 
@@ -190,18 +259,38 @@ export default function AccountSettingsScreen() {
 
           await refreshProfileReminderPrivacy(profile, persistedSettings.notificationPrivacy);
         } catch {
-          setError(
-            'Đã khôi phục cài đặt cũ nhưng chưa đồng bộ được lịch nhắc. Vui lòng kiểm tra lại.',
-          );
-          setSaving(false);
+          if (currentProfileKey.current === savingProfileKey) {
+            setError(
+              'Đã khôi phục cài đặt cũ nhưng chưa đồng bộ được lịch nhắc. Vui lòng kiểm tra lại.',
+            );
+          }
           return;
         }
 
-        setSettings(persistedSettings);
-        initialTimezone.current = persistedSettings.timezone;
+        if (currentProfileKey.current === savingProfileKey) {
+          setSettings(persistedSettings);
+          initialTimezone.current = persistedSettings.timezone;
+        }
       }
 
-      setError('Không lưu hoặc đồng bộ được cài đặt. Đã khôi phục trạng thái trước đó.');
+      if (currentProfileKey.current === savingProfileKey) {
+        const errorMessages =
+          error instanceof AggregateError
+            ? error.errors
+                .map((item) => (item instanceof Error ? item.message : String(item)))
+                .join(' ')
+            : error instanceof Error
+              ? error.message
+              : '';
+
+        const isPermissionDenied = /quyền thông báo/i.test(errorMessages);
+
+        setError(
+          isPermissionDenied
+            ? 'Bạn chưa cấp quyền thông báo. Cài đặt cũ đã được khôi phục. Vui lòng vào Cài đặt thiết bị để bật quyền thông báo rồi thử lại.'
+            : 'Không lưu hoặc đồng bộ được cài đặt. Đã khôi phục trạng thái trước đó.',
+        );
+      }
     } finally {
       setSaving(false);
     }
@@ -237,6 +326,13 @@ export default function AccountSettingsScreen() {
 
       {isLoading ? (
         <Loading />
+      ) : !isSettingsLoaded ? (
+        <View style={styles.center}>
+          <Text accessibilityRole="alert" style={styles.error}>
+            {error ?? 'Không tải được cài đặt tài khoản.'}
+          </Text>
+          <Button title="Tải lại cài đặt" onPress={() => void load()} />
+        </View>
       ) : (
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={styles.sectionTitle}>Thông báo</Text>
@@ -322,8 +418,30 @@ export default function AccountSettingsScreen() {
 
           <View style={styles.budgetCard}>
             <Text style={styles.label}>Ngân sách năm {year}</Text>
-            <Text style={styles.budgetAmount}>{budgetAmount}</Text>
-            <Text style={styles.description}>Đã chi thực tế: {actualSpend}</Text>
+            {isBudgetLoading ? (
+              <Text style={styles.description}>Đang tải ngân sách...</Text>
+            ) : (
+              <>
+                <Text style={styles.budgetAmount}>{budgetAmount}</Text>
+                <Text style={styles.description}>Đã chi thực tế: {actualSpend}</Text>
+              </>
+            )}
+
+            {budgetError ? (
+              <>
+                <Text accessibilityRole="alert" style={styles.error}>
+                  {budgetError}
+                </Text>
+                <Button
+                  title="Tải lại ngân sách"
+                  variant="secondary"
+                  onPress={() => void loadBudget()}
+                  loading={isBudgetLoading}
+                  disabled={isBudgetLoading}
+                />
+              </>
+            ) : null}
+
             <Button
               title="Xem và chỉnh sửa ngân sách"
               variant="secondary"
@@ -335,8 +453,14 @@ export default function AccountSettingsScreen() {
             title="Lưu cài đặt"
             onPress={() => void save()}
             loading={isSaving}
-            disabled={isSaving}
+            disabled={isSaving || !isSettingsLoaded}
           />
+
+          {error ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {error}
+            </Text>
+          ) : null}
 
           <Text style={styles.sectionTitle}>Dữ liệu & quyền riêng tư</Text>
 
@@ -347,12 +471,6 @@ export default function AccountSettingsScreen() {
           />
 
           <ProfileDataActions key={user.id} profile={profile} user={user} logout={logout} />
-
-          {error ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {error}
-            </Text>
-          ) : null}
         </ScrollView>
       )}
     </Screen>

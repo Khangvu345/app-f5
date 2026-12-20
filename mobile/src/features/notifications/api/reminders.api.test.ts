@@ -11,8 +11,10 @@ import { buildReminderContent } from '../utils/reminderTime';
 
 import {
   listReminderRules,
+  refreshEventReminders,
   refreshProfileReminderPrivacy,
   saveReminderRules,
+  setProfileRemindersEnabled,
 } from './reminders.api';
 
 jest.mock('@/services/storage/local-db', () => ({
@@ -219,6 +221,62 @@ describe('saveReminderRules', () => {
   });
 });
 
+describe('refreshEventReminders', () => {
+  it('ném lỗi khi hệ điều hành từ chối quyền đặt lịch nhắc', async () => {
+    mockedAll
+      .mockResolvedValueOnce([{ id: '9', date: '2026-11-03' }])
+      .mockResolvedValueOnce([
+        {
+          id: '5',
+          eventId: '1',
+          daysBefore: 7,
+          reminderTime: '08:00',
+          isEnabled: 1,
+          deletedAt: null,
+          hasHistory: 0,
+        },
+      ])
+      .mockResolvedValueOnce([]);
+
+    mockedSchedule.mockResolvedValue('rejected');
+
+    await expect(refreshEventReminders(profile, '1', { scheduler, now })).rejects.toThrow(
+      'Bạn chưa cấp quyền thông báo',
+    );
+
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('setProfileRemindersEnabled', () => {
+  it('trả lỗi khi bật thông báo nhưng hệ điều hành từ chối đặt lịch', async () => {
+    mockedAll
+      .mockResolvedValueOnce([{ id: '1' }])
+      .mockResolvedValueOnce([{ id: '9', date: '2026-11-03' }])
+      .mockResolvedValueOnce([
+        {
+          id: '5',
+          eventId: '1',
+          daysBefore: 7,
+          reminderTime: '08:00',
+          isEnabled: 1,
+          deletedAt: null,
+          hasHistory: 0,
+        },
+      ])
+      .mockResolvedValueOnce([]);
+
+    mockedSchedule.mockResolvedValue('rejected');
+
+    await expect(setProfileRemindersEnabled(profile, true, { scheduler, now })).rejects.toThrow(
+      'Không thể đồng bộ toàn bộ lịch nhắc',
+    );
+
+    expect(reconcileReminders).toHaveBeenCalledWith(scheduler);
+    expect(mockedSchedule).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('refreshProfileReminderPrivacy', () => {
   it('hủy lịch cũ và đặt lại lịch với nội dung riêng tư mới', async () => {
     mockedAll.mockReset();
@@ -285,5 +343,90 @@ describe('refreshProfileReminderPrivacy', () => {
 
     expect(scheduler.cancelScheduled).toHaveBeenCalledWith('old-notification');
     expect(scheduler.ensureScheduled).not.toHaveBeenCalled();
+  });
+  it('hủy lịch đã hết hạn và không đăng ký lại lịch đó', async () => {
+    mockedAll.mockReset();
+
+    const expiredSchedule = {
+      occurrenceId: '9',
+      daysBefore: 7,
+      notificationId: 'expired-notification',
+      scheduledAt: '2026-09-30T01:00:00.000Z',
+      pendingSnoozeId: null,
+      status: 'SCHEDULED' as const,
+    };
+
+    mockedAll
+      .mockResolvedValueOnce([{ id: '1' }])
+      .mockResolvedValueOnce([{ id: '9', date: '2026-11-03' }])
+      .mockResolvedValueOnce([expiredSchedule])
+      .mockResolvedValueOnce([expiredSchedule]);
+
+    jest.mocked(scheduler.cancelScheduled).mockResolvedValue(true);
+    jest.mocked(scheduler.ensureScheduled).mockResolvedValue(true);
+
+    await refreshProfileReminderPrivacy(profile, true, {
+      scheduler,
+      now,
+    });
+
+    expect(scheduler.cancelScheduled).toHaveBeenCalledWith('expired-notification');
+    expect(scheduler.ensureScheduled).not.toHaveBeenCalled();
+  });
+  it('tiếp tục cập nhật lịch tiếp theo khi một lịch không thể hủy', async () => {
+    mockedAll.mockReset();
+
+    const schedules = [
+      {
+        occurrenceId: '9',
+        daysBefore: 7,
+        notificationId: 'failed-notification',
+        scheduledAt: '2026-10-27T01:00:00.000Z',
+        pendingSnoozeId: null,
+        status: 'SCHEDULED' as const,
+      },
+      {
+        occurrenceId: '10',
+        daysBefore: 3,
+        notificationId: 'next-notification',
+        scheduledAt: '2026-10-31T01:00:00.000Z',
+        pendingSnoozeId: null,
+        status: 'SCHEDULED' as const,
+      },
+    ];
+
+    mockedAll
+      .mockResolvedValueOnce([{ id: '1' }])
+      .mockResolvedValueOnce([
+        { id: '9', date: '2026-11-03' },
+        { id: '10', date: '2026-11-03' },
+      ])
+      .mockResolvedValueOnce(schedules)
+      .mockResolvedValueOnce(schedules);
+
+    jest.mocked(scheduler.cancelScheduled).mockImplementation(async (id) => {
+      return id !== 'failed-notification';
+    });
+
+    jest.mocked(scheduler.ensureScheduled).mockResolvedValue(true);
+
+    await expect(
+      refreshProfileReminderPrivacy(profile, true, {
+        scheduler,
+        now,
+      }),
+    ).rejects.toThrow('Không thể đồng bộ chế độ riêng tư');
+
+    expect(scheduler.cancelScheduled).toHaveBeenCalledWith('failed-notification');
+    expect(scheduler.cancelScheduled).toHaveBeenCalledWith('next-notification');
+
+    expect(scheduler.ensureScheduled).toHaveBeenCalledWith(
+      'next-notification',
+      expect.objectContaining({
+        eventId: '1',
+        daysBefore: 3,
+        fireAt: '2026-10-31T01:00:00.000Z',
+      }),
+    );
   });
 });

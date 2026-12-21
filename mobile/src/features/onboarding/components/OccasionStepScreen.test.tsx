@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { useOnboardingFlow } from '../hooks/useOnboardingFlow';
 
@@ -27,6 +27,7 @@ jest.mock('../hooks/useOnboardingFlow', () => ({
 }));
 
 beforeEach(() => {
+  dismissLimit.mockClear();
   jest.mocked(useOnboardingFlow).mockImplementation(
     () =>
       ({
@@ -40,6 +41,26 @@ beforeEach(() => {
       }) as unknown as ReturnType<typeof useOnboardingFlow>,
   );
 });
+
+test.each(['recipient', 'event'] as const)(
+  'dragging down dismisses the %s limit only once',
+  async (limit) => {
+    mockLimit = limit;
+    await render(<OccasionStepScreen />);
+    const grip = screen.getByTestId('sheet-drag-handle');
+    const touch = (pageX: number, pageY: number) => ({ nativeEvent: { pageX, pageY } });
+    for (const end of [touch(50, 120), touch(50, 20), touch(180, 170)]) {
+      await fireEvent(grip, 'responderGrant', touch(50, 100));
+      await fireEvent(grip, 'responderMove', end);
+      await fireEvent(grip, 'responderRelease', end);
+    }
+    expect(dismissLimit).not.toHaveBeenCalled();
+    await fireEvent(grip, 'responderGrant', touch(50, 100));
+    await fireEvent(grip, 'responderMove', touch(52, 164));
+    await fireEvent(grip, 'responderRelease', touch(52, 164));
+    expect(dismissLimit).toHaveBeenCalledTimes(1);
+  },
+);
 
 afterEach(() => {
   mockLimit = null;

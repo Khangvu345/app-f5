@@ -1,0 +1,7 @@
+*
+!.gitignore
+!.env.example
+!compose.yaml
+!init.sql
+!nginx.conf
+!README.md

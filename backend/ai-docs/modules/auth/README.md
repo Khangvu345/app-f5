@@ -4,7 +4,7 @@ Module xử lý đăng ký, đăng nhập và cấp access token. Bắt đầu t
 
 ## Hiện trạng
 - [Khôi phục mật khẩu qua email](../../../../docs/api/password-reset.md) nằm trong `auth/reset`.
-  Backend gửi qua HTTPS của Resend với `RESEND_API_KEY` và `RESEND_FROM`. Thiếu một biến thì API yêu cầu mã trả 503.
+  Bản nghiệm thu GĐ2 xử lý đăng nhập và khôi phục trên cùng backend. Gửi mã qua SMTP với STARTTLS.
   Mỗi tài khoản có một mã hiệu lực ở PostgreSQL. Chỉ lưu HMAC, không lưu mã rõ.
   Khi đặt lại thành công, tăng `reset_version` và thu hồi refresh token trong cùng giao dịch.
   JWT không có claim `rv` được xem là phiên bản 0 để giữ phiên trước V15.

@@ -5,6 +5,23 @@ Bạn có thể lưu ý tưởng khi chưa có mạng, rồi tìm sản phẩm t
 
 [Ảnh demo](#ảnh-demo) · [Chạy nhanh](#chạy-nhanh) · [Dùng Gemini](#dùng-gemini) · [Tài liệu](#tài-liệu)
 
+## Nghiệm thu GĐ2 trên một backend
+
+Chạy cả `backend` và `mobile` từ cùng bản mã. Chỉ đặt một `EXPO_PUBLIC_API_BASE_URL`
+trong `mobile/.env` cho đăng nhập, quên mật khẩu, đặt lại mật khẩu và các API còn lại.
+Ví dụ trên Android Emulator dùng `http://10.0.2.2:8080/api/v1`.
+Hai server cloud cũ đang chia luồng OTP nên từng địa chỉ riêng lẻ không phục vụ đủ bản test này.
+
+1. Làm theo [Chạy nhanh](#chạy-nhanh) với DB thử riêng. Trước khi khởi động backend,
+   điền `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` và `SMTP_FROM`
+   trong `.env` ở gốc repo để thử nhận mã. Dùng SMTP hỗ trợ STARTTLS.
+   Nếu bỏ trống cấu hình gửi thư, yêu cầu gửi mã trả 503. Không đặt thông tin SMTP trong mobile.
+2. Mở `http://localhost:8080/actuator/health` trên máy chạy backend và kiểm tra trạng thái `UP`.
+   Khởi động lại Expo khi đổi URL. Đăng ký và đăng nhập bằng email thử.
+3. [Yêu cầu mã và đặt lại mật khẩu](docs/api/password-reset.md) trên cùng backend.
+   Kiểm tra đăng nhập lại bằng mật khẩu mới đúng tài khoản. Mật khẩu cũ và phiên cũ phải bị từ chối.
+   Khi báo lỗi, ghi commit, URL gốc, bước lỗi và mã HTTP. Che OTP, token và thông tin tài khoản.
+
 ## Ảnh demo
 
 | Trang chủ | Lịch tặng quà | Thêm nhanh |

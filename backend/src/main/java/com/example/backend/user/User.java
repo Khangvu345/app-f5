@@ -14,6 +14,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+@org.hibernate.annotations.DynamicUpdate
 @Entity
 @Table(name = "users")
 public class User {

@@ -7,16 +7,35 @@ Bạn có thể lưu ý tưởng khi chưa có mạng, rồi tìm sản phẩm t
 
 ## Nghiệm thu GĐ2 trên một backend
 
-Chạy cả `backend` và `mobile` từ cùng bản mã. Chỉ đặt một `EXPO_PUBLIC_API_BASE_URL`
-trong `mobile/.env` cho đăng nhập, quên mật khẩu, đặt lại mật khẩu và các API còn lại.
-Ví dụ trên Android Emulator dùng `http://10.0.2.2:8080/api/v1`.
-Hai server cloud cũ đang chia luồng OTP nên từng địa chỉ riêng lẻ không phục vụ đủ bản test này.
+### Dùng AWS của nhóm
+
+Backend và PostgreSQL cùng chạy trên EC2. Mobile gọi một API HTTPS cho đăng nhập,
+khôi phục mật khẩu, AI và quản trị. API Railway cũ đang bảo trì.
+
+1. Mở [health trên AWS](https://52.77.185.53/actuator/health) và kiểm tra trạng thái `UP`.
+2. Trong thư mục `mobile`, cài thư viện bằng `npm ci` nếu chưa cài. Nếu chưa có
+   `.env`, sao chép `.env.example` thành `.env`. Thay dòng URL hiện có để chỉ còn một giá trị:
+
+   ```dotenv
+   EXPO_PUBLIC_API_BASE_URL=https://52.77.185.53/api/v1
+   ```
+
+3. Khởi động lại Expo bằng `npm start -- --clear`. Các lệnh `android:usb` và `ios:go`
+   tự đặt URL backend local cho phiên chạy đó. APK đã đóng gói URL Railway không đọc lại `.env`.
+4. Dùng email thử của bạn để đăng ký, đăng nhập và [đặt lại mật khẩu](docs/api/password-reset.md).
+   Kiểm tra mật khẩu mới đăng nhập được, mật khẩu cũ và phiên cũ bị từ chối.
+
+Dữ liệu trên AWS dùng chung cho cả nhóm. Không cần chạy Docker hay cấu hình DB, SMTP
+hoặc khóa API trên máy để thử bằng mobile. Không đưa thông tin bí mật vào `EXPO_PUBLIC_*`.
+
+### Chạy riêng trên máy để phát triển
 
 1. Làm theo [Chạy nhanh](#chạy-nhanh) với DB thử riêng. Trước khi khởi động backend,
    điền `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` và `SMTP_FROM`
    trong `.env` ở gốc repo để thử nhận mã. Dùng SMTP hỗ trợ STARTTLS.
    Nếu bỏ trống cấu hình gửi thư, yêu cầu gửi mã trả 503. Không đặt thông tin SMTP trong mobile.
 2. Mở `http://localhost:8080/actuator/health` trên máy chạy backend và kiểm tra trạng thái `UP`.
+   Với Android Emulator, đặt `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8080/api/v1` trong `mobile/.env`.
    Khởi động lại Expo khi đổi URL. Đăng ký và đăng nhập bằng email thử.
 3. [Yêu cầu mã và đặt lại mật khẩu](docs/api/password-reset.md) trên cùng backend.
    Kiểm tra đăng nhập lại bằng mật khẩu mới đúng tài khoản. Mật khẩu cũ và phiên cũ phải bị từ chối.
@@ -121,7 +140,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 | Android Emulator | Đặt `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8080/api/v1` trong `mobile/.env`, mở máy ảo rồi chạy `npm run android`. |
 | Android qua USB | Bật USB debugging, kiểm tra `adb devices` rồi chạy `npm run android:usb -- --go` với Expo Go hoặc `npm run android:usb` để build bản native. |
 | iPhone cùng Wi-Fi | Chạy `npm run ios:go`, quét mã QR bằng Camera và cho phép truy cập mạng cục bộ. |
-| Thiết bị dùng API chung | Đặt `EXPO_PUBLIC_API_BASE_URL` thành URL HTTPS của nhóm có đuôi `/api/v1`, chạy `npm start` rồi mở bằng Expo Go tương thích SDK 58. |
+| Thiết bị dùng API chung | Làm theo [Dùng AWS của nhóm](#dùng-aws-của-nhóm) rồi mở bằng Expo Go tương thích SDK 58. |
 
 Các lệnh USB và iPhone ở trên dành cho backend cục bộ. Dùng email để đăng nhập qua Expo Go.
 Đăng nhập Google cần bản Android native và `GOOGLE_CLIENT_ID` trên backend.

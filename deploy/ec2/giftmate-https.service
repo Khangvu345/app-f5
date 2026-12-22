@@ -1,0 +1,11 @@
+[Unit]
+Description=Renew GiftMate password reset HTTPS certificate
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+[Service]
+Type=oneshot
+# Host-only file, owned by root. Set GIFTMATE_PUBLIC_IP to the certificate IP.
+EnvironmentFile=/etc/giftmate-https.env
+ExecStart=/usr/local/sbin/giftmate-renew-https
+TimeoutStartSec=10min

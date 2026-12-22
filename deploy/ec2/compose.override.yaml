@@ -1,0 +1,25 @@
+# Use the repository root as the Compose project directory:
+# docker compose -f compose.ec2.yaml -f deploy/ec2/compose.override.yaml config --quiet
+# Supply EC2_PG_* in the environment or an untracked .env. Keep the local
+# PostgreSQL service's DB_PASSWORD separate. Stage the JAR and CA file beside
+# compose.ec2.yaml on the host. Do not commit either file.
+services:
+  backend:
+    volumes:
+      - ./reset-test.jar:/app/app.jar:ro
+      - ./railway-root.crt:/app/railway-root.crt:ro
+    environment:
+      DB_HOST: "${EC2_PG_HOST:?Set EC2_PG_HOST}"
+      DB_PORT: "${EC2_PG_PORT:?Set EC2_PG_PORT}"
+      DB_NAME: "${EC2_PG_NAME:?Set EC2_PG_NAME}"
+      DB_USER: "${EC2_PG_USER:?Set EC2_PG_USER}"
+      DB_PASSWORD: "${EC2_PG_PASSWORD:?Set EC2_PG_PASSWORD}"
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://${EC2_PG_HOST:?Set EC2_PG_HOST}:${EC2_PG_PORT:?Set EC2_PG_PORT}/${EC2_PG_NAME:?Set EC2_PG_NAME}?sslmode=verify-ca&sslrootcert=/app/railway-root.crt&ApplicationName=${EC2_PG_APP_NAME:-giftmate-ec2}"
+      SPRING_FLYWAY_ENABLED: "false"
+      GIFT_AI_DEMO_CATALOG: "false"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC -Xss512k"
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "4"
+    healthcheck:
+      start_period: 120s
+  db:
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=25", "-c", "work_mem=2MB"]

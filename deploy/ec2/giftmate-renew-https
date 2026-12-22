@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+: "${GIFTMATE_PUBLIC_IP:?Set GIFTMATE_PUBLIC_IP in /etc/giftmate-https.env}"
+src=/etc/giftmate-acme/live/giftmate-ip
+deploy_user=${GIFTMATE_DEPLOY_USER:-ubuntu}
+dest=${GIFTMATE_RESET_DIR:-/home/$deploy_user/giftmate-deploy/reset-https}
+if ! openssl x509 -in "$src/cert.pem" -checkend 259200 -noout; then
+  docker run --rm --oom-score-adj 1000 --memory 80m \
+    --env PYTHONMALLOC=malloc --env MALLOC_ARENA_MAX=1 --network host \
+    -v /etc/giftmate-acme:/etc/letsencrypt \
+    -v /var/lib/giftmate-acme:/var/lib/letsencrypt \
+    certbot/certbot@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc \
+    renew --cert-name giftmate-ip --non-interactive --no-random-sleep-on-renew
+fi
+openssl verify -verify_ip "$GIFTMATE_PUBLIC_IP" -untrusted "$src/chain.pem" "$src/cert.pem"
+expected=$(openssl x509 -in "$src/cert.pem" -noout -fingerprint -sha256)
+served() {
+  timeout 8 openssl s_client -connect 127.0.0.1:443 -noservername </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
+}
+if [[ "$(served || true)" == "$expected" ]]; then exit 0; fi
+publish() {
+  runuser -u "$deploy_user" -- bash -ec 'umask 077; cd "$1"; f=$(mktemp); cat > "$f"; mv -fT "$f" "$2"' bash "$dest" "$2" <"$1"
+}
+publish "$src/privkey.pem" reset.key
+publish "$src/fullchain.pem" reset.crt
+docker exec giftmate-reset-https nginx -t -c /etc/reset/nginx.conf
+docker kill --signal HUP giftmate-reset-https
+sleep 2
+[[ "$(served)" == "$expected" ]]
+echo 'GiftMate HTTPS certificate loaded'

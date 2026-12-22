@@ -128,15 +128,6 @@ public class User {
         return resetVersion;
     }
 
-    public boolean hasEmailPassword() {
-        return "EMAIL".equals(authProvider) && passwordHash != null;
-    }
-
-    public void resetPassword(String hash) {
-        passwordHash = hash;
-        resetVersion++;
-    }
-
     public String getRole() {
         return role;
     }

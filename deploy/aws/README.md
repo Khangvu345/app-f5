@@ -11,6 +11,15 @@ dịch vụ trong dự án `giftmate-aws`, build từ [Dockerfile](../../backend
 và tạo volume mới. Chạy trên máy hiện tại sẽ trùng cổng và không tự nhận dữ liệu cũ.
 Để chỉ chạy mobile, xem [hướng dẫn nghiệm thu](../../README.md#dùng-aws-của-nhóm).
 
+### Phiên bản Java
+
+Gradle trong [backend](../../backend/build.gradle.kts) dùng toolchain Java 25.
+Dockerfile build bằng JDK 25 và chạy bằng JRE 25. JAR đang triển khai trên EC2
+tại thời điểm bàn giao được biên dịch bằng JDK 21 và chạy trên OpenJDK 25.0.5.1.
+Dùng JDK 25 khi build lại từ PR. Máy chỉ chạy Docker không cần cài thêm Java.
+Mobile mặc định chờ API 60 giây. Với `mobile/.env` cũ, đổi
+`EXPO_PUBLIC_API_TIMEOUT_MS=60000` rồi khởi động lại Expo.
+
 ## 1. Chuẩn bị máy mới
 
 - Dùng bản checkout đầy đủ của repo. Chạy các lệnh dưới đây bằng Bash từ thư mục
@@ -21,7 +30,8 @@ và tạo volume mới. Chạy trên máy hiện tại sẽ trùng cổng và kh
 - Cấp chứng chỉ TLS cho đúng tên miền hoặc IP. Đặt bản sao chuỗi chứng chỉ
   `fullchain.pem` và khóa `privkey.pem` trong thư mục riêng `/etc/giftmate/tls`.
   Dùng file thật hoặc liên kết có đích nằm trong thư mục được mount. Chỉ root
-  được đọc khóa riêng. Bộ mẫu không tự cấp hoặc gia hạn chứng chỉ.
+  được đọc khóa riêng. Nếu dùng IP công khai, làm bước cấp lần đầu ở mục 4
+  sau khi tạo thư mục bên dưới và trước khi khởi động Nginx.
 
 ```bash
 sudo install -d -m 700 /etc/giftmate /etc/giftmate/tls
@@ -90,4 +100,52 @@ giftmate_compose exec -T db pg_restore -U postgres -d giftmate --role=giftmate_a
 
 Xem log bằng `giftmate_compose logs --tail=100 api https`. Sau khi thay chứng chỉ
 trong `TLS_DIR`, chạy `giftmate_compose exec https nginx -t && giftmate_compose exec https nginx -s reload`.
-Cấu hình công cụ gia hạn trên máy mới chạy bước này sau mỗi lần gia hạn.
+Với chứng chỉ tên miền, cấu hình công cụ gia hạn của bạn chạy bước này sau mỗi lần gia hạn.
+
+## 4. Tự gia hạn HTTPS cho IP công khai
+
+Áp dụng cho dự án Compose `giftmate-aws` trên máy mới có IP cố định, systemd và
+OpenSSL. Máy của nhóm đã có timer riêng. Không cài đè vì tên container và đường
+dẫn chứng chỉ khác nhau. Certbot standalone cần TCP 80 từ Internet để xác minh
+HTTP-01 mỗi lần cấp và gia hạn. Đảm bảo cổng 80 không bị dịch vụ khác chiếm.
+
+### Cấp lần đầu trước khi chạy Nginx
+
+Các lệnh sau dùng `TLS_DIR=/etc/giftmate/tls`. Nhập IP thật khi được hỏi.
+Chỉ thực hiện trên máy mới. Giữ thư mục ACME và các khóa bên ngoài repo.
+
+```bash
+read -rp 'IP công khai của EC2: ' public_ip
+sudo install -d -m 700 /etc/giftmate-acme /var/lib/giftmate-acme
+sudo docker run --rm -it --network host \
+  -v /etc/giftmate-acme:/etc/letsencrypt \
+  -v /var/lib/giftmate-acme:/var/lib/letsencrypt \
+  certbot/certbot@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc \
+  certonly --standalone --preferred-profile shortlived --cert-name giftmate-ip \
+  --ip-address "$public_ip"
+sudo install -m 600 /etc/giftmate-acme/live/giftmate-ip/{fullchain,privkey}.pem /etc/giftmate/tls/
+sudo install -m 600 /dev/null /etc/giftmate/https.env
+printf 'GIFTMATE_PUBLIC_IP=%s\nTLS_DIR=/etc/giftmate/tls\n' "$public_ip" | sudo tee /etc/giftmate/https.env >/dev/null
+```
+
+### Bật lịch sau khi HTTPS hoạt động
+
+Chạy từ `deploy/aws`. Nếu đổi thư mục TLS, dùng cùng đường dẫn trong
+`/etc/giftmate/https.env` và `/etc/giftmate/aws.env`.
+
+```bash
+sudo install -m 755 giftmate-renew-https /usr/local/sbin/
+sudo install -m 644 giftmate-https.service giftmate-https.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start giftmate-https.service
+sudo systemctl enable --now giftmate-https.timer
+systemctl list-timers giftmate-https.timer
+sudo journalctl -u giftmate-https.service -n 30 --no-pager
+```
+
+Timer kiểm tra mỗi 6 giờ, trễ ngẫu nhiên tối đa 15 phút. Khi còn tối đa 72 giờ,
+script gọi Certbot. Script kiểm tra IP và chuỗi tin cậy, chỉ thay bộ file khi cần,
+kiểm tra cấu hình Nginx và đối chiếu chứng chỉ được phục vụ trên cổng 443.
+Nếu kiểm tra Nginx hoặc nạp lại thất bại, script khôi phục cặp file trước đó.
+Khi service báo lỗi, kiểm tra nhật ký, IP và cổng 80 rồi chạy lại lệnh
+`systemctl start` ở trên. Timer chỉ tự chạy lại vào kỳ tiếp theo.

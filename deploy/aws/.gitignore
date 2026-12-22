@@ -5,3 +5,7 @@
 !init.sql
 !nginx.conf
 !README.md
+!.gitattributes
+!giftmate-renew-https
+!giftmate-https.service
+!giftmate-https.timer

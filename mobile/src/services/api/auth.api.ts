@@ -2,14 +2,20 @@ import type { AuthResponse, LoginPayload, RegisterPayload, User } from '@/types/
 
 import { apiClient } from './client';
 
+const resetBaseURL = process.env.EXPO_PUBLIC_PASSWORD_RESET_API_BASE_URL;
+const resetOptions = {
+  skipSession: true,
+  ...(resetBaseURL ? { baseURL: resetBaseURL } : {}),
+};
+
 export const authApi = {
   requestPasswordReset: async (email: string) => {
-    await apiClient.post('/auth/forgot-password', { email }, { skipSession: true });
+    await apiClient.post('/auth/forgot-password', { email }, resetOptions);
   },
 
   resetPassword: async (email: string, code: string, newPassword: string) => {
     const payload = { email, code, newPassword };
-    await apiClient.post('/auth/reset-password', payload, { skipSession: true });
+    await apiClient.post('/auth/reset-password', payload, resetOptions);
   },
 
   login: async (payload: LoginPayload) =>

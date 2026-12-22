@@ -13,7 +13,7 @@ Gọi `POST /api/v1/auth/forgot-password` với email đã bỏ khoảng trắng
 
 - **202** không có nội dung. Hiện “Nếu tài khoản đủ điều kiện, bạn sẽ nhận được mã qua email”.
   Chuyển sang màn nhập mã và cho gửi lại sau 60 giây.
-  Phản hồi này chỉ xác nhận đã xếp hàng. Kiểm tra trạng thái giao thư trong Resend.
+  Phản hồi này chỉ xác nhận đã xếp hàng. Không đảm bảo SMTP đã gửi thành công.
 - **400** yêu cầu sửa email. **503 PASSWORD_RESET_UNAVAILABLE** báo dịch vụ
   chưa được cấu hình hoặc đang bận. Giữ người dùng ở bước nhập email.
 
@@ -51,32 +51,11 @@ Gọi `POST /api/v1/auth/reset-password`. Giữ mã ở dạng chuỗi để kh�
    và cột users.reset_version mặc định 0. Không chạy lại migration cũ hay xóa volume.
 2. Cập nhật đồng bộ các backend trước khi bật gửi thư. Bản cũ không kiểm tra
    phiên bản JWT sau khi đặt lại. Các máy cần dùng chung JWT_SECRET và DB.
-3. Từ V15, chuyển dịch vụ gửi thư sang Resend chỉ cần thay cấu hình backend.
-   Giữ nguyên DB, khóa JWT và địa chỉ API cho mobile.
-
-## Cấu hình Resend trên Railway
-
-1. Xác minh [tên miền gửi](https://resend.com/domains) trong Resend. Để gửi
-   cho người khác, dùng địa chỉ thuộc tên miền đã xác minh. Địa chỉ thử
-   `onboarding@resend.dev` [chỉ gửi đến email chủ tài khoản](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain).
-2. Tạo [API key](https://resend.com/api-keys) có quyền gửi thư cho tên miền này.
-   Ở Railway, chọn **giftmate-api → Variables**. Đặt `RESEND_API_KEY` bằng
-   khóa vừa tạo và `RESEND_FROM` bằng địa chỉ gửi, ví dụ `reset@example.com`
-   sau khi thay tên miền ví dụ. Áp dụng thay đổi và đợi backend báo healthy.
-   Không đưa khóa vào Git, log, mobile hoặc biến `EXPO_PUBLIC_*`.
-3. Với Docker Compose, đặt hai biến trên trong file môi trường của project
-   rồi tạo lại backend. [API gửi thư](https://resend.com/docs/api-reference/emails/send-email)
-   dùng HTTPS. Các biến SMTP cũ không còn được sử dụng.
-
-## Kiểm tra bằng hộp thư thử nghiệm
-
-- Chọn tài khoản GiftMate đang hoạt động có mật khẩu và có quyền truy cập hộp thư.
-  Bấm **Quên mật khẩu**, yêu cầu mã một lần rồi kiểm tra hộp thư và thư rác.
-  Trong [Resend Emails](https://resend.com/emails), kiểm tra trạng thái giao thư.
-  Nếu API trả 503, kiểm tra hai biến ở đúng dịch vụ và hàng đợi. Nếu trả 202
-  nhưng chưa nhận được thư, kiểm tra điều kiện tài khoản, giới hạn gửi và
-  mã HTTP của Resend trong log backend. Không chia sẻ mã hay nội dung email.
-- Nhập mã mới nhất và đổi mật khẩu. Kiểm tra đăng nhập bằng mật khẩu mới,
-  mã đã dùng bị từ chối và phiên cũ hết hiệu lực. Hàng đợi chỉ nằm trong bộ
-  nhớ từng backend, yêu cầu lại nếu dịch vụ khởi động lại khi đang chờ gửi.
-  Giới hạn tần suất theo IP tại gateway để tránh làm đầy hàng đợi.
+3. Đặt SMTP_HOST, SMTP_PORT (mặc định 587), SMTP_USERNAME, SMTP_PASSWORD và
+   SMTP_FROM ở môi trường backend. Dùng địa chỉ gửi đã xác minh, bật STARTTLS.
+   Với Compose, đặt biến trong .env ở gốc rồi tạo lại riêng dịch vụ backend.
+   Với cloud, đặt biến trong cấu hình bí mật của dịch vụ. Không đưa vào ứng dụng mobile.
+4. Thử với hộp thư kiểm thử. Kiểm tra mã nhận được, đăng nhập bằng mật khẩu mới,
+   mã dùng lại và phiên cũ. Nếu nhà cung cấp từ chối thư, kiểm tra nhật ký giao thư
+   bên SMTP. Hàng đợi nội bộ không tồn tại sau khi dịch vụ khởi động lại.
+   Giới hạn tần suất theo IP tại gateway để tránh làm đầy hàng đợi.

@@ -135,7 +135,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
         '503':
-          description: Chưa cấu hình Resend hoặc hàng đợi đầy (PASSWORD_RESET_UNAVAILABLE)
+          description: Chưa cấu hình SMTP hoặc hàng đợi đầy (PASSWORD_RESET_UNAVAILABLE)
           content:
             application/json:
               schema:

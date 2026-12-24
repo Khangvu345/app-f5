@@ -33,7 +33,7 @@ Sau khi đăng nhập hoặc làm mới phiên, FE đọc `AuthResponse.user.rol
 | UC-15 · Xem lại, yêu thích, lưu ý tưởng và phản hồi | Không | Có | Có | Không |
 | UC-16 · Danh mục, nhật ký AI, thống kê, gói và hạn mức | Không | Không | Không | Có |
 
-**Tài khoản và thiết bị.** Email dùng được trên cả hai nền tảng. Google cần bản native, Expo Go khóa Google và Apple đang tạm dừng trên mọi bản. Theo [#13](../../backend/ai-docs/issues/13.md), người dùng có `role=USER` và phiên hợp lệ được xuất JSON của chính mình ở cả hai gói. Chỉ mở xóa tài khoản email khi `canDeleteWithPassword=true` và yêu cầu xác nhận bằng mật khẩu hiện tại. Tài khoản chỉ dùng Google hoặc Apple chưa được hỗ trợ xóa.
+**Tài khoản và thiết bị.** Email dùng được trên cả hai nền tảng. Google cần bản native, Expo Go khóa Google. Cả hai màn xác thực đều ẩn Apple. Ứng dụng cũ gửi token Apple đến backend sẽ nhận `503 OAUTH_NOT_CONFIGURED`. Theo [#13](../../backend/ai-docs/issues/13.md), người dùng có `role=USER` và phiên hợp lệ được xuất JSON của chính mình ở cả hai gói. Chỉ mở xóa tài khoản email khi `canDeleteWithPassword=true` và yêu cầu xác nhận bằng mật khẩu hiện tại. Tài khoản chỉ dùng Google hoặc Apple chưa được hỗ trợ xóa.
 
 Theo [#14](../../backend/ai-docs/issues/14.md) và [#16](../../backend/ai-docs/issues/16.md), Khách chỉ dùng ý tưởng thủ công trong phần quà và cần đăng nhập để ghi chi, kiểm tra trùng hoặc dùng ngân sách.
 
@@ -65,7 +65,7 @@ Kiểm tra từng API bằng cả phiên thường và phiên Admin. Thiếu xá
 | Màn hình | API và hành vi |
 | --- | --- |
 | Thống kê và nhật ký | Từ `GET /admin/ai/stats` mở `GET /admin/ai/logs`, lọc theo thời gian, mã lỗi và sản phẩm. Xem `GET /admin/ai/logs/{id}` để đối chiếu mã yêu cầu. |
-| Chi phí Gemini | `GET` và `PATCH /admin/ai/config` quản lý giá theo model. `GET /admin/ai/costs?month=2026-12` tách chi phí USD theo model và phiên bản giá. Xem [hướng dẫn ghép #17 và #19](gd2/don-gia-ai.md). |
+| Chi phí Gemini | `GET` và `PATCH /admin/ai/config` quản lý giá theo model. `GET /admin/ai/costs?month=2026-12` tách chi phí USD theo model và phiên bản giá. Xem [cấu hình đơn giá và tính chi phí](gd2/don-gia-ai.md). |
 | Bộ lọc sản phẩm | `GET /admin/products` tìm theo tên, mã chính xác hoặc một phần danh mục qua `search`. Tham số `category` lọc đúng tên, để trống chọn nhóm chưa phân loại, bỏ tham số để lấy tất cả. `categories` đếm theo trạng thái bán trên mọi trang, độc lập với từ khóa. |
 | Danh mục RAG | `GET` và `POST /admin/products`. Dùng `GET`, `PATCH`, `DELETE` trên `/admin/products/{id}`. Gửi `expectedVersion` trong thân PATCH hoặc query DELETE. Khi gặp `409 VERSION_CONFLICT`, đọc lại trước khi sửa. Ngừng sản phẩm vẫn giữ lịch sử. |
 | Hạn mức | `GET` và `PATCH /admin/plan-limits`. Giữ FREE ở 2 lượt và 3 món. PREMIUM cho chỉnh lượt/ngày và 1–10 món/lượt. Ngoài phạm vi trả `400`. |
@@ -79,7 +79,7 @@ Theo [#20](https://github.com/Khangvu345/app-f5/issues/20), thử tranh lượt 
 
 1. Dùng ID tài khoản từ phiên đã xác thực. Lấy ứng viên qua `ProductCatalogService.findCandidates(min, max, limit)`. Giá tính bằng VND và bao gồm cả hai biên. Giữ `catalogVersion` của tập ứng viên và cặp `productId`, `version` của từng món.
 2. Gọi `AiRequestAccounting.begin(userId, key, fingerprint, model, catalogVersion)` ở ngoài giao dịch dài. `key` là UUID của lần xin danh sách. `fingerprint` là SHA-256 chữ thường của nội dung đã chuẩn hóa. Chỉ gọi Gemini khi nhận `QUEUED` sau khi giao dịch kết thúc. Nếu nhận trạng thái cuối, đọc lại kết quả theo `requestId`. Khóa đang chạy trả 409. Sau 15 phút, lượt giữ chỗ hết hiệu lực và khi thử lại cùng khóa yêu cầu đó chuyển sang `FAILED`.
-3. Ghi kết quả và gọi `finish(userId, requestId, status, validProducts, usage)` trong cùng giao dịch. Chỉ lưu món hợp lệ nếu kết quả xác nhận `quotaConsumed`. Truyền tổng token thực tế của yêu cầu, kể cả khi chuyển sang dự phòng. Sau khi ghép #19, dùng `new Usage(inputTokens, outputTokens, 0, fallbackUsed, errorCode)`. Tham số thứ ba giữ tương thích với mã cũ. Backend tính USD từ token và giá đã chốt. Khi lỗi, truyền `FAILED`, 0 món và mã lỗi. Không gửi prompt, hồ sơ, thông báo lỗi thô hoặc khóa vào nhật ký.
+3. Ghi kết quả và gọi `finish(userId, requestId, status, validProducts, usage)` trong cùng giao dịch. Chỉ lưu món hợp lệ nếu kết quả xác nhận `quotaConsumed`. Truyền tổng token thực tế của yêu cầu, kể cả khi chuyển sang dự phòng. Dùng `new Usage(inputTokens, outputTokens, 0, fallbackUsed, errorCode)`. Tham số thứ ba giữ tương thích với mã cũ. Backend tính USD từ token và giá đã chốt. Khi lỗi, truyền `FAILED`, 0 món và mã lỗi. Không gửi prompt, hồ sơ, thông báo lỗi thô hoặc khóa vào nhật ký.
 4. Dùng `GET /admin/ai/logs?requestId=…` để đối chiếu. Thống kê tính một dòng `AI_REQUEST` cho từng yêu cầu. Dòng `AI_FALLBACK` chỉ phục vụ tra cứu. Đặt biến môi trường `BUILD_SHA` khi chạy bản nghiệm thu. Mặc định là `local`.
 
 Màn Khám phá dùng `useAiQuota` và `AiQuotaStatus` trong `features/ai-gifts`. Form #17 gọi `refresh()` sau khi nhận kết quả hoặc lỗi, kể cả 429. Lịch sử và phản hồi dùng phiên USER và giữ ID dưới dạng chuỗi thập phân trong JSON.
@@ -95,7 +95,7 @@ Truy cập kết quả của tài khoản khác trả 404. Thiếu phiên trả 
 
 ## Migration PostgreSQL
 
-Nhánh #19 giữ nguyên V1–V7 và cung cấp V8–V12 theo thứ tự bên dưới. Dùng chung V9–V10 cho danh mục và ảnh chụp giá. Khi ghép #17, dùng lại các bảng này và tạo migration tiếp theo nếu cần thêm trường. SQLite trên thiết bị có dãy phiên bản riêng.
+Flyway dùng V1–V7 làm nền cho các migration GĐ2. V13.1–V13.3 nằm trong `db/mobile-cloud` và chỉ chạy khi bật profile này. V14 và V15 nằm trong `db/migration` dùng chung. SQLite trên điện thoại có dãy phiên bản riêng.
 
 | Số | UC | Mục đích |
 | --- | --- | --- |
@@ -105,6 +105,11 @@ Nhánh #19 giữ nguyên V1–V7 và cung cấp V8–V12 theo thứ tự bên d�
 | V11 | UC-14 | Giữ, trừ và nhả lượt. Chống xử lý trùng theo tài khoản và `Idempotency-Key`. |
 | V12 | UC-16 | Lưu nhật ký vận hành và tạo chỉ mục lọc theo thời gian, mã lỗi và sản phẩm. |
 | V13 | UC-15 | Lưu trang ứng viên, URL đã xác minh, hạn mức theo yêu cầu và chỉ mục lịch sử. Với yêu cầu cũ, tính lại số lượt từ các yêu cầu đã tiêu lượt tới thời điểm đó. Phản hồi dùng `UNIQUE(suggestion_id)` hiện có. |
+| V13.1 | Dữ liệu thiết bị | Kiểm tra và gỡ các bảng cá nhân trống cùng liên kết cũ theo điều kiện ở đầu trang. |
+| V13.2 | UC-14 | Thêm `gift_profile` dạng JSONB vào phiên bản sản phẩm để mô tả ngữ cảnh tặng quà. |
+| V13.3 | UC-14 | Lưu vector E5 phục vụ tìm kiếm sản phẩm theo phiên bản. |
+| V14 | UC-14, UC-16 | Lưu [phiên bản đơn giá](gd2/don-gia-ai.md) theo mô hình, tính bằng USD trên một triệu token đầu vào và đầu ra. Đổi giá giữ nguyên chi phí các lượt cũ. |
+| V15 | UC-01 | Thêm `users.reset_version` và `password_resets` để lưu mã băm, giới hạn số lần gửi và thử mã khi [đặt lại mật khẩu](password-reset.md). |
 | SQLite v5 | UC-15 | Lưu lịch sử thẻ đã xem, yêu thích và liên kết ý tưởng quà với gợi ý trên thiết bị. |
 
 ## Phần trình bày khi vấn đáp

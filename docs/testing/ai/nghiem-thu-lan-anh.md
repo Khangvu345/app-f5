@@ -40,8 +40,8 @@ Bằng chứng nằm trong [kiểm thử API](../../../backend/src/test/java/com
 
 | Trường hợp | Nguồn | Kết quả |
 | --- | --- | --- |
-| Chỉ có link bán lẻ | [Danh mục 1000, mã 234](examples/12-suggestions-1000-200.json) · Kiến Trúc Nội Thất Tất Tần Tật Về Dự Án | Không có `storeAddress`. Bấm **Xem nơi mua** gọi `Linking.openURL` đúng một lần với [URL Artbook](https://artbook.com.vn/products/tat-tan-tat-ve-du-an-kien-truc-noi-that). Kiểm tra HTTP riêng trả 200, URL cuối giữ nguyên, tiêu đề trang khớp tên sách. |
-| Chỉ có địa chỉ | [Danh mục 32, mã 1](examples/11-suggestions-catalog-200.json) · Đèn kẹp sách | Không có `purchaseUrl`. Thẻ hiển thị đúng **FAHASA, 40 Nguyễn Huệ, TP.HCM** theo [dữ liệu mẫu](../../../backend/src/main/resources/db/setup/demo-gift-catalog.sql), không hiện nút **Xem nơi mua** hoặc liên kết. |
+| Chỉ có link bán lẻ | [Danh mục 1000, mã 234](../../api/gd2/examples/12-suggestions-1000-200.json) · Kiến Trúc Nội Thất Tất Tần Tật Về Dự Án | Không có `storeAddress`. Bấm **Xem nơi mua** gọi `Linking.openURL` đúng một lần với [URL Artbook](https://artbook.com.vn/products/tat-tan-tat-ve-du-an-kien-truc-noi-that). Kiểm tra HTTP riêng trả 200, URL cuối giữ nguyên, tiêu đề trang khớp tên sách. |
+| Chỉ có địa chỉ | [Danh mục 32, mã 1](../../api/gd2/examples/11-suggestions-catalog-200.json) · Đèn kẹp sách | Không có `purchaseUrl`. Thẻ hiển thị đúng **FAHASA, 40 Nguyễn Huệ, TP.HCM** theo [dữ liệu mẫu](../../../backend/src/main/resources/db/setup/demo-gift-catalog.sql), không hiện nút **Xem nơi mua** hoặc liên kết. |
 
 Trên Redmi 2201117TG, Android 13, Expo Go tại [c582fe8](https://github.com/Khangvu345/app-f5/commit/c582fe8061a4ae58ada56b2efe8bd8394d2d9ade) ngày 16/12, Mi Browser đã mở đúng trang sách mã 234. [SourceProductCard](../../../mobile/src/features/ai-gifts/components/SourceProductCard.tsx) không đổi giữa hai SHA. Lần đối chiếu ngày 18/12 dùng Jest với `Linking.openURL` giả lập và kiểm tra trang bán riêng. Trường hợp địa chỉ được xác minh trên giao diện kiểm thử, chưa chạy lại trên điện thoại.
 
@@ -94,9 +94,9 @@ Cả bốn lượt có trạng thái GENERATED. Công cụ check-r06.mjs xác nh
 
 ## Cách xác minh phần còn lại
 
-1. Dùng [hướng dẫn UC-14](uc14.md) trên PostgreSQL thử mới. Nạp bộ mẫu đúng thứ tự, phiên bản 1000. Với G07 và R06, cấu hình `GEMINI_API_KEY`, `GEMINI_MODEL` và đơn giá của model ở môi trường backend, tắt `GIFT_AI_ALLOW_FALLBACK`. Không đưa khóa hay thông tin cá nhân vào bằng chứng.
+1. Dùng [hướng dẫn UC-14](../../api/gd2/uc14.md) trên PostgreSQL thử mới. Nạp bộ mẫu đúng thứ tự, phiên bản 1000. Với G07 và R06, cấu hình `GEMINI_API_KEY`, `GEMINI_MODEL` và đơn giá của model ở môi trường backend, tắt `GIFT_AI_ALLOW_FALLBACK`. Không đưa khóa hay thông tin cá nhân vào bằng chứng.
 2. Dùng tài khoản thử Premium với 5 món/lượt. Chọn Bạn bè, Sinh nhật, đọc sách, 300.000–500.000 đồng. Để trống các tiêu chí khác. Ghi SHA, phiên bản nguồn, model, nhiệt độ 0, hạn mức trước và sau. Với G07 sửa một tiêu chí để kiểm tra mã mới. Chuyển cùng requestId gốc cho Khánh và Khang đối chiếu.
-3. Với R06, khôi phục cùng hồ sơ và lịch sử trước mỗi lượt. Dùng ba khóa mới, không dùng bộ nhớ đệm. Lưu ba phản hồi gốc của POST /ai/suggestions trước khi mobile sắp xếp lại. Kiểm tra log để xác nhận ba lượt model thật và cùng tập nguồn qua lọc. Từ gốc repo chạy `node docs/api/gd2/check-r06.mjs lan1.json lan2.json lan3.json`.
+3. Với R06, khôi phục cùng hồ sơ và lịch sử trước mỗi lượt. Dùng ba khóa mới, không dùng bộ nhớ đệm. Lưu ba phản hồi gốc của POST /ai/suggestions trước khi mobile sắp xếp lại. Kiểm tra log để xác nhận ba lượt model thật và cùng tập nguồn qua lọc. Từ gốc repo chạy `node docs/testing/ai/check-r06.mjs lan1.json lan2.json lan3.json`.
 4. [Công cụ R06](check-r06.mjs) chỉ áp dụng cho bộ mẫu nguyên bản có ID 1–1000, phiên bản sản phẩm 1. Công cụ so từng món với nguồn, loại phản hồi có cảnh báo, phát hiện trùng ID và yêu cầu ít nhất bốn mã chung trong cả ba top 5. Đã thử bằng dữ liệu giả với bốn tình huống gồm đủ bốn mã, chỉ ba mã chung, sai giá và có cảnh báo. Không dùng dữ liệu giả để điền kết quả thực tế.
 5. Chạy ca đổi giá sau R06 để tránh thay đổi phiên bản danh mục giữa ba lần. Thử lại khóa cũ và gửi mới với khóa khác. Giữ phản hồi cũ để so sánh. Không ghi token hay email thật vào báo cáo.
 

@@ -8,11 +8,23 @@ Stack: Expo (managed) · TypeScript · Expo Router · Zustand · Axios · expo-s
 
 ## Cài đặt
 
-```bash
-npm ci
-cp -n .env.example .env     # giữ lại .env nếu đã có, sau đó chỉnh EXPO_PUBLIC_API_BASE_URL
-npm run android             # hoặc: npm start rồi mở bằng Expo Go
+Dùng Node.js 24. Từ thư mục `mobile`, chạy `npm ci` khi cài lần đầu. Nếu chưa có `.env`, sao chép `.env.example` thành `.env`.
+
+### Kết nối API chung
+
+Trong `mobile/.env`, chỉ thay giá trị bên phải dấu `=` của dòng sau bằng URL gốc nhóm cung cấp.
+
+```dotenv
+EXPO_PUBLIC_API_BASE_URL=<URL_GỐC_API>
 ```
+
+Giữ đúng một dòng cho biến này. URL đầy đủ kết thúc bằng `/api/v1`. Không thêm lại tiền tố hoặc nối đường dẫn riêng như `/auth/login`. Các biến `EXPO_PUBLIC_*` có thể đọc được từ ứng dụng, nên chỉ dùng cho thông tin công khai.
+
+Chạy `npm start -- --clear` sau khi đổi URL. Mở Expo Go tương thích SDK 58 và quét mã QR. Bản cài đã đóng gói cần được build lại để nhận URL mới.
+
+### Kết nối backend local
+
+Các lệnh `npm run ios:go` và `npm run android:usb` tự đặt địa chỉ backend local cho phiên chạy, ghi đè giá trị trong `.env`. Chỉ dùng chúng khi backend chạy trên máy phát triển.
 
 Phiên bản thư viện đã được ghim theo Expo SDK 58. Khi nâng cấp SDK, dùng `npx expo install --fix` để căn chỉnh lại.
 
@@ -67,7 +79,7 @@ src/
 1. Dùng chung mạng Wi-Fi tin cậy với máy tính. Khởi động backend trên máy tính ở cổng 8080. Chạy `npm ci` khi mới lấy mã. Dừng Metro cũ và chạy `npm run ios:go` từ thư mục `mobile`. Lệnh dùng một IPv4 LAN cho cả QR Metro và API, giữ nguyên `.env`. Nếu máy có VPN hoặc nhiều card mạng, chọn đúng IPv4 của Wi-Fi, ví dụ `npm run ios:go -- 192.168.1.20`.
 2. Trên iPhone, dùng Camera quét QR và mở bằng Expo Go tương thích SDK 58. Cho phép quyền Mạng cục bộ. Nếu đã từ chối, bật lại quyền cho Expo Go trong Cài đặt của iPhone.
 3. Mở URL mà lệnh in ra bằng Safari trên điện thoại, dạng `http://<IPv4-máy-tính>:8080/api/v1/auth/oauth/google/config`. HTTP 200 hoặc 503 với `OAUTH_NOT_CONFIGURED` nghĩa là đã tới đúng API. Mã 503 báo thiếu cấu hình Google, vẫn thử được email. Nếu hết thời gian chờ, kiểm tra tường lửa cho mạng riêng và bảo đảm Wi-Fi cho phép hai thiết bị giao tiếp. Metro thường dùng cổng 8081, API dùng 8080. Không dùng `localhost` hoặc `10.0.2.2` trên iPhone.
-4. Thử tạo dữ liệu Khách, đăng ký email, đăng xuất, đăng nhập lại, đóng và mở app, đổi tài khoản. Kiểm tra tách hồ sơ. Trên cả hai màn, Apple hiển thị nhưng bị khóa. Google bị khóa kèm hướng dẫn vì Expo Go không chứa SDK Google Sign-In. Để xác thực Google thật, dùng bản cài native có cấu hình OAuth.
+4. Thử tạo dữ liệu Khách, đăng ký email, đăng xuất, đăng nhập lại, đóng và mở app, đổi tài khoản. Kiểm tra tách hồ sơ. Cả màn Đăng nhập và Đăng ký đều ẩn Apple. Google bị khóa kèm hướng dẫn vì Expo Go không chứa SDK Google Sign-In. Để xác thực Google thật, dùng bản cài native có cấu hình OAuth.
 
 Nếu API và Metro ở hai máy khác nhau, đặt `EXPO_PUBLIC_API_BASE_URL` theo máy API và chạy `npx expo start --go --lan` trên máy Metro.
 

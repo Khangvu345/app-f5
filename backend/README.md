@@ -76,7 +76,7 @@ src/main/resources/
 ```
 
 Flyway áp dụng schema PostgreSQL khi backend khởi động. Sau V4, toàn bộ 19 bảng
-ERD cùng `refresh_tokens` nằm trong `appdb.public`. Xem [hướng dẫn Flyway](../FLYWAY.md).
+ERD cùng `refresh_tokens` nằm trong `appdb.public`. Xem [hướng dẫn Flyway](../docs/deployment/flyway.md).
 
 Khi V3 trong `public.flyway_schema_history` là `V3__oauth_identities.sql`, backend tự chọn chuỗi tương thích. V4.1 chuyển tên và gói cũ sang `user_settings`, V4.2 áp dụng cùng schema ERD. Cả hai chuỗi sau đó dùng chung V5 trở đi.
 

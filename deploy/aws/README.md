@@ -9,7 +9,7 @@ qua `db:5432` trong mạng Compose. PostgreSQL chỉ công bố cổng 5432 trê
 gắn từ máy chủ và Nginx riêng. DB đã phục hồi, Flyway đang tắt. Bộ mẫu gom ba
 dịch vụ trong dự án `giftmate-aws`, build từ [Dockerfile](../../backend/Dockerfile)
 và tạo volume mới. Chạy trên máy hiện tại sẽ trùng cổng và không tự nhận dữ liệu cũ.
-Để chỉ chạy mobile, xem [hướng dẫn nghiệm thu](../../README.md#dùng-aws-của-nhóm).
+Để chỉ chạy mobile, xem [hướng dẫn nghiệm thu](../../README.md#dùng-api-chung).
 
 ### Phiên bản Java
 

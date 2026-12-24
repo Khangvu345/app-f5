@@ -1,6 +1,6 @@
 # Vận hành GiftMate trên máy phát triển
 
-Khởi động API và PostgreSQL theo [hướng dẫn chạy nhanh](../README.md#chạy-nhanh).
+Khởi động API và PostgreSQL theo [hướng dẫn chạy nhanh](../../README.md#chạy-nhanh).
 Chạy các lệnh PowerShell 7 từ thư mục gốc với cùng tên dự án Compose đã dùng lúc khởi động.
 Nếu mở terminal mới, dùng `docker compose ls -a` để kiểm tra tên rồi đặt lại biến `$project`.
 Ví dụ, nếu tên dự án là `giftmate-demo`, chạy `$project = 'giftmate-demo'`.
@@ -48,7 +48,7 @@ SELECT p.current_version, e.version, octet_length(e.embedding) AS bytes,
 
 Đợi hai phiên bản bằng nhau và `bytes=384`.
 Đổi riêng giá hoặc ảnh phải giữ checksum. Thay đổi rõ rệt nội dung ở đầu mô tả phải tạo vector mới. Khi ẩn, dòng sản phẩm còn nhưng các cột của e là NULL.
-Nếu vector đang chờ, xem `failures`, `due_at` và `docker compose -p $project logs backend | Select-String 'E5'`. Xem [chi tiết E5 và quy tắc nguồn mua](api/gd2/uc14.md).
+Nếu vector đang chờ, xem `failures`, `due_at` và `docker compose -p $project logs backend | Select-String 'E5'`. Xem [chi tiết E5 và quy tắc nguồn mua](../api/gd2/uc14.md).
 
 ## Đối chiếu nhật ký AI
 
@@ -95,6 +95,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Chưa dừng được project' }
 docker volume rm $volume
 ```
 
-Sau khi xóa, chạy lại [bước 2](../README.md#2-khởi-động-api-và-cơ-sở-dữ-liệu) với đúng tên dự án đã xác minh.
+Sau khi xóa, chạy lại [bước 2](../../README.md#2-khởi-động-api-và-cơ-sở-dữ-liệu) với đúng tên dự án đã xác minh.
 
 </details>

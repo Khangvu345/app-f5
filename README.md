@@ -7,26 +7,11 @@ Bạn có thể lưu ý tưởng khi chưa có mạng, rồi tìm sản phẩm t
 
 ## Nghiệm thu GĐ2 trên một backend
 
-### Dùng AWS của nhóm
+### Dùng API chung
 
-Backend và PostgreSQL cùng chạy trên EC2. Mobile gọi một API HTTPS cho đăng nhập,
-khôi phục mật khẩu, AI và quản trị. API Railway cũ đang bảo trì.
+Trong `mobile/.env`, thay giá trị duy nhất của `EXPO_PUBLIC_API_BASE_URL` bằng URL gốc do nhóm cung cấp, gồm cả `/api/v1`. Từ thư mục `mobile`, chạy `npm start -- --clear`. Xem [cài đặt mobile](mobile/README.md#cài-đặt) nếu chạy lần đầu.
 
-1. Mở [health trên AWS](https://52.77.185.53/actuator/health) và kiểm tra trạng thái `UP`.
-2. Trong thư mục `mobile`, cài thư viện bằng `npm ci` nếu chưa cài. Nếu chưa có
-   `.env`, sao chép `.env.example` thành `.env`. Thay dòng URL hiện có để chỉ còn một giá trị:
-
-   ```dotenv
-   EXPO_PUBLIC_API_BASE_URL=https://52.77.185.53/api/v1
-   ```
-
-3. Khởi động lại Expo bằng `npm start -- --clear`. Các lệnh `android:usb` và `ios:go`
-   tự đặt URL backend local cho phiên chạy đó. APK đã đóng gói URL Railway không đọc lại `.env`.
-4. Dùng email thử của bạn để đăng ký, đăng nhập và [đặt lại mật khẩu](docs/api/password-reset.md).
-   Kiểm tra mật khẩu mới đăng nhập được, mật khẩu cũ và phiên cũ bị từ chối.
-
-Dữ liệu trên AWS dùng chung cho cả nhóm. Không cần chạy Docker hay cấu hình DB, SMTP
-hoặc khóa API trên máy để thử bằng mobile. Không đưa thông tin bí mật vào `EXPO_PUBLIC_*`.
+Đăng nhập, khôi phục mật khẩu, AI và quản trị dùng chung địa chỉ này. Chỉ dùng tài khoản thử trên dữ liệu chung. Không cần chạy Docker hay đặt khóa Gemini, SMTP hoặc mật khẩu DB trên điện thoại.
 
 ### Chạy riêng trên máy để phát triển
 
@@ -63,7 +48,7 @@ Thay dòng "Chờ ảnh" trong bảng trên bằng dòng bên dưới khi đã c
 
 | Sản phẩm | Đơn giá Gemini | Chi phí theo tháng |
 | :---: | :---: | :---: |
-| <img src="docs/api/gd2/admin-19/san-pham.png" width="220" alt="Tìm và lọc sản phẩm"> | <img src="docs/api/gd2/admin-19/don-gia.png" width="220" alt="Giá đầu vào và đầu ra theo mô hình"> | <img src="docs/api/gd2/admin-19/chi-phi.png" width="220" alt="Thống kê chi phí AI theo phiên bản giá"> |
+| <img src="docs/screenshots/gd2/admin/san-pham.png" width="220" alt="Tìm và lọc sản phẩm"> | <img src="docs/screenshots/gd2/admin/don-gia.png" width="220" alt="Giá đầu vào và đầu ra theo mô hình"> | <img src="docs/screenshots/gd2/admin/chi-phi.png" width="220" alt="Thống kê chi phí AI theo phiên bản giá"> |
 
 Ảnh quản trị minh họa bằng dữ liệu thử trên React Native Web.
 
@@ -140,7 +125,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 | Android Emulator | Đặt `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8080/api/v1` trong `mobile/.env`, mở máy ảo rồi chạy `npm run android`. |
 | Android qua USB | Bật USB debugging, kiểm tra `adb devices` rồi chạy `npm run android:usb -- --go` với Expo Go hoặc `npm run android:usb` để build bản native. |
 | iPhone cùng Wi-Fi | Chạy `npm run ios:go`, quét mã QR bằng Camera và cho phép truy cập mạng cục bộ. |
-| Thiết bị dùng API chung | Làm theo [Dùng AWS của nhóm](#dùng-aws-của-nhóm) rồi mở bằng Expo Go tương thích SDK 58. |
+| Thiết bị dùng API chung | Làm theo [Dùng API chung](#dùng-api-chung) rồi mở bằng Expo Go tương thích SDK 58. |
 
 Các lệnh USB và iPhone ở trên dành cho backend cục bộ. Dùng email để đăng nhập qua Expo Go.
 Đăng nhập Google cần bản Android native và `GOOGLE_CLIENT_ID` trên backend.
@@ -186,11 +171,13 @@ Xem [cách đối chiếu đơn giá](docs/api/gd2/don-gia-ai.md).
 
 ## Tài liệu
 
+[Mục lục đầy đủ](docs/README.md) · [Bằng chứng nghiệm thu](docs/testing/README.md)
+
 | Phần | Tài liệu |
 | --- | --- |
 | Ứng dụng | [React Native, Expo SDK 58 và TypeScript](mobile/README.md) · [Quy ước mobile](mobile/CONVENTIONS.md) |
 | Backend | [Spring Boot, Java 25 và PostgreSQL 18](backend/README.md) · [Quy ước backend](backend/CONVENTIONS.md) |
 | API | [Hợp đồng API](docs/api/README.md) · [Gợi ý quà và tìm kiếm E5](docs/api/gd2/uc14.md) |
-| Kiểm thử | [Tiêu chí nghiệm thu](backend/ai-docs/issues/20.md) · [Báo cáo thử nghiệm](docs/api/gd2/nghiem-thu-lan-anh.md) |
-| Vận hành | [pgAdmin, kiểm tra danh mục và nhật ký AI](docs/van-hanh.md) |
-| Phát triển | [Quy trình đóng góp](CONTRIBUTING.md) · [Kiểm tra Flyway](FLYWAY.md) |
+| Kiểm thử | [Tiêu chí nghiệm thu](backend/ai-docs/issues/20.md) · [Báo cáo thử nghiệm](docs/testing/ai/nghiem-thu-lan-anh.md) |
+| Vận hành | [pgAdmin, kiểm tra danh mục và nhật ký AI](docs/deployment/van-hanh.md) |
+| Phát triển | [Quy trình đóng góp](CONTRIBUTING.md) · [Kiểm tra Flyway](docs/deployment/flyway.md) |

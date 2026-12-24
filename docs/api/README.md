@@ -2,7 +2,7 @@
 
 [Quên mật khẩu qua email](password-reset.md) · Hai bước cho mobile, cấu hình SMTP và nâng cấp DB cloud.
 
-**[Thiết lập DB và chạy thử AI GĐ2 từ đầu](gd2/README.md)** · Tạo PostgreSQL riêng, kiểm tra 1.000 sản phẩm, thử API, bật Gemini và xử lý lỗi kết nối trên điện thoại.
+**[Thiết lập DB và chạy thử AI GĐ2 từ đầu](../deployment/docker.md)** · Tạo PostgreSQL riêng, kiểm tra 1.000 sản phẩm, thử API, bật Gemini và xử lý lỗi kết nối trên điện thoại.
 
 FE, BE và QA dùng chung [hợp đồng OpenAPI v2](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml) để thống nhất app gửi gì và backend trả gì. Tên trường JSON dùng camelCase. ID do server cấp là chuỗi, ví dụ `"42"`.
 

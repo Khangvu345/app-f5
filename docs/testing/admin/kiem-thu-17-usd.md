@@ -16,7 +16,7 @@ Theo [yêu cầu của Khang](https://github.com/Khangvu345/app-f5/issues/17#iss
 | F02 | Đạt | `suggestions.test.ts` mặc định sàn bằng 0, trần 500.000, bỏ tuổi khi thiếu năm sinh. `GiftSuggestionsPostgresTest` chấp nhận yêu cầu chỉ có dịp và trần giá. |
 | D01 | Đạt | `GiftRetrievalTest` giữ 300.000 và 500.000, loại 299.999 và 500.001. |
 | D02 | Đạt | `rejectsInvalidCatalogPricesAndRechecksTheBudgetAfterAnAdminEdit` từ chối thiếu giá, null, âm, số lẻ và chuỗi. |
-| D03 | Đạt theo tiêu chí cập nhật 18/12 | [Đối chiếu hai cách mua](nghiem-thu-lan-anh.md#d03-kiểm-tra-hai-cách-mua). Mã 234 mở đúng sách Artbook, mã 1 trong bộ 32 món hiển thị nguyên địa chỉ FAHASA. |
+| D03 | Đạt theo tiêu chí cập nhật 18/12 | [Đối chiếu hai cách mua](../ai/nghiem-thu-lan-anh.md#d03-kiểm-tra-hai-cách-mua). Mã 234 mở đúng sách Artbook, mã 1 trong bộ 32 món hiển thị nguyên địa chỉ FAHASA. |
 | D04 | Đạt | `GiftRetrievalTest` và `GiftSuggestionsPostgresTest` loại món thiếu nơi mua, URL không hợp lệ, chưa duyệt hoặc đổi tham số nếu không có địa chỉ. |
 | D05 | Đạt | `GiftRetrievalTest` loại tên trống, cho phép thiếu mô tả. `SourceProductCard.test.tsx` hiển thị ảnh thay thế và thử lại khi đổi URL. |
 | D06 | Đạt | Khi bật dự phòng, tăng giá 450.000 lên 550.000, yêu cầu mới ở trần 500.000 trả EMPTY và không trừ thêm lượt. |
@@ -45,16 +45,16 @@ Ba tài khoản Premium mới với lịch sử trống, cùng điều kiện si
 
 **R06 đạt 5/5 mã chung** so với yêu cầu tối thiểu 4. Cả ba lượt đều có `fallback_used=false`. Lần kiểm tra này không bảo đảm mọi lần gọi mô hình sau này sẽ có thứ tự giống nhau.
 
-**M12 đạt ở API Gemini thật.** Dùng requestId **8** cho Khang đối chiếu M20. Đầu vào 3577 × 0,25 và đầu ra 133 × 1,50, chia 1.000.000 cho kết quả 0,00109375 USD. Gửi lại cùng khóa trả nguyên phản hồi, chỉ ghi một AI_REQUEST. Đối chiếu log đã ẩn dữ liệu tại [bảng yêu cầu](ai-requests-17.csv). M20 và kiểm tra giao diện Admin do Khang thực hiện. Không truy vấn các mã thử này trên Railway.
+**M12 đạt ở API Gemini thật.** Dùng requestId **8** cho Khang đối chiếu M20. Đầu vào 3577 × 0,25 và đầu ra 133 × 1,50, chia 1.000.000 cho kết quả 0,00109375 USD. Gửi lại cùng khóa trả nguyên phản hồi, chỉ ghi một AI_REQUEST. Đối chiếu log đã ẩn dữ liệu tại [bảng yêu cầu](../evidence/ai-requests-17.csv). M20 và kiểm tra giao diện Admin do Khang thực hiện. Không truy vấn các mã thử này trên Railway.
 
 Khi chạy R05, requestId 12 trả 503 MODEL_UNAVAILABLE, không nhận được token. Thử lại cùng tình huống với yêu cầu mới 13 thành công. Chưa xác định được nguyên nhân phía nhà cung cấp. Tổng ước tính của bản f5c4969 cho các lượt Gemini 8–21 là 0,01273125 USD theo đơn giá thử.
 
 ## R05 · Phiếu chấm độc lập
 
-- **Gemini thật, chưa đủ mẫu.** [28 món](r05-gemini-28.csv) từ các yêu cầu 11 và 13–21. Hồ sơ 10, bạn 23 tuổi tốt nghiệp thích âm nhạc, đã tặng tai nghe, chỉ nhận được sản phẩm 412, trạng thái PARTIAL. Không gọi lại để chọn món khác hoặc bù dữ liệu từ dự phòng.
+- **Gemini thật, chưa đủ mẫu.** [28 món](../ai/R05/r05-gemini-28.csv) từ các yêu cầu 11 và 13–21. Hồ sơ 10, bạn 23 tuổi tốt nghiệp thích âm nhạc, đã tặng tai nghe, chỉ nhận được sản phẩm 412, trạng thái PARTIAL. Không gọi lại để chọn món khác hoặc bù dữ liệu từ dự phòng.
 - **Dự phòng, đủ 30 món để chấm riêng.** Chạy lại toàn bộ 10 tình huống cùng bản ứng dụng khi tắt cấu hình Gemini. Các yêu cầu 22–31 có model catalog-only, AI_NOT_CONFIGURED, 0 token và 0 USD. Kiểm tra mã, thứ hạng, giá, địa chỉ URL, ảnh và phiên bản với danh mục. Phiếu này đo chất lượng truy xuất dự phòng. Không dùng để xác nhận đủ 30 món từ Gemini.
 
 
-Nhờ nhóm chọn một người không tham gia xây dựng gợi ý chấm [30 món theo 10 tình huống](r05-lan-anh.csv). Chỉ lấy ba vị trí đầu tiên của từng hồ sơ Premium theo [#20](https://github.com/Khangvu345/app-f5/issues/20). Hồ sơ 10 dùng thẻ tránh tai nghe và ghi chú đã tặng tai nghe vì lịch sử nằm trên thiết bị. Chưa kiểm tra luồng đọc SQLite trong ca API này.
+Nhờ nhóm chọn một người không tham gia xây dựng gợi ý chấm [30 món theo 10 tình huống](../ai/R05/r05-lan-anh.csv). Chỉ lấy ba vị trí đầu tiên của từng hồ sơ Premium theo [#20](https://github.com/Khangvu345/app-f5/issues/20). Hồ sơ 10 dùng thẻ tránh tai nghe và ghi chú đã tặng tai nghe vì lịch sử nằm trên thiết bị. Chưa kiểm tra luồng đọc SQLite trong ca API này.
 
 Ghi điểm và lý do cho từng dòng trước khi xem tỷ lệ chung. Mức 1 trái nhu cầu, 2 ít liên quan, 3 hợp dịp và có một căn cứ cá nhân, 4 khớp nhiều tiêu chí, 5 rất phù hợp và có lý do cụ thể. Gửi lại phiếu đã điền cho Khang ở #17. R05 còn chờ chấm đủ 30 món và ít nhất 24 món đạt từ 3 điểm. Sai nguồn hoặc giá phải báo riêng. Không đổi sản phẩm sau khi chấm.

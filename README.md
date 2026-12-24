@@ -48,7 +48,7 @@ Thay dòng "Chờ ảnh" trong bảng trên bằng dòng bên dưới khi đã c
 
 | Sản phẩm | Đơn giá Gemini | Chi phí theo tháng |
 | :---: | :---: | :---: |
-| <img src="docs/api/gd2/admin-19/san-pham.png" width="220" alt="Tìm và lọc sản phẩm"> | <img src="docs/api/gd2/admin-19/don-gia.png" width="220" alt="Giá đầu vào và đầu ra theo mô hình"> | <img src="docs/api/gd2/admin-19/chi-phi.png" width="220" alt="Thống kê chi phí AI theo phiên bản giá"> |
+| <img src="docs/screenshots/gd2/admin/san-pham.png" width="220" alt="Tìm và lọc sản phẩm"> | <img src="docs/screenshots/gd2/admin/don-gia.png" width="220" alt="Giá đầu vào và đầu ra theo mô hình"> | <img src="docs/screenshots/gd2/admin/chi-phi.png" width="220" alt="Thống kê chi phí AI theo phiên bản giá"> |
 
 Ảnh quản trị minh họa bằng dữ liệu thử trên React Native Web.
 
@@ -171,11 +171,13 @@ Xem [cách đối chiếu đơn giá](docs/api/gd2/don-gia-ai.md).
 
 ## Tài liệu
 
+[Mục lục đầy đủ](docs/README.md) · [Bằng chứng nghiệm thu](docs/testing/README.md)
+
 | Phần | Tài liệu |
 | --- | --- |
 | Ứng dụng | [React Native, Expo SDK 58 và TypeScript](mobile/README.md) · [Quy ước mobile](mobile/CONVENTIONS.md) |
 | Backend | [Spring Boot, Java 25 và PostgreSQL 18](backend/README.md) · [Quy ước backend](backend/CONVENTIONS.md) |
 | API | [Hợp đồng API](docs/api/README.md) · [Gợi ý quà và tìm kiếm E5](docs/api/gd2/uc14.md) |
-| Kiểm thử | [Tiêu chí nghiệm thu](backend/ai-docs/issues/20.md) · [Báo cáo thử nghiệm](docs/api/gd2/nghiem-thu-lan-anh.md) |
-| Vận hành | [pgAdmin, kiểm tra danh mục và nhật ký AI](docs/van-hanh.md) |
-| Phát triển | [Quy trình đóng góp](CONTRIBUTING.md) · [Kiểm tra Flyway](FLYWAY.md) |
+| Kiểm thử | [Tiêu chí nghiệm thu](backend/ai-docs/issues/20.md) · [Báo cáo thử nghiệm](docs/testing/ai/nghiem-thu-lan-anh.md) |
+| Vận hành | [pgAdmin, kiểm tra danh mục và nhật ký AI](docs/deployment/van-hanh.md) |
+| Phát triển | [Quy trình đóng góp](CONTRIBUTING.md) · [Kiểm tra Flyway](docs/deployment/flyway.md) |

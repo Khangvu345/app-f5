@@ -34,7 +34,7 @@
 | V6 | `V6__reconcile_account_storage.sql` | Đồng bộ schema tài khoản, định danh OAuth và xác nhận xóa | Tự áp dụng |
 | V7 | `V7__preserve_expense_create_response.sql` | Giữ giá trị ban đầu khi khoản chi có khóa được chỉnh sửa | Tự áp dụng |
 
-DB cũ có V3 `oauth_identities` và V4 `account_deletion_receipts` dùng chuỗi tương thích riêng. Backend nhận diện V3 trong lịch sử và giữ nguyên checksum. Xem [cách nâng cấp và kiểm thử](backend/README.md#cấu-trúc).
+DB cũ có V3 `oauth_identities` và V4 `account_deletion_receipts` dùng chuỗi tương thích riêng. Backend nhận diện V3 trong lịch sử và giữ nguyên checksum. Xem [cách nâng cấp và kiểm thử](../../backend/README.md#cấu-trúc).
 
 Sau V4, cả 19 bảng ERD nằm trong schema `public` của `appdb`. V4 giữ dữ liệu `users`,
 `refresh_tokens` và `user_settings` đã có. Với Docker, khởi động bằng `docker compose up -d --build`

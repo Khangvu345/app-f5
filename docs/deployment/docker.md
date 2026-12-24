@@ -165,7 +165,7 @@ Sửa `EXPO_PUBLIC_API_BASE_URL` trong **`mobile/.env`** rồi chạy lệnh tư
 | --- | --- | --- |
 | Android Emulator | `http://10.0.2.2:8080/api/v1` | `npm run android` |
 | Android thật cùng Wi-Fi, Expo Go | `http://192.168.1.23:8080/api/v1` với IP máy mình | `npm start -- --clear` rồi quét QR |
-| Android cắm USB | Script tự đặt `http://127.0.0.1:8080/api/v1` qua adb reverse | [Chuẩn bị Android SDK](../../../mobile/README.md) rồi `npm run android:usb -- --go` cho Expo Go hoặc `npm run android:usb` cho bản native |
+| Android cắm USB | Script tự đặt `http://127.0.0.1:8080/api/v1` qua adb reverse | [Chuẩn bị Android SDK](../../mobile/README.md) rồi `npm run android:usb -- --go` cho Expo Go hoặc `npm run android:usb` cho bản native |
 | iPhone cùng Wi-Fi, Expo Go | Script tự chọn IP LAN khi thử backend trên máy | `npm run ios:go` |
 | Dùng API chung với Expo Go | URL của nhóm có đuôi `/api/v1` | `npm start -- --clear` rồi quét QR |
 

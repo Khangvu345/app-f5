@@ -30,6 +30,8 @@ export interface Proposal {
   field: 'name' | 'relationship' | 'birth';
   value: string;
 }
+export type ProfileConflict =
+  Proposal | { field: 'occupations'; previous: string; values: string[] };
 
 export function currentSession(): ResultSession {
   const state = useAuthStore.getState();
@@ -118,7 +120,10 @@ export async function rememberResult(
   result: GiftResult,
   live: () => boolean,
 ) {
-  if (!['PARTIAL', 'GENERATED'].includes(result.status) || !result.suggestions.length) return;
+  const conflicts: ProfileConflict[] = [];
+  if (!['PARTIAL', 'GENERATED'].includes(result.status) || !result.suggestions.length) {
+    return conflicts;
+  }
   await write(
     session,
     async (db) => {
@@ -136,15 +141,18 @@ export async function rememberResult(
         JSON.stringify(result),
       );
       if (!saved.changes) return;
-      const occupations = normalizeTags([
-        ...(JSON.parse(old.occupations_json) as string[]),
-        ...draft.occupations,
-      ]);
-      await db.runAsync(
-        'UPDATE recipients SET occupations_json=? WHERE local_id=?',
-        JSON.stringify(occupations),
-        dest.recipientId,
-      );
+      const current = JSON.parse(old.occupations_json) as string[];
+      const selected = normalizeTags(draft.occupations);
+      const merged = normalizeTags([...current, ...selected]);
+      if (current.length === 1 && selected.length === 1 && merged.length === 2) {
+        conflicts.push({ field: 'occupations', previous: old.occupations_json, values: selected });
+      } else if (merged.length > current.length) {
+        await db.runAsync(
+          'UPDATE recipients SET occupations_json=? WHERE local_id=?',
+          JSON.stringify(merged),
+          dest.recipientId,
+        );
+      }
       const prefs = await db.getAllAsync<ExistingPreference>(
         `SELECT CAST(local_id AS TEXT) id,value,polarity,(deleted_at IS NULL AND is_active=1) isLive FROM recipient_preferences WHERE recipient_id=?`,
         dest.recipientId,
@@ -166,6 +174,7 @@ export async function rememberResult(
       }
       async function merge(proposal: Proposal, conflict: boolean) {
         if (conflict) {
+          conflicts.push(proposal);
           await db.runAsync(
             'INSERT OR IGNORE INTO ai_profile_proposals VALUES(?,?,?)',
             dest.recipientId,
@@ -196,6 +205,7 @@ export async function rememberResult(
     },
     live,
   );
+  return conflicts;
 }
 
 export function proposals(profile: LocalProfile, id: string) {
@@ -208,10 +218,21 @@ export function proposals(profile: LocalProfile, id: string) {
 export function resolveProposal(
   session: ResultSession,
   id: string,
-  proposal: Proposal,
+  proposal: ProfileConflict,
   accept: boolean,
 ) {
   return write(session, async (db) => {
+    if (proposal.field === 'occupations') {
+      if (accept) {
+        await db.runAsync(
+          'UPDATE recipients SET occupations_json=? WHERE local_id=? AND occupations_json=? AND deleted_at IS NULL',
+          JSON.stringify(proposal.values),
+          id,
+          proposal.previous,
+        );
+      }
+      return;
+    }
     const removed = await db.runAsync(
       'DELETE FROM ai_profile_proposals WHERE recipient_id=? AND field=? AND value=?',
       id,

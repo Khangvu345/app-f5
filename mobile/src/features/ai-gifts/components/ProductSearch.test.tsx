@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 
 import { apiClient } from '@/services/api/client';
 import { ApiError } from '@/utils/api-error';
+
+import { rememberResult, resolveProposal } from '../services/result-storage';
 
 import { ProductSearch } from './ProductSearch';
 
@@ -14,6 +17,9 @@ jest.mock('expo-router', () => ({
   },
 }));
 jest.mock('../services/result-storage', () => ({
+  rememberResult: jest.fn(),
+  resolveProposal: jest.fn(),
+  resultDestination: jest.fn(),
   currentSession: () => ({
     profile: mockState.profile,
     expectedUserId: mockState.user.id,
@@ -22,6 +28,10 @@ jest.mock('../services/result-storage', () => ({
   recipientOccasions: async () => [],
   proposals: async () => [],
 }));
+jest.mock('../services/result-api', () => ({
+  preferNew: async (_session: unknown, _id: string, result: unknown) => result,
+}));
+jest.mock('./ResultViewer', () => ({ ResultViewer: jest.fn(() => null) }));
 jest.mock('expo-crypto', () => ({ randomUUID: jest.fn(() => String(++mockKey)) }));
 jest.mock('@/components/ui/Icon', () => ({ Icon: jest.fn() }));
 jest.mock('@/services/api/client', () => ({ apiClient: { post: jest.fn() } }));
@@ -64,6 +74,31 @@ async function open() {
   expect(post).not.toHaveBeenCalled();
   return { refresh, view };
 }
+it.each([false, true])('M05 chờ quyết định ghi đè trước khi mở kết quả: %s', async (accept) => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  jest.mocked(resolveProposal).mockClear();
+  const conflict = { field: 'name' as const, value: 'An mới' };
+  jest.mocked(rememberResult).mockResolvedValueOnce([conflict]);
+  try {
+    await open();
+    expect(screen.getByText(/Thông tin mâu thuẫn/)).toBeOnTheScreen();
+    post.mockResolvedValueOnce({
+      data: { requestId: '91', status: 'GENERATED', suggestions: [{}] },
+    });
+    await fireEvent.press(screen.getByText('Gợi ý sản phẩm'));
+    expect(alert.mock.calls[0][1]).toBe('Tên mới: An mới');
+    expect(resolveProposal).not.toHaveBeenCalled();
+    expect(screen.queryByText('1 gợi ý cho An')).toBeNull();
+    await act(async () => {
+      alert.mock.calls[0][2]?.[accept ? 1 : 0].onPress?.();
+    });
+    expect(resolveProposal).toHaveBeenCalledWith(expect.anything(), '1', conflict, accept);
+    expect(await screen.findByText('1 gợi ý cho An')).toBeOnTheScreen();
+  } finally {
+    alert.mockRestore();
+  }
+});
+
 it('F01 chặn giá sai trước khi gọi API và cập nhật hạn mức', async () => {
   const { refresh } = await open();
   for (const [floor, ceiling] of [

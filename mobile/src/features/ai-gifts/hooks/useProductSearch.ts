@@ -1,11 +1,14 @@
 import { randomUUID } from 'expo-crypto';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 
 import { getRecipientDetail, listRecipientItems } from '@/features/recipients/api/recipients.api';
-import type {
-  RecipientDetail,
-  RecipientListItem,
+import {
+  RELATIONSHIP_LABELS,
+  type Relationship,
+  type RecipientDetail,
+  type RecipientListItem,
 } from '@/features/recipients/types/recipients.types';
 import { useAuthStore } from '@/store/auth.store';
 import { toApiError } from '@/utils/api-error';
@@ -15,7 +18,9 @@ import {
   birthParts,
   currentSession,
   rememberResult,
+  resolveProposal,
   resultDestination,
+  type ProfileConflict,
 } from '../services/result-storage';
 import {
   buildCriteria,
@@ -25,6 +30,32 @@ import {
   type GiftDraft,
   type GiftResult,
 } from '../services/suggestions';
+
+function confirmChange(name: string, change: ProfileConflict) {
+  const labels = {
+    name: 'Tên',
+    birth: 'Ngày sinh',
+    relationship: 'Quan hệ',
+    occupations: 'Nghề nghiệp',
+  };
+  const value =
+    change.field === 'occupations'
+      ? change.values.join(', ')
+      : change.field === 'relationship'
+        ? RELATIONSHIP_LABELS[change.value as Relationship]
+        : change.value;
+  return new Promise<boolean>((resolve) => {
+    Alert.alert(
+      `Cập nhật hồ sơ của ${name}?`,
+      `${labels[change.field]} mới: ${value}`,
+      [
+        { text: 'Giữ giá trị hiện tại', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Xác nhận', onPress: () => resolve(true) },
+      ],
+      { cancelable: false },
+    );
+  });
+}
 
 export function useProductSearch(refresh: () => Promise<void>) {
   const profile = useAuthStore((state) => state.profile);
@@ -149,7 +180,19 @@ export function useProductSearch(refresh: () => Promise<void>) {
         const session = currentSession();
         const selected = await preferNew(session, person.id, response, controller.signal);
         if (!isLive()) return;
-        await rememberResult(session, resultDestination(person, draft), draft, selected, isLive);
+        const conflicts = await rememberResult(
+          session,
+          resultDestination(person, draft),
+          draft,
+          selected,
+          isLive,
+        );
+        for (const conflict of conflicts) {
+          if (!isLive()) return;
+          const shouldAccept = await confirmChange(person.name, conflict);
+          if (!isLive()) return;
+          await resolveProposal(session, person.id, conflict, shouldAccept);
+        }
         if (isLive()) setResult(selected);
       } else setResult(response);
     } catch (problem) {

@@ -452,8 +452,43 @@ test('UC-15 lưu kết quả đúng người, gộp một lần, xác nhận mâ
     expect(await savedDestination(a, remote.suggestionId)).toBeNull();
     await Promise.all([saveIdea(session, selected, remote), saveIdea(session, selected, remote)]);
     expect(await savedDestination(a, remote.suggestionId)).toEqual(selected);
+    db.exec(`INSERT INTO recipients(local_id,name,occupations_json) VALUES(5,'An','["Kỹ sư"]')`);
+    const replacement = {
+      ...draft,
+      proposedBirth: undefined,
+      avoid: [],
+      occupations: ['Giáo viên'],
+      proposedName: 'An mới',
+    };
+    for (const shouldAccept of [false, true]) {
+      const requestId = shouldAccept ? '95' : '94';
+      const changes = await rememberResult(
+        session,
+        { ...dest, recipientId: '5' },
+        replacement,
+        { ...result, requestId, suggestions: [{ ...product, requestId }] },
+        () => true,
+      );
+      expect(changes.map((change) => change.field)).toEqual(['occupations', 'name']);
+      expect(await getRecipientDetail(a, '5')).toMatchObject({
+        name: 'An',
+        occupations: ['Kỹ sư'],
+        likes: ['Đọc sách'],
+      });
+      for (const change of changes) await resolveProposal(session, '5', change, shouldAccept);
+      expect(await proposals(a, '5')).toEqual([]);
+      expect(await getRecipientDetail(a, '5')).toMatchObject({
+        name: shouldAccept ? 'An mới' : 'An',
+        occupations: [shouldAccept ? 'Giáo viên' : 'Kỹ sư'],
+        likes: ['Đọc sách'],
+      });
+    }
     const reopened = new MockDatabaseSync(mockJoin(mockDirectory, a.dbName), { readOnly: true });
     try {
+      expect(
+        reopened.prepare('SELECT occupations_json FROM recipients WHERE local_id=5').get()
+          ?.occupations_json,
+      ).toBe('["Giáo viên"]');
       expect(
         reopened
           .prepare(

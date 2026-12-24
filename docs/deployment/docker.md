@@ -6,10 +6,10 @@ Nếu chạy **trên máy riêng**, làm lần lượt từ bước 1. Thử g�
 
 ## 1. Chuẩn bị DB thử riêng
 
-Dùng Docker Desktop đang chạy Linux containers và PowerShell 7. Mở terminal tại thư mục có `docker-compose.yml`. Các lệnh bên dưới dùng nhánh có tính năng AI GĐ2. Nếu cần lấy đúng bản PR #67 từ đầu, chạy một lần ở thư mục cha.
+Dùng Docker Desktop đang chạy Linux containers và PowerShell 7. Mở terminal tại thư mục có `docker-compose.yml`. Nếu chưa có repo, chạy hai lệnh sau trong thư mục cha để lấy bản nghiệm thu GĐ2. Nếu đã có repo, kiểm tra nhánh và commit hiện tại trước khi dùng dữ liệu thử.
 
 ```powershell
-git clone --branch fix/17-r05-gemini https://github.com/Khangvu345/app-f5.git
+git clone --branch nghiem-thu-gd2 https://github.com/Khangvu345/app-f5.git
 Set-Location app-f5
 ```
 

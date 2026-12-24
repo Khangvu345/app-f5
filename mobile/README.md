@@ -79,7 +79,7 @@ src/
 1. Dùng chung mạng Wi-Fi tin cậy với máy tính. Khởi động backend trên máy tính ở cổng 8080. Chạy `npm ci` khi mới lấy mã. Dừng Metro cũ và chạy `npm run ios:go` từ thư mục `mobile`. Lệnh dùng một IPv4 LAN cho cả QR Metro và API, giữ nguyên `.env`. Nếu máy có VPN hoặc nhiều card mạng, chọn đúng IPv4 của Wi-Fi, ví dụ `npm run ios:go -- 192.168.1.20`.
 2. Trên iPhone, dùng Camera quét QR và mở bằng Expo Go tương thích SDK 58. Cho phép quyền Mạng cục bộ. Nếu đã từ chối, bật lại quyền cho Expo Go trong Cài đặt của iPhone.
 3. Mở URL mà lệnh in ra bằng Safari trên điện thoại, dạng `http://<IPv4-máy-tính>:8080/api/v1/auth/oauth/google/config`. HTTP 200 hoặc 503 với `OAUTH_NOT_CONFIGURED` nghĩa là đã tới đúng API. Mã 503 báo thiếu cấu hình Google, vẫn thử được email. Nếu hết thời gian chờ, kiểm tra tường lửa cho mạng riêng và bảo đảm Wi-Fi cho phép hai thiết bị giao tiếp. Metro thường dùng cổng 8081, API dùng 8080. Không dùng `localhost` hoặc `10.0.2.2` trên iPhone.
-4. Thử tạo dữ liệu Khách, đăng ký email, đăng xuất, đăng nhập lại, đóng và mở app, đổi tài khoản. Kiểm tra tách hồ sơ. Trên cả hai màn, Apple hiển thị nhưng bị khóa. Google bị khóa kèm hướng dẫn vì Expo Go không chứa SDK Google Sign-In. Để xác thực Google thật, dùng bản cài native có cấu hình OAuth.
+4. Thử tạo dữ liệu Khách, đăng ký email, đăng xuất, đăng nhập lại, đóng và mở app, đổi tài khoản. Kiểm tra tách hồ sơ. Cả màn Đăng nhập và Đăng ký đều ẩn Apple. Google bị khóa kèm hướng dẫn vì Expo Go không chứa SDK Google Sign-In. Để xác thực Google thật, dùng bản cài native có cấu hình OAuth.
 
 Nếu API và Metro ở hai máy khác nhau, đặt `EXPO_PUBLIC_API_BASE_URL` theo máy API và chạy `npx expo start --go --lan` trên máy Metro.
 

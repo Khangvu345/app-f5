@@ -95,7 +95,7 @@ Nhánh `test/gd1-backend` bắt đầu từ `2ecfae431077bfa35402753fe7f66ec9402
 | Issue | Phần chuyển đội mobile |
 | --- | --- |
 | [#10](issues/10.md#bàn-giao-nghiệm-thu-backend-gđ1) | Phiên ngoại tuyến, nhập hồ sơ Khách → Free, tách A/B và hạn mức bản cài |
-| [#11](issues/11.md#bàn-giao-nghiệm-thu-backend-gđ1) | Migration SQLite, ngày sinh và tuổi, sở thích và nghề nghiệp |
+| [#11](issues/11.md#nghiệm-thu) | Migration SQLite, ngày sinh và tuổi, sở thích và nghề nghiệp |
 | [#12](issues/12.md#bàn-giao-nghiệm-thu-backend-gđ1) | Lịch lặp khi xem năm xa, giữ ID khi sửa ngày |
 | [#13](issues/13.md#bàn-giao-nghiệm-thu-backend-gđ1) | Tích hợp SecureStore, refresh/logout, xuất JSON và dọn hồ sơ/lịch sau xóa |
 | [#14](issues/14.md#bàn-giao-nghiệm-thu-backend-gđ1) | Chặn chuyển trạng thái sai và cảnh báo trùng trên các lối ghi quà |

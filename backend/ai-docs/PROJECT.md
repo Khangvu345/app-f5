@@ -49,7 +49,7 @@ Giai đoạn 1 triển khai song song xác thực và các tính năng cơ bản
 
 | Use case | Nội dung                                                                            |
 | -------- | ----------------------------------------------------------------------------------- |
-| UC-01    | Dùng thử trên thiết bị, đăng ký hoặc đăng nhập bằng email hay Google trên bản native. Apple tạm dừng, giữ nút bị khóa. Dữ liệu quà tặng tiếp tục lưu trên máy. |
+| UC-01    | Dùng thử trên thiết bị, đăng ký hoặc đăng nhập bằng email hay Google trên bản native. Apple tạm dừng, cả hai màn xác thực đều ẩn nút Apple. Dữ liệu quà tặng tiếp tục lưu trên máy. |
 | UC-02    | Chỉnh sửa hồ sơ tài khoản hoặc đăng xuất.                                           |
 | UC-03    | Xuất JSON của hồ sơ hiện tại. Giai đoạn 1 chỉ nghiệm thu xóa tài khoản email bằng mật khẩu hiện tại.                           |
 | UC-04    | Tạo và quản lý hồ sơ người nhận quà.                                                |
@@ -70,7 +70,7 @@ Mỗi lần gửi biểu mẫu AI là một yêu cầu độc lập. Người d�
 
 GĐ2 dùng danh mục sản phẩm có phiên bản.
 
-GĐ2 đã chọn Gemini nhưng chưa tích hợp dịch vụ. Backend cấu hình model và phiên bản, giữ kín khóa API và ghi tên model thực tế vào nhật ký khi gọi. FE không nhận khóa và không gửi khóa hay tên model. Phản hồi mô phỏng không xác nhận đã gọi Gemini.
+GĐ2 đã tích hợp Gemini trên backend. Backend cấu hình model và phiên bản, giữ kín khóa API và ghi tên model thực tế vào nhật ký khi gọi. FE không nhận khóa và không gửi khóa hay tên model. Phản hồi mô phỏng không xác nhận đã gọi Gemini.
 
 Luồng RAG lọc sản phẩm theo ngân sách và nơi mua hợp lệ trước khi xếp hạng. Chưa bắt buộc tích hợp API của sàn thương mại điện tử. Cách xác nhận xóa tài khoản chỉ đăng nhập Google/Apple vẫn chờ quyết định.
 

@@ -8,11 +8,23 @@ Stack: Expo (managed) · TypeScript · Expo Router · Zustand · Axios · expo-s
 
 ## Cài đặt
 
-```bash
-npm ci
-cp -n .env.example .env     # giữ lại .env nếu đã có, sau đó chỉnh EXPO_PUBLIC_API_BASE_URL
-npm run android             # hoặc: npm start rồi mở bằng Expo Go
+Dùng Node.js 24. Từ thư mục `mobile`, chạy `npm ci` khi cài lần đầu. Nếu chưa có `.env`, sao chép `.env.example` thành `.env`.
+
+### Kết nối API chung
+
+Trong `mobile/.env`, chỉ thay giá trị bên phải dấu `=` của dòng sau bằng URL gốc nhóm cung cấp.
+
+```dotenv
+EXPO_PUBLIC_API_BASE_URL=<URL_GỐC_API>
 ```
+
+Giữ đúng một dòng cho biến này. URL đầy đủ kết thúc bằng `/api/v1`. Không thêm lại tiền tố hoặc nối đường dẫn riêng như `/auth/login`. Các biến `EXPO_PUBLIC_*` có thể đọc được từ ứng dụng, nên chỉ dùng cho thông tin công khai.
+
+Chạy `npm start -- --clear` sau khi đổi URL. Mở Expo Go tương thích SDK 58 và quét mã QR. Bản cài đã đóng gói cần được build lại để nhận URL mới.
+
+### Kết nối backend local
+
+Các lệnh `npm run ios:go` và `npm run android:usb` tự đặt địa chỉ backend local cho phiên chạy, ghi đè giá trị trong `.env`. Chỉ dùng chúng khi backend chạy trên máy phát triển.
 
 Phiên bản thư viện đã được ghim theo Expo SDK 58. Khi nâng cấp SDK, dùng `npx expo install --fix` để căn chỉnh lại.
 

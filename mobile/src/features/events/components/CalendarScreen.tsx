@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/Chip';
@@ -12,7 +12,7 @@ import { Screen } from '@/components/ui/Screen';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
-import { groupByDate, useCalendarMonth } from '../hooks/useCalendar';
+import { groupByDate, useCalendarMonth, useMovedDate } from '../hooks/useCalendar';
 import type { OccurrenceItem } from '../types/events.types';
 import { buildMonthGrid, shiftMonth } from '../utils/calendarGrid';
 import { formatDayLabel, parseYmd, todayVn } from '../utils/dates';
@@ -86,6 +86,13 @@ export function CalendarScreen() {
   const [cursor, setCursor] = useState({ year: initial.year, month: initial.month });
   const [mode, setMode] = useState<ViewMode>('month');
   const [selected, setSelected] = useState<string | null>(today);
+  useMovedDate(
+    useCallback((date) => {
+      const { year, month } = parseYmd(date);
+      setCursor({ year, month });
+      setSelected(date);
+    }, []),
+  );
   const { state, reload } = useCalendarMonth(cursor.year, cursor.month);
 
   const items = useMemo(() => (state.status === 'ready' ? state.data : []), [state]);

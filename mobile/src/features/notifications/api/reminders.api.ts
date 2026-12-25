@@ -52,6 +52,7 @@ interface RuleRow {
   isEnabled: number;
   deletedAt: string | null;
   hasHistory: number;
+  hasSyncIssue: number;
 }
 
 interface ScheduleRow {
@@ -67,7 +68,13 @@ const RULE_SELECT = `SELECT CAST(local_id AS TEXT) AS id, CAST(event_id AS TEXT)
     days_before AS daysBefore, reminder_time AS reminderTime, enabled AS isEnabled,
     deleted_at AS deletedAt,
     EXISTS(SELECT 1 FROM notification_schedules s
-      WHERE s.event_id = r.event_id AND s.days_before = r.days_before) AS hasHistory
+      WHERE s.event_id = r.event_id AND s.days_before = r.days_before) AS hasHistory,
+    EXISTS(SELECT 1 FROM notification_schedules s
+      WHERE s.event_id = r.event_id AND s.days_before = r.days_before
+        AND (s.status = 'CANCEL_PENDING' OR
+          (s.status IN ('PENDING', 'FAILED') AND julianday(s.scheduled_at) > julianday('now')
+            AND EXISTS (SELECT 1 FROM event_occurrences o WHERE o.local_id = s.occurrence_id
+              AND o.deleted_at IS NULL AND o.local_date >= date('now', '-1 day'))))) AS hasSyncIssue
   FROM reminder_rules r WHERE r.event_id = ?`;
 
 const ACTIVE_SCHEDULE_SELECT = `SELECT CAST(occurrence_id AS TEXT) AS occurrenceId,
@@ -83,6 +90,7 @@ function toRule(row: RuleRow): ReminderRule {
     daysBefore: row.daysBefore,
     reminderTime: row.reminderTime,
     isEnabled: row.isEnabled === 1,
+    ...(row.hasSyncIssue ? { hasSyncIssue: true } : {}),
   };
 }
 
@@ -579,6 +587,9 @@ export async function refreshEventReminders(
   await serializeReminders(context, async () => {
     const result = await applyReminderRules(context, null, options.restoreScheduled);
 
+    if (result.outcome === 'limit-reached') {
+      throw new Error('Đã hết lượt nhắc nhở dùng thử.');
+    }
     if (result.outcome === 'permission-denied') {
       throw new Error(
         'Bạn chưa cấp quyền thông báo. Vui lòng bật quyền thông báo trong cài đặt thiết bị.',

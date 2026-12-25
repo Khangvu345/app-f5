@@ -44,7 +44,16 @@ export function useProfileQuery<T>(load: (profile: LocalProfile) => Promise<T>):
       });
   }, [profile, load]);
 
-  useFocusEffect(run);
+  useFocusEffect(
+    useCallback(() => {
+      run();
+      return () => {
+        // Không cho lần đọc ở tháng/màn hình cũ ghi đè dữ liệu sau khi sửa.
+        requestRef.current += 1;
+        setResult(null);
+      };
+    }, [run]),
+  );
 
   const reload = useCallback(() => {
     setResult(null);

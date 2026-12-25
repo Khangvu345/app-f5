@@ -12,6 +12,7 @@ import { guardedCreateEvent } from '@/services/storage/local-storage';
 import type { LocalProfile } from '@/types/local-storage';
 
 import { refreshEventReminders } from '../../notifications/api/reminders.api';
+import { toDateKey } from '../../notifications/utils/reminderTime';
 import type {
   CreateEventResult,
   EventDraft,
@@ -175,28 +176,65 @@ export async function createEvent(
   return { status: 'created', eventId: result.localId };
 }
 
+// SQLite đã commit trước khi gọi hệ điều hành. Lỗi lịch không có nghĩa là mất thay đổi.
+async function syncReminders(profile: LocalProfile, eventId: string) {
+  try {
+    await refreshEventReminders(profile, eventId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Sửa sự kiện: cập nhật dòng chính, thành viên và các lần diễn ra từ hôm nay trở đi. */
 export async function updateEvent(
   profile: LocalProfile,
   id: string,
   draft: EventDraft,
-  today: string = todayVn(),
-): Promise<void> {
+  referenceDate?: string,
+) {
   if (hasErrors(validateEventDraft(draft))) throw new Error('Thông tin sự kiện chưa hợp lệ');
   const eventId = toLocalId(id);
   const anchorId = toLocalId(draft.primaryRecipientId);
+  const moved = new Map<string, string>();
   await runInTransaction(profile, async (db) => {
-    const current = await db.getFirstAsync<{
-      frequency: 'NONE' | 'ANNUAL';
-      startDate: string | null;
-      endDate: string | null;
-    }>(
-      'SELECT recurrence_frequency AS frequency, start_date AS startDate, end_date AS endDate FROM events WHERE local_id = ? AND deleted_at IS NULL',
+    const current = await db.getFirstAsync<EventRow>(
+      `${EVENT_SELECT} WHERE local_id = ? AND deleted_at IS NULL`,
       eventId,
     );
     if (!current) throw new Error('Không tìm thấy sự kiện');
+    const today = referenceDate ?? toDateKey(new Date(), current.timezone);
     const rule = ruleFromDraft({ ...draft, endDate: draft.endDate ?? current.endDate });
+    // Cả khi mở lại tháng cũ, ensureOccurrenceYears không được áp quy tắc mới cho lịch sử.
+    const hasRuleChanged =
+      current.frequency !== 'ANNUAL' ||
+      current.day !== rule.day ||
+      current.month !== rule.month ||
+      current.calendarType !== rule.calendarType ||
+      Boolean(current.isLeapMonth) !== rule.isLeapMonth ||
+      (isLeapDayRule(rule) && current.leapDayPolicy !== rule.leapDayPolicy);
+    const startDate =
+      draft.isRecurring &&
+      hasRuleChanged &&
+      (!current.startDate || current.startDate < today) &&
+      (!rule.endDate || today <= rule.endDate)
+        ? today
+        : current.startDate;
     const years = new Set(yearsToCover(today));
+    // Với chuỗi dương lịch đều hằng năm, giữ ID của dịp sắp tới khi dời
+    // tháng 12 sang tháng 1 (hoặc ngược lại) qua ranh giới năm.
+    const canShiftYears =
+      draft.isRecurring &&
+      current.frequency === 'ANNUAL' &&
+      current.calendarType === 'SOLAR' &&
+      rule.calendarType === 'SOLAR' &&
+      current.leapDayPolicy !== 'SKIP' &&
+      rule.leapDayPolicy !== 'SKIP' &&
+      (!current.startDate || current.startDate <= today);
+    const yearOffset = canShiftYears
+      ? Number(formatYmd(parseYmd(today).year, rule.month, rule.day) < today) -
+        Number(formatYmd(parseYmd(today).year, current.month, current.day) < today)
+      : 0;
     if (draft.isRecurring) {
       const existingYears = await db.getAllAsync<{ year: number }>(
         `SELECT DISTINCT CAST(substr(local_date, 1, 4) AS INTEGER) AS year
@@ -204,10 +242,10 @@ export async function updateEvent(
         eventId,
         today,
       );
-      for (const { year } of existingYears) years.add(year);
+      for (const { year } of existingYears) years.add(year + yearOffset);
     }
     const wanted = occurrenceDates(rule, [...years]).filter(
-      (date) => !current.startDate || date >= current.startDate,
+      (date) => !draft.isRecurring || !startDate || date >= startDate,
     );
     if (!draft.isRecurring && wanted.length === 0) throw new Error('Ngày sự kiện không hợp lệ');
     const isSingleDateEdit = current.frequency === 'NONE' && !draft.isRecurring;
@@ -216,7 +254,7 @@ export async function updateEvent(
       `UPDATE events SET anchor_recipient_id = ?, title = ?, event_type = ?, occasion_type = ?,
         calendar_type = ?, original_day = ?, original_month = ?, original_year = ?,
         is_lunar_leap_month = ?, recurrence_frequency = ?, leap_day_policy = ?,
-        default_budget_x100 = ?, notes = ?, updated_at = ${NOW_SQL}
+        default_budget_x100 = ?, notes = ?, start_date = ?, updated_at = ${NOW_SQL}
        WHERE local_id = ? AND deleted_at IS NULL`,
       anchorId,
       draft.title.trim(),
@@ -231,6 +269,7 @@ export async function updateEvent(
       isLeapDayRule(rule) ? (draft.leapDayPolicy ?? 'FEB28') : null,
       draft.defaultBudget === null ? null : toAmountX100(draft.defaultBudget),
       draft.notes.trim() === '' ? null : draft.notes.trim(),
+      draft.isRecurring ? startDate : null,
       eventId,
     );
     await db.runAsync('DELETE FROM event_recipients WHERE event_id = ?', eventId);
@@ -270,18 +309,27 @@ export async function updateEvent(
       const index =
         !draft.isRecurring && obsolete.length === 1 && freeDates.length === 1
           ? 0
-          : freeDates.findIndex((date) => date.slice(0, 4) === row.date.slice(0, 4));
+          : freeDates.findIndex(
+              (date) => parseYmd(date).year === parseYmd(row.date).year + yearOffset,
+            );
       if (
         index >= 0 &&
         (isSingleDateEdit || (row.status !== 'COMPLETED' && row.status !== 'CANCELLED'))
       ) {
         const [date] = freeDates.splice(index, 1);
         await db.runAsync(
-          'UPDATE event_occurrences SET nominal_date = ?, local_date = ? WHERE local_id = ?',
+          `UPDATE event_occurrences SET nominal_date = ?, local_date = ?, updated_at = ${NOW_SQL} WHERE local_id = ?`,
           date,
           date,
           row.id,
         );
+        await db.runAsync(
+          'UPDATE occurrence_tasks SET due_on = ? WHERE occurrence_id = ? AND due_on = ? AND completed_at IS NULL',
+          date,
+          row.id,
+          row.date,
+        );
+        moved.set(row.id, date);
       } else if (row.hasLinks) {
         throw new Error(
           'Lần diễn ra đã gắn quà hoặc ngân sách. Hãy chọn ngày khác để giữ liên kết.',
@@ -329,7 +377,7 @@ export async function updateEvent(
       isSingleDateEdit ? 1 : 0,
     );
   });
-  await refreshEventReminders(profile, id).catch(() => undefined);
+  return { moved, isReminderSynced: await syncReminders(profile, id) };
 }
 
 export type DeleteScope = 'THIS' | 'ALL';
@@ -340,7 +388,7 @@ export async function deleteEvent(
   eventId: string,
   scope: DeleteScope,
   occurrenceId: string | null,
-): Promise<void> {
+): Promise<boolean> {
   if (scope === 'THIS') {
     if (!occurrenceId) throw new Error('Thiếu lần diễn ra cần xóa');
     await withProfileDb(profile, async (db) => {
@@ -351,8 +399,7 @@ export async function deleteEvent(
         toLocalId(eventId),
       );
     });
-    await refreshEventReminders(profile, eventId).catch(() => undefined);
-    return;
+    return syncReminders(profile, eventId);
   }
   await runInTransaction(profile, async (db) => {
     await db.runAsync(
@@ -364,7 +411,7 @@ export async function deleteEvent(
       toLocalId(eventId),
     );
   });
-  await refreshEventReminders(profile, eventId).catch(() => undefined);
+  return syncReminders(profile, eventId);
 }
 
 interface OccurrenceRow {

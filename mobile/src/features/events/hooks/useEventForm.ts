@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 
 import { newOperationId } from '@/services/storage/local-db';
 import { useAuthStore } from '@/store/auth.store';
@@ -20,6 +21,7 @@ import {
   type DraftErrors,
 } from '../utils/eventDraft';
 
+import { focusMovedDate } from './useCalendar';
 import { useProfileQuery } from './useProfileQuery';
 
 const NO_RECIPIENTS: RecipientSummary[] = [];
@@ -106,8 +108,16 @@ export function useEventForm({ eventId, initialRecipientId, occurrenceId }: Opti
     setIsSaving(true);
     try {
       if (eventId) {
-        await updateEvent(profile, eventId, draft);
+        const { moved, isReminderSynced } = await updateEvent(profile, eventId, draft);
+        const date = occurrenceId ? moved.get(occurrenceId) : moved.values().next().value;
+        if (date) focusMovedDate(profile, date);
         router.back();
+        if (!isReminderSynced) {
+          Alert.alert(
+            'Đã lưu sự kiện, chưa đồng bộ lịch nhắc',
+            'Lịch cũ có thể vẫn còn. Kiểm tra quyền thông báo và lưu lại trong mục Nhắc nhở của sự kiện.',
+          );
+        }
         return;
       }
       const result = await createEvent(profile, draft, operationId.current);
@@ -128,8 +138,14 @@ export function useEventForm({ eventId, initialRecipientId, occurrenceId }: Opti
     if (!profile || !eventId) return false;
     setIsSaving(true);
     try {
-      await deleteEvent(profile, eventId, scope, occurrenceId ?? null);
+      const isReminderSynced = await deleteEvent(profile, eventId, scope, occurrenceId ?? null);
       router.replace('/(app)/(tabs)');
+      if (!isReminderSynced) {
+        Alert.alert(
+          'Đã xóa sự kiện, chưa xác nhận hủy lịch nhắc',
+          'Lịch cũ có thể vẫn còn. Mở lại ứng dụng để thử đồng bộ lại.',
+        );
+      }
       return true;
     } catch {
       setSubmitError('Không xóa được sự kiện. Vui lòng thử lại.');

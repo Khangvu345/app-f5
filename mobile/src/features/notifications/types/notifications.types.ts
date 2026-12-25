@@ -3,6 +3,7 @@ import type { JsonValue } from '@/types/local-storage';
 export type ReminderDays = 14 | 7 | 3 | 1 | 0;
 
 export interface ReminderRule {
+  hasSyncIssue?: boolean;
   id: string;
   eventId: string;
   daysBefore: ReminderDays;

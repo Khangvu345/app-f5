@@ -255,10 +255,14 @@ function DetailBody({ data, onChanged }: { data: EventDetailData; onChanged: () 
                   {`${REMINDER_LABELS[rule.daysBefore]} · ${rule.reminderTime}`}
                 </Text>
               </View>
-              <Badge
-                label={rule.isEnabled ? 'Bật' : 'Tắt'}
-                tone={rule.isEnabled ? 'primary' : 'neutral'}
-              />
+              {rule.hasSyncIssue ? (
+                <Badge label="Chưa đồng bộ" tone="warning" />
+              ) : (
+                <Badge
+                  label={rule.isEnabled ? 'Bật' : 'Tắt'}
+                  tone={rule.isEnabled ? 'primary' : 'neutral'}
+                />
+              )}
             </View>
           ))
         )}

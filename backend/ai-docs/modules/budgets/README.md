@@ -12,6 +12,8 @@ Người dùng Free và Premium theo dõi ngân sách theo năm hoặc theo từ
 
 ## Điểm cần kiểm tra
 
+Với ngân sách dịp, `getBudgetSummary` ưu tiên bản ghi riêng của lần diễn ra theo đúng tiền tệ. Khi chưa có mức riêng cho VND, dùng `events.default_budget_x100` và ngưỡng mặc định 80%. Thiếu cả hai thì vẫn trả thực chi. [Mức cảnh báo](../../../../mobile/src/types/budget.ts) dựa trên `alert` và so sánh số nguyên để phân biệt bằng và vượt ngân sách. [Thông báo cục bộ](../notifications/README.md) dùng cùng kết quả với Chi tiết.
+
 Với ngân sách 500.000 VND và ngưỡng mặc định 80%, chi 399.999 VND vẫn dưới ngưỡng. Đến 400.000 VND thì phải cảnh báo. Khi đổi tài khoản, bỏ kết quả đọc còn chờ của hồ sơ trước.
 
 Xem [kiểm thử tích hợp SQLite](../../../../mobile/src/services/storage/budget.integration.test.ts) để đối chiếu dữ liệu theo kỳ và cách ly hồ sơ.

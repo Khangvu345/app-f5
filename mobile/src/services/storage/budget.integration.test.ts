@@ -41,7 +41,22 @@ import {
 import { setBudgetTestProfile } from './__fixtures__/budget-auth';
 import { getBudgetSummary } from './budget-read';
 import { saveBudget } from './budget-write';
-import { linkGuestProfile, openAccountProfile, openGuestProfile } from './local-storage';
+import { saveExpense, archiveExpense } from './gifts';
+import {
+  linkGuestProfile,
+  openAccountProfile,
+  openGuestProfile,
+  saveLocalAccountSettings,
+} from './local-storage';
+
+const mockNotify = jest.fn();
+const mockPermissions = jest.fn();
+jest.mock('expo-notifications', () => ({
+  getPermissionsAsync: () => mockPermissions(),
+  scheduleNotificationAsync: (input: unknown) => mockNotify(input),
+  setNotificationChannelAsync: jest.fn(),
+  AndroidImportance: { DEFAULT: 3 },
+}));
 
 jest.mock('@/store/auth.store', () => jest.requireActual('./__fixtures__/budget-auth'));
 
@@ -141,6 +156,170 @@ async function openSeededAccount(serverUserId: string): Promise<LocalProfile> {
 function openProfileDb(profile: LocalProfile): MockDatabaseSync {
   return new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
 }
+
+const sampleGift = {
+  recipientId: RECIPIENT_ID,
+  occurrenceId: OCCURRENCE_A_ID,
+  name: 'Quà thử',
+  note: null,
+  givenOn: '2026-12-20',
+  extraVnd: null,
+  reaction: null,
+};
+
+test('M14: ghi thực chi, giảm rồi tăng lại, lưu trùng, tắt quyền và lỗi hệ điều hành', async () => {
+  const profile = await openSeededAccount('1410');
+  mockPermissions.mockReset().mockResolvedValue({ granted: true });
+  mockNotify.mockReset();
+  const db = openProfileDb(profile);
+  db.prepare('UPDATE events SET default_budget_x100=? WHERE local_id=?').run(
+    AMOUNT_500_000_VND,
+    EVENT_ID,
+  );
+  db.close();
+  const input = { ...sampleGift, amountVnd: 399999 };
+  await createGivenGift(profile, input, 'm14-gift', true);
+  expect(mockNotify).not.toHaveBeenCalled();
+  const edit = (amount: number) =>
+    saveExpense(
+      profile,
+      '1',
+      'edit-14',
+      {
+        amount: String(amount),
+        currency: 'VND',
+        date: input.givenOn,
+        type: 'GIFT',
+        description: '',
+        isCounted: true,
+      },
+      '1',
+    );
+  await edit(400000);
+  expect(mockNotify).toHaveBeenCalledTimes(1);
+  expect(mockNotify).toHaveBeenCalledWith(
+    expect.objectContaining({
+      content: { title: 'Đã chạm ngưỡng ngân sách', body: 'Mở GiftMate để xem chi tiết.' },
+    }),
+  );
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toMatchObject({
+    alert: true,
+    percent: 80,
+  });
+  await createGivenGift(profile, input, 'm14-gift', true);
+  await edit(400000);
+  await edit(450000);
+  await edit(500000);
+  expect(mockNotify).toHaveBeenCalledTimes(1);
+  await saveLocalAccountSettings(profile, { notificationPrivacy: false });
+  await edit(500001);
+  await edit(600000);
+  expect(mockNotify).toHaveBeenCalledTimes(2);
+  expect(mockNotify).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      content: {
+        title: 'Đã vượt ngân sách',
+        body: expect.stringContaining('500.001 / 500.000 VND'),
+      },
+    }),
+  );
+  await edit(1);
+  await edit(600000);
+  expect(mockNotify).toHaveBeenCalledTimes(3);
+  await edit(1);
+  mockPermissions.mockResolvedValueOnce({ granted: false });
+  await edit(400000);
+  await saveLocalAccountSettings(profile, { remindersEnabled: false });
+  await edit(600000);
+  expect(mockNotify).toHaveBeenCalledTimes(3);
+  await saveLocalAccountSettings(profile, { remindersEnabled: true });
+  await edit(1);
+  mockNotify.mockRejectedValueOnce(new Error('OS unavailable'));
+  await edit(400000);
+  expect(mockNotify).toHaveBeenCalledTimes(4);
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toMatchObject({
+    spent: 400000,
+  });
+  await archiveExpense(profile, '1', '1');
+  await createGivenGift(profile, { ...input, amountVnd: 400000 }, 'm14-new', true);
+  expect(mockNotify).toHaveBeenCalledTimes(5);
+}, 120000);
+
+test('M14: mở lại ngoại tuyến, hai hồ sơ trùng ID, đổi tài khoản lúc đang đọc quyền', async () => {
+  mockPermissions.mockReset().mockResolvedValue({ granted: true });
+  mockNotify.mockReset();
+  const gift = { ...sampleGift, amountVnd: 400000 };
+  for (const user of ['1412', '1413']) {
+    const profile = await openSeededAccount(user);
+    await saveBudget({
+      profile,
+      scope: event(OCCURRENCE_A_ID),
+      currency: 'VND',
+      amountX100: AMOUNT_500_000_VND,
+    });
+    await createGivenGift(profile, gift, 'm14-' + user, true);
+    const reopened = await openAccountProfile(user);
+    setBudgetTestProfile(reopened);
+    await createGivenGift(reopened, gift, 'm14-' + user, true);
+    const db = openProfileDb(reopened);
+    const row = db
+      .prepare("SELECT count(*) AS n FROM app_settings_local WHERE key LIKE 'budgetAlert:%'")
+      .get();
+    db.close();
+    expect(row?.n).toBe(1);
+  }
+  expect(mockNotify).toHaveBeenCalledTimes(2);
+  const first = await openAccountProfile('1412');
+  setBudgetTestProfile(first);
+  mockPermissions.mockImplementationOnce(async () => {
+    setBudgetTestProfile(null);
+    return { granted: true };
+  });
+  await createGivenGift(first, gift, 'm14-switch', true);
+  expect(mockPermissions).toHaveBeenCalledTimes(3);
+  expect(mockNotify).toHaveBeenCalledTimes(2);
+}, 60000);
+
+test('M14: cùng thực chi chỉ cảnh báo năm, mức riêng của dịp chưa chạm ngưỡng', async () => {
+  const profile = await openSeededAccount('1411');
+  mockPermissions.mockReset().mockResolvedValue({ granted: true });
+  mockNotify.mockReset();
+  await saveLocalAccountSettings(profile, { notificationPrivacy: false });
+  await saveBudget({
+    profile,
+    scope: event(OCCURRENCE_A_ID),
+    currency: 'VND',
+    amountX100: '70000000',
+  });
+  await saveBudget({
+    profile,
+    scope: annual(2026),
+    currency: 'VND',
+    amountX100: AMOUNT_500_000_VND,
+  });
+  await createIdea(profile, {
+    recipientId: RECIPIENT_ID,
+    occurrenceId: OCCURRENCE_A_ID,
+    name: 'Test',
+    category: null,
+    estimatedVnd: 800000,
+    note: null,
+    productUrl: null,
+  });
+  expect(mockNotify).not.toHaveBeenCalled();
+  await transitionGift(profile, '1', { to: 'SELECTED', date: sampleGift.givenOn });
+  await transitionGift(profile, '1', {
+    to: 'PURCHASED',
+    date: sampleGift.givenOn,
+    amountVnd: 400000,
+  });
+  expect(mockNotify).toHaveBeenCalledTimes(1);
+  expect(mockNotify.mock.calls[0][0].content.body).toContain('Ngân sách năm 2026');
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toMatchObject({
+    spent: 400000,
+    alert: false,
+  });
+});
 
 test('M14: chi tiết và lớp ngân sách ưu tiên mức riêng, mặc định chỉ dùng cho VND', async () => {
   const profile = await openSeededAccount('1401');

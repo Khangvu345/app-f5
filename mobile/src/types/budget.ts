@@ -9,6 +9,13 @@ import type { LocalProfile } from './local-storage';
 export type BudgetScope =
   { type: 'ANNUAL'; scopeYear: number } | { type: 'EVENT'; occurrenceId: string };
 
+export const DEFAULT_BUDGET_THRESHOLD = 80;
+
+export function budgetLevel(summary: BudgetSummary) {
+  if (summary.budgetAmountX100 === null || !summary.alert) return 0;
+  return BigInt(summary.actualSpendX100) > BigInt(summary.budgetAmountX100) ? 2 : 1;
+}
+
 // Đầu vào của saveBudget (Agent 1 sở hữu).
 export interface SaveBudgetInput {
   profile: LocalProfile;

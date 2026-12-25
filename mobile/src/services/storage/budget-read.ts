@@ -1,7 +1,12 @@
 import * as SQLite from 'expo-sqlite';
 
 import type { BudgetScope, BudgetSummary, GetBudgetSummaryInput } from '@/types/budget';
-import { BudgetError, computeDisplayPercent, shouldAlert } from '@/types/budget';
+import {
+  BudgetError,
+  computeDisplayPercent,
+  shouldAlert,
+  DEFAULT_BUDGET_THRESHOLD,
+} from '@/types/budget';
 
 import { assertActiveBudgetProfile } from './budget-access';
 
@@ -64,11 +69,14 @@ async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetS
       }
 
       // Với ngân sách dịp, lần diễn ra phải tồn tại trong đúng hồ sơ này.
+      let inherited: string | null = null;
       if (scope.type === 'EVENT') {
-        const found = await db.getFirstAsync<{ found: number }>(
-          'SELECT 1 AS found FROM event_occurrences WHERE local_id = ?',
+        const found = await db.getFirstAsync<{ amount: string | null }>(
+          `SELECT CAST(e.default_budget_x100 AS TEXT) AS amount FROM event_occurrences o
+            JOIN events e ON e.local_id=o.event_id WHERE o.local_id = ?`,
           scope.occurrenceId,
         );
+        if (currency === 'VND') inherited = found?.amount ?? null;
         if (found === null) {
           throw new BudgetError('OCCURRENCE_NOT_FOUND', 'Lần diễn ra không tồn tại trong hồ sơ');
         }
@@ -76,7 +84,7 @@ async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetS
 
       // Ngân sách của đúng phạm vi và đúng đồng tiền đang xem. Ngân sách đã
       // xóa mềm coi như chưa đặt. CAST AS TEXT để giữ đủ chữ số của _x100.
-      const budget = await db.getFirstAsync<{
+      const explicit = await db.getFirstAsync<{
         amount_x100: string;
         alert_threshold_percent: number;
       }>(
@@ -94,6 +102,14 @@ async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetS
       // Tổng thực chi từ view của #14: khoản ngoài dịp vẫn tính vào tổng năm
       // theo occurred_at, khoản không hợp lệ đã bị view loại từ trước.
       const actualSpendX100 = await readActualSpend(db, scope, currency);
+      const budget =
+        explicit ??
+        (inherited === null
+          ? null
+          : {
+              amount_x100: inherited,
+              alert_threshold_percent: DEFAULT_BUDGET_THRESHOLD,
+            });
       await db.execAsync('COMMIT');
 
       // Chưa đặt ngân sách cho phạm vi và đồng tiền đang xem: vẫn trả tổng,

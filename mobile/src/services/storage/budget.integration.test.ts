@@ -142,6 +142,32 @@ function openProfileDb(profile: LocalProfile): MockDatabaseSync {
   return new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
 }
 
+test('M14: chi tiết và lớp ngân sách ưu tiên mức riêng, mặc định chỉ dùng cho VND', async () => {
+  const profile = await openSeededAccount('1401');
+  const db = openProfileDb(profile);
+  db.prepare('UPDATE events SET default_budget_x100=? WHERE local_id=?').run(
+    AMOUNT_500_000_VND,
+    EVENT_ID,
+  );
+  db.close();
+  const scope = event(OCCURRENCE_A_ID);
+  await expect(getBudgetSummary({ profile, scope, currency: 'VND' })).resolves.toMatchObject({
+    budgetAmountX100: AMOUNT_500_000_VND,
+    alertThresholdPercent: 80,
+    alert: false,
+  });
+  await expect(getBudgetSummary({ profile, scope, currency: 'USD' })).resolves.toMatchObject({
+    budgetAmountX100: null,
+  });
+  await saveBudget({ profile, scope, currency: 'VND', amountX100: '70000000' });
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toMatchObject({
+    planned: 700000,
+  });
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_B_ID)).resolves.toMatchObject({
+    planned: 500000,
+  });
+});
+
 test('ngưỡng 500.000 VND, 80%: 300.000 chưa báo, 399.999 chưa báo, 400.000 bắt đầu báo, 450.000 báo', async () => {
   const profile = await openSeededAccount('1001');
   await saveBudget({

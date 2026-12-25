@@ -1,6 +1,11 @@
 import * as SQLite from 'expo-sqlite';
 
-import { BudgetError, type SaveBudgetInput, type SaveBudgetResult } from '@/types/budget';
+import {
+  BudgetError,
+  DEFAULT_BUDGET_THRESHOLD,
+  type SaveBudgetInput,
+  type SaveBudgetResult,
+} from '@/types/budget';
 
 import { assertActiveBudgetProfile } from './budget-access';
 
@@ -134,7 +139,10 @@ export async function saveBudget(input: SaveBudgetInput): Promise<SaveBudgetResu
       const scopeKey = scope.type === 'ANNUAL' ? scope.scopeYear : scope.occurrenceId;
       const existing = await db.getFirstAsync<BudgetRow>(selectExisting, scopeKey);
       // Sửa số tiền mà không đổi ngưỡng thì giữ ngưỡng cũ; tạo mới dùng 80.
-      const threshold = input.alertThresholdPercent ?? existing?.alert_threshold_percent ?? 80;
+      const threshold =
+        input.alertThresholdPercent ??
+        existing?.alert_threshold_percent ??
+        DEFAULT_BUDGET_THRESHOLD;
       if (existing) {
         // Cập nhật đúng một bản ghi của phạm vi, kể cả khi đổi đồng tiền;
         // bản ghi đã xóa mềm được khôi phục thay vì tạo mới. Trigger

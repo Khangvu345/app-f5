@@ -96,10 +96,11 @@ async function upgradeLegacyOwner(db: SQLite.SQLiteDatabase, id: string, owner: 
 }
 
 class OccupiedProfileFileError extends Error {}
+export class MissingLocalProfileError extends Error {}
 
 export async function initialize(
   id: number,
-  expectedOwner?: string | null,
+  expectedOwner: string | null,
   allowExisting = true,
 ): Promise<void> {
   const db = await SQLite.openDatabaseAsync(name(id), { useNewConnection: true });
@@ -116,15 +117,17 @@ export async function initialize(
     if (!allowExisting && version !== 0) {
       throw new OccupiedProfileFileError('Profile file already exists without a registry entry');
     }
-    if (expectedOwner !== undefined && version !== 0) {
+    if (allowExisting && version === 0) {
+      // Hồ sơ đã đăng ký có thể đang thiếu file sau khi khôi phục một phần.
+      throw new MissingLocalProfileError('Registered profile file is missing');
+    }
+    if (version !== 0) {
       const profile = await db.getFirstAsync<{ server_user_id: string | null }>(
         'SELECT server_user_id FROM local_profile WHERE slot=1',
       );
       if (!profile || profile.server_user_id !== expectedOwner) {
         throw new Error('Profile owner does not match registry');
       }
-    } else if (expectedOwner && version === 0) {
-      throw new Error('Account profile file is missing');
     }
     if (version < 2) {
       try {
@@ -322,6 +325,7 @@ export async function linkGuestProfile(
       if (!source || source.is_guest !== 1 || source.owner !== null) {
         throw new Error('Profile changed; retry');
       }
+      await initialize(sourceId, null);
       await attach(db, sourceId, 'source');
       if (account && accountInfo?.isRegistration) {
         // A reset can reissue even the same ID/email pair. Keep the old file
@@ -806,6 +810,10 @@ export async function reconcileReminders(scheduler: ReminderScheduler): Promise<
           true,
         );
       } catch (error) {
+        if (error instanceof MissingLocalProfileError) {
+          unresolved.push(error);
+          continue;
+        }
         const didRelease = await releasePendingReminder(
           db,
           row.operation_id,

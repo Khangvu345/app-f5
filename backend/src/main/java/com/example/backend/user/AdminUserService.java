@@ -51,6 +51,10 @@ class AdminUserService {
         if (!"USER".equals(user.getRole())) {
             throw invalid("Chỉ được đổi gói cho tài khoản người dùng.");
         }
+        if ("DELETED".equals(user.getStatus())) {
+            throw ApiException.conflict(
+                    "USER_DELETED", "Không thể đổi gói cho tài khoản đã xóa.");
+        }
         user.changePlan(plan);
         return AdminUser.from(user);
     }

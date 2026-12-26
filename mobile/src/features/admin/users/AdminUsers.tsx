@@ -32,7 +32,14 @@ export function AdminUsers() {
   const submitSearch = () => setFilter({ page: 0, search: search.trim() });
 
   const changePlan = (user: AdminUser) => {
-    if (!session || pendingId || user.role !== 'USER') return;
+    if (
+      !session ||
+      pendingId ||
+      user.role !== 'USER' ||
+      user.status === 'DELETED'
+    ) {
+      return;
+    }
     const next = user.planType === 'FREE' ? 'PREMIUM' : 'FREE';
     Alert.alert(
       'Đổi gói tài khoản?',
@@ -62,7 +69,9 @@ export function AdminUsers() {
               const { id, planType } = updated;
               setNotice(`Đã đổi gói tài khoản #${id} thành ${planType}.`);
             } catch (reason) {
-              setError(toApiError(reason).message);
+              const error = toApiError(reason);
+              setError(error.message);
+              if (error.code === 'USER_DELETED') users.reload();
             } finally {
               setPendingId('');
             }

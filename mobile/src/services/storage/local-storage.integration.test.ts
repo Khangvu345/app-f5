@@ -89,6 +89,7 @@ import {
   guardedCreateEvent,
   linkGuestProfile,
   listReminderProfiles,
+  MissingLocalProfileError,
   openGuestProfile,
   openAccountProfile,
   readLocalAccountSettings,
@@ -232,6 +233,40 @@ const recipient = (id: string) => ({
   params: [id, 'Friend'],
 });
 const id = (n: number) => String(n);
+
+test.each([false, true])(
+  'partial restore never initializes a missing registered guest file (charged: %s)',
+  async (charged) => {
+    const guest = await openGuestProfile();
+    if (charged) {
+      await guardedCreate({
+        profile: guest,
+        kind: 'recipient',
+        operationId: 'before-backup',
+        statements: [recipient('1')],
+      });
+    }
+    const usage = { recipient: Number(charged), event: 0, reminder: 0, idea: 0 };
+    expect(await getTrialUsage()).toEqual(usage);
+
+    const profilePath = mockJoin(mockDirectory, guest.dbName);
+    const backupPath = `${profilePath}.backup`;
+    copyFileSync(profilePath, backupPath);
+    mockRmSync(profilePath);
+
+    await expect(openGuestProfile()).rejects.toThrow(MissingLocalProfileError);
+    await expect(queryFirst(guest, 'SELECT 1 FROM recipients')).rejects.toThrow(
+      MissingLocalProfileError,
+    );
+    expect(await getTrialUsage()).toEqual(usage);
+
+    copyFileSync(backupPath, profilePath);
+    const restored = await openGuestProfile();
+    expect(restored).toEqual(guest);
+    expect(await listRecipientItems(restored)).toHaveLength(Number(charged));
+    expect(await getTrialUsage()).toEqual(usage);
+  },
+);
 
 test('future birthdays never consume a trial or overwrite a saved birthday, and old errors can be corrected', async () => {
   const guest = await openGuestProfile();

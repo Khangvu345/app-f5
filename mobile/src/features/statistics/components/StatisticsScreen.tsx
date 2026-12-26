@@ -6,14 +6,16 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Header } from '@/components/ui/Header';
 import { Loading } from '@/components/ui/Loading';
 import { Screen } from '@/components/ui/Screen';
+import { BudgetOverview } from '@/features/budget/components/BudgetOverview';
 import { openOccurrence } from '@/features/events/components/OccurrenceRow';
 import { formatDaysUntil, todayVn } from '@/features/events/utils/dates';
 import { formatMoney } from '@/features/events/utils/format';
 import { RELATIONSHIP_LABELS } from '@/features/recipients/types/recipients.types';
-import { getStatistics } from '@/features/statistics/api/statistics.api';
+import { getOccurrenceStatistics, getStatistics } from '@/features/statistics/api/statistics.api';
 import type { StatisticsData } from '@/features/statistics/types/statistics.types';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
+import type { BudgetSummary } from '@/types/budget';
 
 function SummaryCard({ data }: { data: StatisticsData }) {
   const spent = formatMoney(0, data.actualSpendX100);
@@ -166,13 +168,14 @@ function UnpreparedSection({ data }: { data: StatisticsData['unpreparedEvents'] 
   );
 }
 
-export function StatisticsScreen() {
+export function StatisticsScreen({ occurrenceId }: { occurrenceId?: string }) {
   const profile = useAuthStore((state) => state.profile);
   const status = useAuthStore((state) => state.status);
-  const [data, setData] = useState<StatisticsData | null>(null);
+  const [data, setData] = useState<StatisticsData | BudgetSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const year = new Date().getFullYear();
+  const title = occurrenceId === undefined ? `Thống kê ${year}` : 'Thống kê lần diễn ra';
   const requestRef = useRef(0);
 
   const load = useCallback(
@@ -193,7 +196,10 @@ export function StatisticsScreen() {
       setError(null);
 
       try {
-        const result = await getStatistics(requestedProfile, year, todayVn());
+        const result =
+          occurrenceId === undefined
+            ? await getStatistics(requestedProfile, year, todayVn())
+            : await getOccurrenceStatistics(requestedProfile, occurrenceId);
 
         if (isCurrentRequest()) {
           setData(result);
@@ -208,7 +214,7 @@ export function StatisticsScreen() {
         }
       }
     },
-    [profile, status, year],
+    [occurrenceId, profile, status, year],
   );
 
   useFocusEffect(
@@ -239,7 +245,7 @@ export function StatisticsScreen() {
   if (isLoading) {
     return (
       <Screen isFlush edges={['left', 'right']}>
-        <Header variant="bar" title={`Thống kê ${year}`} />
+        <Header variant="bar" title={title} />
         <Loading />
       </Screen>
     );
@@ -248,7 +254,7 @@ export function StatisticsScreen() {
   if (error) {
     return (
       <Screen isFlush edges={['left', 'right']}>
-        <Header variant="bar" title={`Thống kê ${year}`} />
+        <Header variant="bar" title={title} />
         <ErrorState message={error} onRetry={() => void load()} />
       </Screen>
     );
@@ -257,7 +263,7 @@ export function StatisticsScreen() {
   if (!data) {
     return (
       <Screen isFlush edges={['left', 'right']}>
-        <Header variant="bar" title={`Thống kê ${year}`} />
+        <Header variant="bar" title={title} />
         <Loading />
       </Screen>
     );
@@ -267,20 +273,30 @@ export function StatisticsScreen() {
     <Screen isFlush edges={['left', 'right']}>
       <Header
         variant="bar"
-        title={`Thống kê ${year}`}
+        title={title}
         rightLabel="Sửa ngân sách"
-        onRightPress={() => router.push('/(app)/budget')}
+        onRightPress={() =>
+          occurrenceId === undefined
+            ? router.push('/(app)/budget')
+            : router.push({ pathname: '/(app)/budget', params: { occurrence: occurrenceId } })
+        }
       />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <SummaryCard data={data} />
-        <MonthlyChart data={data.monthly} />
-        <RelationshipSection data={data.relationships} />
-        <UnpreparedSection data={data.unpreparedEvents} />
-        <Text style={styles.footnote}>
-          Chi tiêu thực tế bao gồm các khoản chi trong năm. Khoản chi không gắn với người nhận hoặc
-          người nhận đã xóa được xếp vào nhóm Chưa phân loại. Giá ước tính của ý tưởng không tính
-          vào chi thực tế.
-        </Text>
+        {'year' in data ? (
+          <>
+            <SummaryCard data={data} />
+            <MonthlyChart data={data.monthly} />
+            <RelationshipSection data={data.relationships} />
+            <UnpreparedSection data={data.unpreparedEvents} />
+            <Text style={styles.footnote}>
+              Chi tiêu thực tế bao gồm các khoản chi trong năm. Khoản chi không gắn với người nhận
+              hoặc người nhận đã xóa được xếp vào nhóm Chưa phân loại. Giá ước tính của ý tưởng
+              không tính vào chi thực tế.
+            </Text>
+          </>
+        ) : (
+          <BudgetOverview summary={data} />
+        )}
       </ScrollView>
     </Screen>
   );

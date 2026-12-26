@@ -3,9 +3,13 @@ package com.example.backend;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpMethod.*;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import com.example.backend.aiops.AiOperationsDtos.AiLogEvent;
+import com.example.backend.aiops.AiOperationsDtos.AiStatus;
+import com.example.backend.aiops.AiOperationsService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.http.HttpMethod;
@@ -41,7 +45,7 @@ class AdminAccessPostgresTest extends PostgresTestSupport {
             for (var route : routes) {
                 request(http, route.method(), route.path(), null, null, 401);
             }
-            for (String plan : List.of("FREE", "PREMIUM")) {
+            for (String plan : List.of("PREMIUM", "FREE")) {
                 db.update("update user_settings set plan_type = ? where user_id = ?", plan, adminId);
                 var updated = request(http, PATCH, planPath, admin, Map.of("planType", plan), 200);
                 assertThat(updated.path("role").asString()).isEqualTo("USER");
@@ -69,10 +73,53 @@ class AdminAccessPostgresTest extends PostgresTestSupport {
             request(http, PATCH, planPath, admin, Map.of("planType", "GUEST"), 400);
             request(http, GET, "/admin/users?size=101", admin, null, 400);
             request(http, PATCH, "/admin/users/999/plan", admin, Map.of("planType", "FREE"), 404);
+
+            db.update("update users set status = 'DISABLED' where id = ?", Long.parseLong(id));
+            var disabled = request(http, PATCH, planPath, admin, Map.of("planType", "PREMIUM"), 200);
+            assertThat(disabled.path("status").asString()).isEqualTo("DISABLED");
+            assertThat(disabled.path("planType").asString()).isEqualTo("PREMIUM");
+
             db.update("update users set role = 'USER' where id = ?", adminId);
             request(http, GET, "/admin/users", admin, null, 403);
             db.update("update users set status = 'DISABLED' where id = ?", adminId);
             request(http, GET, "/users/me", admin, null, 401);
+        });
+    }
+
+    @Test
+    void rejectsPlanChangeForUserDeletedAfterListing() {
+        withDatabase("fresh", app -> {
+            var http = httpClient(app);
+            var db = app.getBean(JdbcTemplate.class);
+            var user = request(http, POST, "/auth/register", null, Map.of(
+                    "displayName", "Demo", "email", "demo@example.invalid", "password", "test-account"), 201);
+            var manager = request(http, POST, "/auth/register", null, Map.of(
+                    "displayName", "Manager", "email", "manager@example.invalid", "password", "test-account"), 201);
+            long adminId = Long.parseLong(manager.at("/user/id").asString());
+            db.update("update users set role = 'ADMIN' where id = ?", adminId);
+            String admin = manager.path("accessToken").asString();
+            var listed = request(http, GET, "/admin/users?role=USER", admin, null, 200);
+            var target = listed.at("/items/0");
+            assertThat(target.path("status").asString()).isEqualTo("ACTIVE");
+            String planPath = "/admin/users/" + target.path("id").asString() + "/plan";
+
+            Instant historyTime = Instant.parse("2026-11-01T00:00:00Z");
+            app.getBean(AiOperationsService.class).recordRequest(new AiLogEvent(
+                    1, AiStatus.GENERATED, false, null, "gemini-test", 1, 1, 0,
+                    "0", "FREE", 2, 3, historyTime, historyTime.plusSeconds(1)));
+            var history = request(http, GET, "/admin/ai/logs", admin, null, 200);
+            assertThat(history.path("total").asLong()).isOne();
+
+            String access = user.path("accessToken").asString();
+            request(http, DELETE, "/users/me", access,
+                    Map.of("password", "test-account", "deletionSecret", "a".repeat(64)), 204);
+
+            var blocked = request(http, PATCH, planPath, admin, Map.of("planType", "PREMIUM"), 409);
+            assertThat(blocked.path("code").asString()).isEqualTo("USER_DELETED");
+            var deleted = request(http, GET, "/admin/users?status=DELETED", admin, null, 200).at("/items/0");
+            assertThat(deleted.path("id")).isEqualTo(target.path("id"));
+            assertThat(deleted.path("planType")).isEqualTo(target.path("planType"));
+            assertThat(request(http, GET, "/admin/ai/logs", admin, null, 200)).isEqualTo(history);
         });
     }
 }

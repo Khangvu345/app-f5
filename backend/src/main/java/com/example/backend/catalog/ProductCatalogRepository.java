@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 class ProductCatalogRepository {
 
+    private static final Pattern DISPLAY_ID = Pattern.compile("#[0-9]+");
     private static final String CURRENT_PRODUCTS = """
             FROM public.catalog_products p JOIN public.catalog_product_versions v
                 ON (p.id, p.current_version) = (v.product_id, v.version)
@@ -107,15 +109,19 @@ class ProductCatalogRepository {
             params.addValue("category", category.strip());
         }
         if (search != null && !search.isBlank()) {
-            // The database locale may be C, where lower() leaves Vietnamese capitals unchanged.
+            String keyword = search.strip();
+            // Chỉ bỏ dấu # khi so khớp mã. Tìm tên và danh mục vẫn dùng nguyên từ khóa.
+            String searchId = DISPLAY_ID.matcher(keyword).matches()
+                    ? keyword.substring(1) : keyword;
+            // Locale C không chuyển chữ hoa tiếng Việt về chữ thường.
             filters += """
                      AND (strpos(lower(v.title COLLATE pg_catalog.pg_unicode_fast),
                                  lower(:search COLLATE pg_catalog.pg_unicode_fast)) > 0
                        OR strpos(lower(v.category COLLATE pg_catalog.pg_unicode_fast),
                                  lower(:search COLLATE pg_catalog.pg_unicode_fast)) > 0
-                       OR p.id::text = :search)
+                       OR p.id::text = :searchId)
                     """;
-            params.addValue("search", search.strip());
+            params.addValue("search", keyword).addValue("searchId", searchId);
         }
         String from = CURRENT_PRODUCTS + filters;
         long total = jdbc.queryForObject(

@@ -121,3 +121,31 @@ test('chọn danh mục dù trang hiện tại không có sản phẩm', async (
     undefined,
   );
 });
+
+test('gửi mã hiển thị dạng chuỗi và báo khi không có kết quả', async () => {
+  const products = jest.mocked(adminApi.products);
+  products.mockResolvedValue({
+    categories: [],
+    items: [],
+    total: 0,
+    page: 0,
+    size: 20,
+  });
+  await render(<AdminCatalog />);
+  await screen.findByText('Không có sản phẩm phù hợp.');
+
+  await fireEvent.changeText(
+    screen.getByPlaceholderText('Tìm tên, mã hoặc danh mục'),
+    ' #9007199254740993 ',
+  );
+  await fireEvent.press(screen.getByLabelText('Tìm sản phẩm'));
+
+  expect(products).toHaveBeenLastCalledWith(
+    expect.anything(),
+    0,
+    '#9007199254740993',
+    true,
+    undefined,
+  );
+  expect(await screen.findByText('Không có sản phẩm phù hợp.')).toBeTruthy();
+});

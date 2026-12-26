@@ -15,6 +15,7 @@ import {
   useCompleteOnboardingOnSignIn,
   useResetOnboardingOnSignOut,
 } from '@/features/onboarding/hooks/useCompleteOnboardingOnSignIn';
+import { MissingLocalProfileError } from '@/services/storage/local-storage';
 import { sessionStorage } from '@/services/storage/session-storage';
 import { recoverAccountDeletions } from '@/store/account-actions';
 import { useAuthStore } from '@/store/auth.store';
@@ -23,6 +24,15 @@ import { colors, spacing } from '@/theme';
 async function initializeSession() {
   if ((await sessionStorage.get())?.user.role !== 'ADMIN') await recoverAccountDeletions();
   await useAuthStore.getState().hydrate();
+}
+
+const defaultStartupError = 'Không thể mở dữ liệu trên thiết bị. Vui lòng thử lại.';
+
+function startupErrorMessage(error: unknown) {
+  return error instanceof MissingLocalProfileError
+    ? 'Thiếu dữ liệu hồ sơ trên thiết bị. ' +
+        'Hãy khôi phục đầy đủ dữ liệu ứng dụng từ cùng một bản sao lưu, rồi thử lại.'
+    : defaultStartupError;
 }
 
 export default function RootLayout() {
@@ -36,7 +46,7 @@ export default function RootLayout() {
     BeVietnamPro_600SemiBold,
     BeVietnamPro_700Bold,
   });
-  const [hasStartupError, setStartupError] = useState(false);
+  const [startupError, setStartupError] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(true);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -49,28 +59,28 @@ export default function RootLayout() {
             await recoverAccountDeletions();
           }
           await useAuthStore.getState().checkExpiry();
-        })().catch(() => setStartupError(true));
+        })().catch((error) => setStartupError(startupErrorMessage(error)));
       }
     });
     void initializeSession()
-      .catch(() => setStartupError(true))
+      .catch((error) => setStartupError(startupErrorMessage(error)))
       .finally(() => setIsStarting(false));
     return () => {
       subscription.remove();
     };
   }, []);
 
-  if (hasStartupError || status === 'error') {
+  if (startupError || status === 'error') {
     return (
       <View style={styles.loading}>
-        <Text style={styles.error}>Không thể mở dữ liệu trên thiết bị. Vui lòng thử lại.</Text>
+        <Text style={styles.error}>{startupError ?? defaultStartupError}</Text>
         <Button
           title="Thử lại"
           onPress={() => {
-            setStartupError(false);
+            setStartupError(null);
             setIsStarting(true);
             void initializeSession()
-              .catch(() => setStartupError(true))
+              .catch((error) => setStartupError(startupErrorMessage(error)))
               .finally(() => setIsStarting(false));
           }}
         />

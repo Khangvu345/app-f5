@@ -83,7 +83,7 @@ export function AdminUserRow({
     </>
   );
   const rowStyle = [styles.row, divided && styles.divided];
-  if (isAdmin) {
+  if (isAdmin || user.status === 'DELETED') {
     return <View style={rowStyle}>{rowContent}</View>;
   }
   return (

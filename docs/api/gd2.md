@@ -66,10 +66,10 @@ Kiểm tra từng API bằng cả phiên thường và phiên Admin. Thiếu xá
 | --- | --- |
 | Thống kê và nhật ký | Từ `GET /admin/ai/stats` mở `GET /admin/ai/logs`, lọc theo thời gian, mã lỗi và sản phẩm. Xem `GET /admin/ai/logs/{id}` để đối chiếu mã yêu cầu. |
 | Chi phí Gemini | `GET` và `PATCH /admin/ai/config` quản lý giá theo model. `GET /admin/ai/costs?month=2026-12` tách chi phí USD theo model và phiên bản giá. Xem [cấu hình đơn giá và tính chi phí](gd2/don-gia-ai.md). |
-| Bộ lọc sản phẩm | `GET /admin/products` tìm theo tên, mã chính xác hoặc một phần danh mục qua `search`. Tham số `category` lọc đúng tên, để trống chọn nhóm chưa phân loại, bỏ tham số để lấy tất cả. `categories` đếm theo trạng thái bán trên mọi trang, độc lập với từ khóa. |
+| Bộ lọc sản phẩm | `GET /admin/products` dùng `search` để tìm một phần tên hoặc danh mục, không phân biệt hoa thường, hoặc so mã chính xác. `123`, `#123` và cùng mã có khoảng trắng hai đầu đều so khớp ID `123`. Khi gửi dấu `#` trong URL, mã hóa thành `%23`. Tìm tên và danh mục giữ dấu `#` trong từ khóa. Tham số `category` lọc đúng tên, để trống chọn nhóm chưa phân loại, bỏ tham số để lấy tất cả. `categories` đếm theo trạng thái bán trên mọi trang, độc lập với từ khóa. |
 | Danh mục RAG | `GET` và `POST /admin/products`. Dùng `GET`, `PATCH`, `DELETE` trên `/admin/products/{id}`. Gửi `expectedVersion` trong thân PATCH hoặc query DELETE. Khi gặp `409 VERSION_CONFLICT`, đọc lại trước khi sửa. Ngừng sản phẩm vẫn giữ lịch sử. |
 | Hạn mức | `GET` và `PATCH /admin/plan-limits`. Giữ FREE ở 2 lượt và 3 món. PREMIUM cho chỉnh lượt/ngày và 1–10 món/lượt. Ngoài phạm vi trả `400`. |
-| Gói tài khoản | `GET /admin/users` và `PATCH /admin/users/{id}/plan`. Chỉ đổi gói cho USER, giữ nguyên vai trò. Chọn tài khoản đích ADMIN trả `400`. Gói và hạn mức mới áp dụng từ yêu cầu tiếp theo, giữ số lượt đã dùng trong ngày. |
+| Gói tài khoản | `GET /admin/users` và `PATCH /admin/users/{id}/plan`. USER ở trạng thái `ACTIVE` hoặc `DISABLED` có thể đổi gói. USER đã xóa trả `409 USER_DELETED`. Chọn tài khoản đích ADMIN trả `400 VALIDATION_ERROR`. Gói và hạn mức mới áp dụng từ yêu cầu tiếp theo, giữ vai trò và số lượt đã dùng trong ngày. |
 
 ## Đối chiếu khi ghép
 

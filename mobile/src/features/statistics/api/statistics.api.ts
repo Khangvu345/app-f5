@@ -1,6 +1,7 @@
 import { listOccurrencesBetween } from '@/features/events/api/events.api';
 import { getBudgetSummary } from '@/services/storage/budget-read';
-import { queryAll } from '@/services/storage/local-db';
+import { queryAll, toLocalId } from '@/services/storage/local-db';
+import type { BudgetSummary } from '@/types/budget';
 import type { LocalProfile } from '@/types/local-storage';
 
 import type { MonthlySpend, RelationshipSpend, StatisticsData } from '../types/statistics.types';
@@ -13,6 +14,17 @@ interface MonthlyRow {
 interface RelationshipRow {
   relationship: RelationshipSpend['relationship'];
   amountX100: string;
+}
+
+export function getOccurrenceStatistics(
+  profile: LocalProfile,
+  occurrenceId: string,
+): Promise<BudgetSummary> {
+  return getBudgetSummary({
+    profile,
+    scope: { type: 'EVENT', occurrenceId: toLocalId(occurrenceId) },
+    currency: 'VND',
+  });
 }
 
 export async function getStatistics(

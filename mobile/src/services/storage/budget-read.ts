@@ -1,9 +1,30 @@
 import * as SQLite from 'expo-sqlite';
 
 import type { BudgetScope, BudgetSummary, GetBudgetSummaryInput } from '@/types/budget';
-import { BudgetError, computeDisplayPercent, shouldAlert } from '@/types/budget';
+import {
+  BudgetError,
+  computeDisplayPercent,
+  DEFAULT_BUDGET_ALERT_THRESHOLD_PERCENT,
+  shouldAlert,
+} from '@/types/budget';
 
 import { assertActiveBudgetProfile } from './budget-access';
+
+interface BudgetRow {
+  amount_x100: string | null;
+  alert_threshold_percent: number | null;
+}
+
+// Ngân sách mặc định của sự kiện lưu theo VND. Bản ghi riêng ghi đè cả số tiền và ngưỡng.
+const OCCURRENCE_BUDGET_SQL = `
+  SELECT CAST(COALESCE(b.amount_x100,
+           CASE WHEN ? = 'VND' THEN e.default_budget_x100 END) AS TEXT) AS amount_x100,
+         b.alert_threshold_percent
+    FROM event_occurrences o
+    JOIN events e ON e.local_id = o.event_id
+    LEFT JOIN budgets b ON b.occurrence_id = o.local_id AND b.scope_type = 'EVENT'
+      AND b.currency = ? AND b.deleted_at IS NULL
+   WHERE o.local_id = ?`;
 
 async function readActualSpend(
   db: SQLite.SQLiteDatabase,
@@ -22,7 +43,7 @@ async function readActualSpend(
     );
     return spend?.actual_spend_x100 ?? '0';
   } catch (error) {
-    // SQLite SUM may overflow even when each individual expense is a valid INTEGER.
+    // Tổng SQLite có thể tràn ngay cả khi từng khoản chi là INTEGER hợp lệ.
     if (!(error instanceof Error) || !/integer overflow/i.test(error.message)) throw error;
   }
   const isAnnual = scope.type === 'ANNUAL';
@@ -47,9 +68,66 @@ export async function getBudgetSummary(input: GetBudgetSummaryInput): Promise<Bu
   return summary;
 }
 
+async function readBudget(
+  db: SQLite.SQLiteDatabase,
+  scope: BudgetScope,
+  currency: string,
+): Promise<BudgetRow | null> {
+  if (scope.type === 'ANNUAL') {
+    return db.getFirstAsync<BudgetRow>(
+      `SELECT CAST(amount_x100 AS TEXT) AS amount_x100, alert_threshold_percent
+         FROM budgets
+        WHERE scope_type = 'ANNUAL' AND scope_year = ? AND currency = ? AND deleted_at IS NULL`,
+      scope.scopeYear,
+      currency,
+    );
+  }
+  const row = await db.getFirstAsync<BudgetRow>(
+    OCCURRENCE_BUDGET_SQL,
+    currency,
+    currency,
+    scope.occurrenceId,
+  );
+  if (!row) {
+    throw new BudgetError('OCCURRENCE_NOT_FOUND', 'Lần diễn ra không tồn tại trong hồ sơ');
+  }
+  return row;
+}
+
+function buildSummary(
+  scope: BudgetScope,
+  currency: string,
+  budget: BudgetRow | null,
+  actualSpendX100: string,
+): BudgetSummary {
+  const budgetAmountX100 = budget?.amount_x100 ?? null;
+  if (budgetAmountX100 === null) {
+    return {
+      scope,
+      currency,
+      budgetAmountX100,
+      actualSpendX100,
+      alertThresholdPercent: null,
+      percent: null,
+      alert: null,
+    };
+  }
+  const threshold = budget?.alert_threshold_percent ?? DEFAULT_BUDGET_ALERT_THRESHOLD_PERCENT;
+  // So ngưỡng bằng số nguyên trước khi tính phần trăm hiển thị.
+  const isAlert = shouldAlert(actualSpendX100, budgetAmountX100, threshold);
+  return {
+    scope,
+    currency,
+    budgetAmountX100,
+    actualSpendX100,
+    alertThresholdPercent: threshold,
+    percent: computeDisplayPercent(actualSpendX100, budgetAmountX100),
+    alert: isAlert,
+  };
+}
+
 async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetSummary> {
   const { profile, scope, currency } = input;
-
   const db = await SQLite.openDatabaseAsync(profile.dbName, { useNewConnection: true });
   try {
     await db.execAsync('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON');
@@ -63,69 +141,10 @@ async function readProfileSummary(input: GetBudgetSummaryInput): Promise<BudgetS
         throw new BudgetError('PROFILE_MISMATCH', 'Hồ sơ không thuộc tài khoản đang mở');
       }
 
-      // Với ngân sách dịp, lần diễn ra phải tồn tại trong đúng hồ sơ này.
-      if (scope.type === 'EVENT') {
-        const found = await db.getFirstAsync<{ found: number }>(
-          'SELECT 1 AS found FROM event_occurrences WHERE local_id = ?',
-          scope.occurrenceId,
-        );
-        if (found === null) {
-          throw new BudgetError('OCCURRENCE_NOT_FOUND', 'Lần diễn ra không tồn tại trong hồ sơ');
-        }
-      }
-
-      // Ngân sách của đúng phạm vi và đúng đồng tiền đang xem. Ngân sách đã
-      // xóa mềm coi như chưa đặt. CAST AS TEXT để giữ đủ chữ số của _x100.
-      const budget = await db.getFirstAsync<{
-        amount_x100: string;
-        alert_threshold_percent: number;
-      }>(
-        scope.type === 'ANNUAL'
-          ? `SELECT CAST(amount_x100 AS TEXT) AS amount_x100, alert_threshold_percent
-             FROM budgets
-             WHERE scope_type = 'ANNUAL' AND scope_year = ? AND currency = ? AND deleted_at IS NULL`
-          : `SELECT CAST(amount_x100 AS TEXT) AS amount_x100, alert_threshold_percent
-             FROM budgets
-             WHERE scope_type = 'EVENT' AND occurrence_id = ? AND currency = ? AND deleted_at IS NULL`,
-        scope.type === 'ANNUAL' ? scope.scopeYear : scope.occurrenceId,
-        currency,
-      );
-
-      // Tổng thực chi từ view của #14: khoản ngoài dịp vẫn tính vào tổng năm
-      // theo occurred_at, khoản không hợp lệ đã bị view loại từ trước.
+      const budget = await readBudget(db, scope, currency);
       const actualSpendX100 = await readActualSpend(db, scope, currency);
       await db.execAsync('COMMIT');
-
-      // Chưa đặt ngân sách cho phạm vi và đồng tiền đang xem: vẫn trả tổng,
-      // các trường ngân sách, phần trăm và cảnh báo là null.
-      if (budget === null) {
-        return {
-          scope,
-          currency,
-          budgetAmountX100: null,
-          actualSpendX100,
-          alertThresholdPercent: null,
-          percent: null,
-          alert: null,
-        };
-      }
-
-      // Quyết định cảnh báo bằng BigInt TRƯỚC khi tính phần trăm hiển thị.
-      const isAlert = shouldAlert(
-        actualSpendX100,
-        budget.amount_x100,
-        budget.alert_threshold_percent,
-      );
-      const percent = computeDisplayPercent(actualSpendX100, budget.amount_x100);
-      return {
-        scope,
-        currency,
-        budgetAmountX100: budget.amount_x100,
-        actualSpendX100,
-        alertThresholdPercent: budget.alert_threshold_percent,
-        percent,
-        alert: isAlert,
-      };
+      return buildSummary(scope, currency, budget, actualSpendX100);
     } catch (error) {
       await db.execAsync('ROLLBACK').catch(() => undefined);
       throw error;

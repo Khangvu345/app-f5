@@ -30,7 +30,8 @@ const defaultStartupError = 'Không thể mở dữ liệu trên thiết bị. V
 
 function startupErrorMessage(error: unknown) {
   return error instanceof MissingLocalProfileError
-    ? 'Thiếu dữ liệu hồ sơ trên thiết bị. Hãy khôi phục đầy đủ dữ liệu ứng dụng từ cùng một bản sao lưu, rồi thử lại.'
+    ? 'Thiếu dữ liệu hồ sơ trên thiết bị. ' +
+        'Hãy khôi phục đầy đủ dữ liệu ứng dụng từ cùng một bản sao lưu, rồi thử lại.'
     : defaultStartupError;
 }
 

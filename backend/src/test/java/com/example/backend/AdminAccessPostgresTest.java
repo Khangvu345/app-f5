@@ -75,7 +75,8 @@ class AdminAccessPostgresTest extends PostgresTestSupport {
             request(http, PATCH, "/admin/users/999/plan", admin, Map.of("planType", "FREE"), 404);
 
             db.update("update users set status = 'DISABLED' where id = ?", Long.parseLong(id));
-            var disabled = request(http, PATCH, planPath, admin, Map.of("planType", "PREMIUM"), 200);
+            var disabled = request(http, PATCH, planPath, admin,
+                    Map.of("planType", "PREMIUM"), 200);
             assertThat(disabled.path("status").asString()).isEqualTo("DISABLED");
             assertThat(disabled.path("planType").asString()).isEqualTo("PREMIUM");
 
@@ -92,9 +93,13 @@ class AdminAccessPostgresTest extends PostgresTestSupport {
             var http = httpClient(app);
             var db = app.getBean(JdbcTemplate.class);
             var user = request(http, POST, "/auth/register", null, Map.of(
-                    "displayName", "Demo", "email", "demo@example.invalid", "password", "test-account"), 201);
+                    "displayName", "Demo",
+                    "email", "demo@example.invalid",
+                    "password", "test-account"), 201);
             var manager = request(http, POST, "/auth/register", null, Map.of(
-                    "displayName", "Manager", "email", "manager@example.invalid", "password", "test-account"), 201);
+                    "displayName", "Manager",
+                    "email", "manager@example.invalid",
+                    "password", "test-account"), 201);
             long adminId = Long.parseLong(manager.at("/user/id").asString());
             db.update("update users set role = 'ADMIN' where id = ?", adminId);
             String admin = manager.path("accessToken").asString();
@@ -114,9 +119,11 @@ class AdminAccessPostgresTest extends PostgresTestSupport {
             request(http, DELETE, "/users/me", access,
                     Map.of("password", "test-account", "deletionSecret", "a".repeat(64)), 204);
 
-            var blocked = request(http, PATCH, planPath, admin, Map.of("planType", "PREMIUM"), 409);
+            var blocked = request(http, PATCH, planPath, admin,
+                    Map.of("planType", "PREMIUM"), 409);
             assertThat(blocked.path("code").asString()).isEqualTo("USER_DELETED");
-            var deleted = request(http, GET, "/admin/users?status=DELETED", admin, null, 200).at("/items/0");
+            var deleted = request(http, GET, "/admin/users?status=DELETED", admin, null, 200)
+                    .at("/items/0");
             assertThat(deleted.path("id")).isEqualTo(target.path("id"));
             assertThat(deleted.path("planType")).isEqualTo(target.path("planType"));
             assertThat(request(http, GET, "/admin/ai/logs", admin, null, 200)).isEqualTo(history);

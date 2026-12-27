@@ -2543,6 +2543,7 @@ paths:
       description: >
         UC-16. Chỉ ADMIN. Mặc định trả sản phẩm đang hoạt động.
         Tìm theo một phần tên hoặc danh mục, không phân biệt hoa thường, hoặc theo mã sản phẩm chính xác.
+        Mã có thể nhập dưới dạng số hoặc kèm dấu #, ví dụ 123 và #123.
         Danh sách nhóm và số lượng tính theo trạng thái bán, độc lập với trang và từ khóa.
       parameters:
         - name: category
@@ -2808,7 +2809,7 @@ paths:
       operationId: updateUserPlan
       summary: Đổi gói của 1 tài khoản
       description: >
-        UC-16. Chỉ role ADMIN. Chỉ đổi gói FREE/PREMIUM cho tài khoản có role USER.
+        UC-16. Chỉ role ADMIN. Chỉ đổi gói FREE/PREMIUM cho USER đang hoạt động hoặc đã vô hiệu hóa.
         Tài khoản đích là ADMIN hoặc nội dung có trường role trả 400 VALIDATION_ERROR.
         Giữ nguyên role và số lượt đã dùng trong ngày.
       parameters:
@@ -2834,6 +2835,12 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: USER_DELETED khi tài khoản đích đã xóa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
 components:
   securitySchemes:
     BearerAuth:

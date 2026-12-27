@@ -2,7 +2,7 @@ import * as SQLite from 'expo-sqlite';
 
 import {
   BudgetError,
-  DEFAULT_BUDGET_THRESHOLD,
+  DEFAULT_BUDGET_ALERT_THRESHOLD_PERCENT,
   type SaveBudgetInput,
   type SaveBudgetResult,
 } from '@/types/budget';
@@ -142,7 +142,7 @@ export async function saveBudget(input: SaveBudgetInput): Promise<SaveBudgetResu
       const threshold =
         input.alertThresholdPercent ??
         existing?.alert_threshold_percent ??
-        DEFAULT_BUDGET_THRESHOLD;
+        DEFAULT_BUDGET_ALERT_THRESHOLD_PERCENT;
       if (existing) {
         // Cập nhật đúng một bản ghi của phạm vi, kể cả khi đổi đồng tiền;
         // bản ghi đã xóa mềm được khôi phục thay vì tạo mới. Trigger

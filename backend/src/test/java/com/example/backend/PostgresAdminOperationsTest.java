@@ -22,6 +22,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import tools.jackson.databind.JsonNode;
 
 @EnabledIfEnvironmentVariable(named = "GIFTMATE_TEST_POSTGRES_PORT", matches = "[0-9]+")
 class PostgresAdminOperationsTest extends PostgresTestSupport {
@@ -77,12 +78,15 @@ class PostgresAdminOperationsTest extends PostgresTestSupport {
     }
 
     @Test
-    void searchesCurrentCategoriesBeforePagination() {
+    void searchesCurrentCategoriesAndDisplayedIdsBeforePagination() {
         withDatabase("fresh", app -> {
             var http = httpClient(app);
             var jdbc = app.getBean(JdbcTemplate.class);
             String access = administrator(http, jdbc);
             String path = "/admin/products";
+            jdbc.execute("""
+                    ALTER TABLE public.catalog_products ALTER id RESTART WITH 9007199254740993
+                    """);
             var first = request(http, POST, path, access, Map.of(
                     "title", "Bình giữ nhiệt",
                     "category", "Nhà bếp",
@@ -90,7 +94,7 @@ class PostgresAdminOperationsTest extends PostgresTestSupport {
                     "storeAddress", "Hà Nội"), 201);
             String id = first.path("productId").asString();
             request(http, POST, path, access, Map.of(
-                    "title", "Bộ dao",
+                    "title", "Bộ dao #2027",
                     "category", "Nhà bếp",
                     "priceVnd", 200_000,
                     "storeAddress", "Hà Nội"), 201);
@@ -100,6 +104,26 @@ class PostgresAdminOperationsTest extends PostgresTestSupport {
                     "storeAddress", "Hà Nội"), 201);
 
             var products = app.getBean(ProductCatalogService.class);
+            assertThat(id).isEqualTo("9007199254740993");
+            for (String search : new String[]{id, "#" + id, " #" + id + " "}) {
+                assertThat(products.list(search, "Nhà bếp", true, 0, 1).items())
+                        .singleElement()
+                        .satisfies(item -> assertThat(item.productId()).isEqualTo(id));
+            }
+            assertThat(products.list("#" + id, "Nhà bếp", true, 1, 1).items()).isEmpty();
+            assertThat(products.list("#" + id, "Nhà bếp", false, 0, 1).total()).isZero();
+            assertThat(products.list("#" + id, "Thể thao", true, 0, 1).total()).isZero();
+            assertThat(products.list("#9007199254741000", null, true, 0, 1).total()).isZero();
+            assertThat(products.list("#2027", null, true, 0, 1).items())
+                    .singleElement()
+                    .satisfies(item -> assertThat(item.title()).isEqualTo("Bộ dao #2027"));
+            var byDisplayedId = http.get()
+                    .uri(uri -> uri.path(path).queryParam("search", "{search}").build("#" + id))
+                    .headers(headers -> headers.setBearerAuth(access))
+                    .exchange().expectStatus().isOk()
+                    .returnResult(JsonNode.class).getResponseBody();
+            assertThat(byDisplayedId.at("/items/0/productId").asString()).isEqualTo(id);
+
             var secondPage = products.list(" BẾP ", null, true, 1, 1);
             assertThat(secondPage.total()).isEqualTo(2);
             assertThat(products.list("GIỮ NHIỆT", null, true, 0, 10).total()).isOne();

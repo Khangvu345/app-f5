@@ -19,6 +19,12 @@ Mỗi module chịu trách nhiệm bảo đảm dữ liệu hợp lệ trước 
 
 Khi hai file cùng có `recipients.local_id = 1`, mỗi hàng vẫn là một người riêng. Bộ nhập lưu ánh xạ theo hồ sơ nguồn, hồ sơ đích, bảng và khóa nguồn trong SQLite. Nó dùng ánh xạ để nối lại người nhận, dịp, lần diễn ra, quà và lịch nhắc. Mã lịch do hệ điều hành cấp được giữ nguyên. Khi việc nhập hoàn tất, thử lại với đúng `sourceProfile` trả về hồ sơ đích đã ghi nhận. Nếu không đối chiếu được dữ liệu hoặc khóa ngoại, giao dịch rollback và giữ nguồn để xử lý.
 
+## Hồ sơ và lượt Khách khi khôi phục
+
+- Bản cài có dữ liệu SQLite mới bắt đầu với 2 lượt người nhận, 3 lượt sự kiện, 3 lượt nhắc và 5 lượt ý tưởng. `getTrialUsage()` cộng lượt đã xác nhận trong `operations` và `deleted_profile_trial_usage` của `giftmate-installation.db`. SecureStore giữ phiên đăng nhập.
+- Nếu sổ đăng ký còn mục hồ sơ nhưng file hồ sơ bị thiếu hoặc trống, lớp lưu trữ trả `MissingLocalProfileError`. Màn khởi động hướng dẫn khôi phục đầy đủ dữ liệu từ cùng một bản sao lưu. Lượt đã xác nhận và lượt đặt lịch đang chờ được giữ để đối soát sau khi khôi phục.
+- Khi nghiệm thu, ghi rõ xóa hẳn ứng dụng, gỡ giữ dữ liệu iOS, dùng Expo Go hay khôi phục từ bản sao lưu. Xem phạm vi đã kiểm tra trong [issue #79](../../backend/ai-docs/issues/79.md).
+
 ## Dữ liệu sự kiện mẫu cho #12, #14, #15 và #16
 
 Dùng `event12Fixture` ở `mobile/src/services/storage/__fixtures__/event-12.ts`. ID người nhận, sự kiện, lần diễn ra và ngày lấy từ `04-kiem-tra-local.sql`; múi giờ là `Asia/Ho_Chi_Minh`. Mọi ID trong fixture là chuỗi thập phân. Khi dời ngày của một lần diễn ra, giữ ID đó để các khóa ngoại của quà và ngân sách tiếp tục trỏ đúng.

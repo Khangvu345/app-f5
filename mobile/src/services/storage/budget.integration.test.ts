@@ -18,6 +18,7 @@ import {
   deleteGift,
   transitionGift,
 } from '@/features/gifts/api/gifts.api';
+import { getOccurrenceStatistics } from '@/features/statistics/api/statistics.api';
 
 import { BudgetError } from '../../types/budget';
 import type { BudgetScope } from '../../types/budget';
@@ -206,6 +207,12 @@ test('M14: ghi thực chi, giảm rồi tăng lại, lưu trùng, tắt quyền 
     alert: true,
     percent: 80,
   });
+  await expect(getOccurrenceStatistics(profile, OCCURRENCE_A_ID)).resolves.toMatchObject({
+    alert: true,
+    actualSpendX100: AMOUNT_400_000_VND,
+    budgetAmountX100: AMOUNT_500_000_VND,
+    alertThresholdPercent: 80,
+  });
   await createGivenGift(profile, input, 'm14-gift', true);
   await edit(400000);
   await edit(450000);
@@ -320,6 +327,35 @@ test('M14: cùng thực chi chỉ cảnh báo năm, mức riêng của dịp ch�
     alert: false,
   });
 });
+
+test('M14: thông báo khớp Chi tiết và Thống kê khi dịp đặt ngưỡng riêng 90%', async () => {
+  const profile = await openSeededAccount('1414');
+  mockPermissions.mockReset().mockResolvedValue({ granted: true });
+  mockNotify.mockReset();
+  await saveLocalAccountSettings(profile, { notificationPrivacy: false });
+  await saveBudget({
+    profile,
+    scope: event(OCCURRENCE_A_ID),
+    currency: 'VND',
+    amountX100: AMOUNT_500_000_VND,
+    alertThresholdPercent: 90,
+  });
+  for (const amountVnd of [400000, 50000]) {
+    await createGivenGift(profile, { ...sampleGift, amountVnd }, 'm14-90-' + amountVnd, true);
+    const isAtThreshold = amountVnd === 50000;
+    const expected = {
+      actualSpendX100: isAtThreshold ? AMOUNT_450_000_VND : AMOUNT_400_000_VND,
+      alertThresholdPercent: 90,
+      alert: isAtThreshold,
+    };
+    await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toMatchObject(expected);
+    await expect(getOccurrenceStatistics(profile, OCCURRENCE_A_ID)).resolves.toMatchObject(
+      expected,
+    );
+    expect(mockNotify).toHaveBeenCalledTimes(isAtThreshold ? 1 : 0);
+  }
+  expect(mockNotify.mock.calls[0][0].content.body).toContain('ngưỡng 90%');
+}, 60000);
 
 test('M14: chi tiết và lớp ngân sách ưu tiên mức riêng, mặc định chỉ dùng cho VND', async () => {
   const profile = await openSeededAccount('1401');
@@ -729,11 +765,12 @@ test('Trang chủ và chi tiết dịp từ chối Khách và hồ sơ cũ, các
       percent: 60,
       alert: false,
     });
-    await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID, 123)).resolves.toEqual({
+    await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toEqual({
       planned: amount,
       spent,
       budgetAmountX100: String(amount * 100),
       actualSpendX100: String(spent * 100),
+      alertThresholdPercent: 80,
       percent: 60,
       alert: false,
     });
@@ -848,14 +885,7 @@ test('đọc ngân sách ngay sau giao dịch quà thật, phân nhóm theo kỳ
     spent: 200000,
     budgetAmountX100: null,
     actualSpendX100: '20000000',
-    percent: null,
-    alert: null,
-  });
-  await expect(getOccurrenceBudget(profile, OCCURRENCE_B_ID, 250000)).resolves.toEqual({
-    planned: 250000,
-    spent: 200000,
-    budgetAmountX100: null,
-    actualSpendX100: '20000000',
+    alertThresholdPercent: null,
     percent: null,
     alert: null,
   });
@@ -885,6 +915,110 @@ test('đọc ngân sách ngay sau giao dịch quà thật, phân nhóm theo kỳ
     percent: 10,
     alert: false,
   });
+});
+
+test('chi tiết, thống kê và lớp đọc dùng cùng ngân sách mặc định và cùng ngưỡng 80%', async () => {
+  const profile = await openSeededAccount('207');
+  function setEventDefault(amountX100: string) {
+    const db = openProfileDb(profile);
+    try {
+      db.prepare('UPDATE events SET default_budget_x100 = ? WHERE local_id = ?').run(
+        amountX100,
+        EVENT_ID,
+      );
+    } finally {
+      db.close();
+    }
+  }
+  setEventDefault(AMOUNT_500_000_VND);
+  const db = openProfileDb(profile);
+  try {
+    for (const [localId, occurrenceId] of [
+      ['1', OCCURRENCE_A_ID],
+      ['2', OCCURRENCE_B_ID],
+    ]) {
+      addExpense(db, {
+        localId,
+        occurrenceId,
+        amountX100: AMOUNT_400_000_VND,
+        occurredAt: '2026-12-20',
+      });
+    }
+  } finally {
+    db.close();
+  }
+
+  const scope = event(OCCURRENCE_A_ID);
+  const inherited = {
+    budgetAmountX100: AMOUNT_500_000_VND,
+    actualSpendX100: AMOUNT_400_000_VND,
+    alertThresholdPercent: 80,
+    percent: 80,
+    alert: true,
+  };
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toMatchObject({
+    planned: 500000,
+    ...inherited,
+  });
+  await expect(getOccurrenceStatistics(profile, OCCURRENCE_A_ID)).resolves.toMatchObject(inherited);
+  await expect(getBudgetSummary({ profile, scope, currency: 'VND' })).resolves.toMatchObject(
+    inherited,
+  );
+
+  await saveBudget({ profile, scope, amountX100: '70000000', currency: 'VND' });
+  setEventDefault('60000000');
+
+  const override = { ...inherited, budgetAmountX100: '70000000', percent: 57.1, alert: false };
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toMatchObject(override);
+  await expect(getOccurrenceStatistics(profile, OCCURRENCE_A_ID)).resolves.toMatchObject(override);
+  await expect(getOccurrenceStatistics(profile, OCCURRENCE_B_ID)).resolves.toMatchObject({
+    ...inherited,
+    budgetAmountX100: '60000000',
+    percent: 66.6,
+    alert: false,
+  });
+  await expect(
+    getBudgetSummary({ profile, scope: annual(2026), currency: 'VND' }),
+  ).resolves.toMatchObject({ budgetAmountX100: null, actualSpendX100: '80000000', alert: null });
+});
+
+test('ngân sách kế thừa giữ nguyên _x100 và chỉ cảnh báo khi thực chi chạm ngưỡng', async () => {
+  const profile = await openSeededAccount('208');
+  const budgetAmountX100 = '900719925474099350';
+  const db = openProfileDb(profile);
+  try {
+    db.prepare('UPDATE events SET default_budget_x100 = ? WHERE local_id = ?').run(
+      budgetAmountX100,
+      EVENT_ID,
+    );
+    addExpense(db, {
+      localId: '1',
+      occurrenceId: OCCURRENCE_A_ID,
+      amountX100: '720575940379279479',
+      occurredAt: '2026-12-20',
+    });
+    const scope = event(OCCURRENCE_A_ID);
+    await expect(getBudgetSummary({ profile, scope, currency: 'VND' })).resolves.toMatchObject({
+      budgetAmountX100,
+      actualSpendX100: '720575940379279479',
+      percent: 79.9,
+      alert: false,
+    });
+    updateExpenseAmount(db, '1', '720575940379279480');
+    await expect(getBudgetSummary({ profile, scope, currency: 'VND' })).resolves.toMatchObject({
+      budgetAmountX100,
+      actualSpendX100: '720575940379279480',
+      percent: 80,
+      alert: true,
+    });
+    await expect(getBudgetSummary({ profile, scope, currency: 'USD' })).resolves.toMatchObject({
+      budgetAmountX100: null,
+      percent: null,
+      alert: null,
+    });
+  } finally {
+    db.close();
+  }
 });
 
 test('Trang chủ và chi tiết dịp giữ nguyên số tiền lớn rồi hiển thị chính xác theo VND', async () => {

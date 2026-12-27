@@ -8,11 +8,13 @@
 
 | Màn hình | API | Quy tắc |
 | --- | --- | --- |
-| Sản phẩm | `/products`, `/products/{id}` | Tìm theo tên, mã hoặc danh mục. Thay đổi giá bán vẫn giữ phiên bản sản phẩm gắn với gợi ý cũ. |
-| Tài khoản | `/users`, `/users/{id}/plan` | Đổi Free/Premium và đối chiếu số lượt đã dùng trong ngày. |
+| Sản phẩm | `/products`, `/products/{id}` | Tìm theo tên, mã hoặc danh mục. Mã `123` và `#123` so khớp cùng ID, tìm tên và danh mục giữ dấu `#`. Thay đổi giá bán vẫn giữ phiên bản sản phẩm gắn với gợi ý cũ. |
+| Tài khoản | `/users`, `/users/{id}/plan` | Đổi Free/Premium cho USER ở trạng thái ACTIVE hoặc DISABLED. USER đã xóa trả `409 USER_DELETED`. |
 | Hạn mức AI | `/plan-limits` | Cấu hình lượt mỗi ngày và số món tối đa mỗi lượt theo gói. |
 | Cấu hình chi phí | `/ai/config` | Xem mô hình hiện hành và đặt riêng giá đầu vào, đầu ra theo USD trên một triệu token. Mô hình và khóa API do backend cấu hình. |
 | Thống kê và nhật ký | `/ai/stats`, `/ai/logs`, `/ai/logs/{id}`, `/ai/costs` | Đối chiếu từng yêu cầu với tổng chi phí theo tháng. |
+
+Từ [#79](../../issues/79.md), giao diện khóa đổi gói cho tài khoản đã xóa. Nếu API trả `USER_DELETED` do trạng thái thay đổi sau khi mở danh sách, giao diện báo lỗi và tải lại danh sách.
 
 ## Đối chiếu khi giá thay đổi
 

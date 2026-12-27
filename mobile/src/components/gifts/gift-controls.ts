@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Alert, StyleSheet } from 'react-native';
 
 import type { Duplicate } from '@/services/storage/gifts';
-import { colors, fontSize, spacing } from '@/theme';
+import { colors, fonts, fontSize, spacing, radius } from '@/theme';
 
 export function useGiftAction() {
   const lock = useRef(false);
@@ -53,11 +53,66 @@ export function today() {
     String(date.getDate()).padStart(2, '0'),
   ].join('-');
 }
+// Giữ nguyên chuỗi số để tránh làm tròn giá trị vượt giới hạn số nguyên an toàn.
+export function ungroupEstimate(text: string) {
+  return /^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(text.trim())
+    ? text.trim().replaceAll('.', '')
+    : text;
+}
+
+export function formatEstimate(text: string) {
+  const value = ungroupEstimate(text);
+  return /^\d+(?:,\d{1,2})?$/.test(value) ? value.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : text;
+}
+
+export function searchKey(text: string) {
+  return text
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd');
+}
+
 export const styles = StyleSheet.create({
-  form: { gap: spacing.sm, paddingBottom: spacing.lg },
-  heading: { fontSize: fontSize.lg, fontWeight: '700', color: colors.text },
-  label: { fontSize: fontSize.md, fontWeight: '600', color: colors.text },
-  muted: { fontSize: fontSize.md, color: colors.textMuted },
+  form: { gap: spacing.md, padding: spacing.screen, paddingBottom: spacing.lg },
+  group: { gap: spacing.md },
+  card: { padding: spacing.md, gap: spacing.md },
+  info: { flex: 1, gap: spacing.xs },
+  icon: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.md,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summary: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+  },
+  field: {
+    minHeight: 48,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: spacing.sm,
+  },
+  caption: { fontFamily: fonts.semiBold, fontSize: fontSize.sm, color: colors.text },
+  required: { color: colors.danger },
+  option: { paddingVertical: spacing.sm, minHeight: 48 },
+
+  heading: { fontSize: fontSize.lg, fontFamily: fonts.bold, color: colors.text },
+  label: { fontSize: fontSize.md, fontFamily: fonts.semiBold, color: colors.text },
+  muted: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
   error: { color: colors.danger },
   row: {
     paddingVertical: spacing.sm,

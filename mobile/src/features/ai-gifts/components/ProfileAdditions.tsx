@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { Alert, Text, TextInput, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 import {
   RELATIONSHIPS,
   RELATIONSHIP_LABELS,
   type RecipientDetail,
 } from '@/features/recipients/types/recipients.types';
+import { colors, fonts, spacing } from '@/theme';
 import { toApiError } from '@/utils/api-error';
 
 import {
@@ -111,18 +113,38 @@ export function ProfileAdditions({
           p.field === 'relationship'
             ? RELATIONSHIP_LABELS[p.value as keyof typeof RELATIONSHIP_LABELS]
             : p.value;
+        const current =
+          p.field === 'name'
+            ? person.name
+            : p.field === 'birth'
+              ? [person.birthDay, person.birthMonth, person.birthYear]
+                  .map((part) => part ?? '—')
+                  .join('/')
+              : person.relationship
+                ? RELATIONSHIP_LABELS[person.relationship]
+                : 'Chưa có';
         return (
-          <View key={p.field + p.value}>
-            <Text>
-              {labels[p.field]} chờ xác nhận: {value}
+          <Card key={p.field + p.value} style={{ padding: spacing.md, gap: spacing.sm }}>
+            <Text
+              accessibilityRole="header"
+              style={{ fontFamily: fonts.semiBold, color: colors.text }}
+            >
+              Xác nhận thay đổi · {labels[p.field]}
             </Text>
+            <Text>Hiện tại · {current}</Text>
+            <Text style={{ color: colors.primaryDark }}>Đề xuất · {value}</Text>
+            <Text style={{ color: colors.textMuted }}>Hồ sơ chỉ thay đổi khi bạn xác nhận.</Text>
             <Button
               title="Dùng giá trị mới"
               onPress={() =>
-                Alert.alert('Thay giá trị chính?', labels[p.field] + ': ' + value, [
-                  { text: 'Hủy', style: 'cancel' },
-                  { text: 'Xác nhận', onPress: () => void resolve(p, true) },
-                ])
+                Alert.alert(
+                  'Thay giá trị chính?',
+                  labels[p.field] + ' · ' + current + ' → ' + value,
+                  [
+                    { text: 'Hủy', style: 'cancel' },
+                    { text: 'Xác nhận', onPress: () => void resolve(p, true) },
+                  ],
+                )
               }
             />
             <Button
@@ -130,7 +152,7 @@ export function ProfileAdditions({
               variant="secondary"
               onPress={() => void resolve(p, false)}
             />
-          </View>
+          </Card>
         );
       })}
       {error ? <Text accessibilityRole="alert">{error}</Text> : null}

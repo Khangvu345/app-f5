@@ -27,6 +27,7 @@ import {
   productHistory,
   isGiven,
   cachedResults,
+  historyLabels,
   contextFor,
   resolveProposal,
   proposals,
@@ -390,6 +391,7 @@ test('UC-15 lưu kết quả đúng người, gộp một lần, xác nhận mâ
       rememberResult(session, dest, draft, result, () => true),
     ]);
     expect(await contextFor(a, '91')).toEqual(dest);
+    expect((await historyLabels(a)).get('91')).toBe('An · Sinh nhật');
     expect(db.prepare('SELECT count(*) n FROM recipient_preferences').get()?.n).toBe(2);
     expect(
       db.prepare('SELECT birth_day,occupations_json FROM recipients WHERE local_id=1').get(),
@@ -400,6 +402,43 @@ test('UC-15 lưu kết quả đúng người, gộp một lần, xác nhận mâ
     expect(db.prepare('SELECT birth_day FROM recipients WHERE local_id=1').get()?.birth_day).toBe(
       3,
     );
+    // M05: mở lại SQLite bằng kết nối riêng để kiểm tra sau từng quyết định.
+    const reread = () => {
+      const fresh = new MockDatabaseSync(mockJoin(mockDirectory, a.dbName), { readOnly: true });
+      try {
+        return fresh
+          .prepare(
+            `SELECT name,birth_day,
+          (SELECT count(*) FROM ai_profile_proposals WHERE recipient_id=1) pending
+          FROM recipients WHERE local_id=1`,
+          )
+          .get();
+      } finally {
+        fresh.close();
+      }
+    };
+    expect(reread()).toMatchObject({ birth_day: 3, pending: 0 });
+    const conflict = { ...draft, proposedBirth: undefined, proposedName: 'QA đổi tên' };
+    const retryResult = { ...result, requestId: '981' };
+    await expect(
+      rememberResult(session, dest, conflict, retryResult, () => false),
+    ).rejects.toThrow();
+    for (const status of ['FAILED', 'EMPTY'] as const) {
+      await rememberResult(
+        session,
+        dest,
+        conflict,
+        { ...retryResult, status, suggestions: [] },
+        () => true,
+      );
+    }
+    expect(reread()).toMatchObject({ name: 'An', pending: 0 });
+    await rememberResult(session, dest, conflict, retryResult, () => true);
+    await rememberResult(session, dest, conflict, retryResult, () => true);
+    expect(reread()).toMatchObject({ name: 'An', pending: 1 });
+    await resolveProposal(session, '1', (await proposals(a, '1'))[0], false);
+    await rememberResult(session, dest, conflict, retryResult, () => true);
+    expect(reread()).toMatchObject({ name: 'An', pending: 0 });
     await Promise.all([saveIdea(session, dest, product), saveIdea(session, dest, product)]);
     expect(
       db
@@ -416,7 +455,7 @@ test('UC-15 lưu kết quả đúng người, gộp một lần, xác nhận mâ
         estimated_amount_x100: 45000000,
       },
     ]);
-    expect(await cachedResults(a)).toEqual([result]);
+    expect(await cachedResults(a)).toEqual([retryResult, result]);
     expect(db.prepare('SELECT count(*) n FROM expenses').get()?.n).toBe(0);
     await setFavourite(session, product, true);
     await Promise.all([seeCard(session, dest, product), seeCard(session, dest, product)]);
@@ -499,10 +538,14 @@ test('UC-15 lưu kết quả đúng người, gộp một lần, xác nhận mâ
     } finally {
       reopened.close();
     }
+    db.exec('UPDATE recipients SET deleted_at=CURRENT_TIMESTAMP WHERE local_id=1');
+    expect((await historyLabels(a)).has('91')).toBe(false);
+    expect((await cachedResults(a)).some((r) => r.requestId === '91')).toBe(true);
     const b = await linkGuestProfile('719');
     mockAiProfile = b;
     await expect(saveIdea(session, dest, product)).rejects.toThrow();
     expect(await cachedResults(b)).toEqual([]);
+    expect((await historyLabels(b)).size).toBe(0);
     expect(await favourites(b)).toEqual([]);
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   } finally {

@@ -33,7 +33,6 @@ const user: User = {
 };
 
 const profile = { dbName: 'account.db', serverUserId: user.id };
-const logout = jest.fn();
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -41,7 +40,9 @@ beforeEach(() => {
 });
 
 test('xuất dữ liệu của hồ sơ được hiển thị', async () => {
-  await render(<ProfileDataActions profile={profile} user={user} logout={logout} />);
+  await render(
+    <ProfileDataActions profile={profile} user={{ ...user, canDeleteWithPassword: false }} />,
+  );
 
   await fireEvent.press(screen.getByRole('button', { name: 'Xuất dữ liệu JSON' }));
 
@@ -54,7 +55,7 @@ test('xóa tài khoản xác nhận mật khẩu và cho kiểm tra yêu cầu �
     .mockRejectedValueOnce(new ApiError('Mật khẩu không đúng.', 401))
     .mockResolvedValueOnce('pending');
 
-  await render(<ProfileDataActions profile={profile} user={user} logout={logout} />);
+  await render(<ProfileDataActions profile={profile} user={user} />);
 
   await fireEvent.press(screen.getByRole('button', { name: 'Xóa tài khoản' }));
   await fireEvent.changeText(screen.getByLabelText('Mật khẩu hiện tại'), 'nhap-roi-huy');
@@ -87,11 +88,7 @@ test('xóa tài khoản xác nhận mật khẩu và cho kiểm tra yêu cầu �
 
 test('tài khoản nhà cung cấp hiển thị tình trạng hỗ trợ xóa', async () => {
   await render(
-    <ProfileDataActions
-      profile={profile}
-      user={{ ...user, canDeleteWithPassword: false }}
-      logout={logout}
-    />,
+    <ProfileDataActions profile={profile} user={{ ...user, canDeleteWithPassword: false }} />,
   );
 
   expect(screen.queryByRole('button', { name: 'Xóa tài khoản' })).toBeNull();

@@ -20,6 +20,8 @@ export interface Gift {
   estimatedAmountX100: number | null;
   /** Tổng các khoản chi thực tế loại GIFT của món quà. */
   actualAmountX100: number | null;
+  /** 1 nếu tiền quà đã ghi bằng đồng tiền khác VND. */
+  hasForeignPrice: number;
   purchasedOn: string | null;
   givenOn: string | null;
   reaction: GiftReaction | null;

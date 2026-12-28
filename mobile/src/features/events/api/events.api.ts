@@ -28,6 +28,7 @@ import {
   occasionTypeFor,
   ruleFromDraft,
   validateEventDraft,
+  validateNewEventDraft,
 } from '../utils/eventDraft';
 import { occurrenceDates } from '../utils/occurrences';
 
@@ -161,9 +162,11 @@ export async function createEvent(
   profile: LocalProfile,
   draft: EventDraft,
   operationId: string = newOperationId('event'),
+  today: string = todayVn(),
 ): Promise<CreateEventResult> {
-  if (hasErrors(validateEventDraft(draft))) throw new Error('Thông tin sự kiện chưa hợp lệ');
-  const today = todayVn();
+  if (hasErrors(validateNewEventDraft(draft, today))) {
+    throw new Error('Thông tin sự kiện chưa hợp lệ');
+  }
   const dates = occurrenceDates(ruleFromDraft(draft), yearsToCover(today));
   if (!draft.isRecurring && dates.length === 0) throw new Error('Ngày sự kiện không hợp lệ');
   const result = await guardedCreateEvent({
@@ -259,6 +262,14 @@ export async function updateEvent(
        FROM event_occurrences o WHERE o.event_id = ? ORDER BY o.local_date`,
       eventId,
     );
+    // Không dời dịp một lần về ngày đã qua; giữ nguyên ngày cũ thì vẫn sửa được thông tin khác.
+    if (
+      !draft.isRecurring &&
+      wanted[0] < today &&
+      !rows.some((row) => row.deletedAt === null && row.date === wanted[0])
+    ) {
+      throw new Error('Ngày sự kiện đã qua');
+    }
     const wantedDates = new Set(wanted.filter(isEditable));
     const occupied = new Set(rows.map((row) => row.date));
     const freeDates = [...wantedDates].filter((date) => !occupied.has(date));

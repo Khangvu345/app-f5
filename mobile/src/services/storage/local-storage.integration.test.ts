@@ -45,6 +45,8 @@ import {
   createIdea as createCollectionIdea,
   createGivenGift,
   DuplicateGiftError,
+  getGift,
+  SplitExpenseError,
   transitionGift,
   updateGift,
 } from '@/features/gifts/api/gifts.api';
@@ -1402,6 +1404,7 @@ test('G06 giữ dịp, lịch nhắc và quà từ Khách sang Free, chỉ tính
       defaultBudget: 500000,
     },
     'g06-event',
+    '2026-12-01',
   );
   const [event] = await listOccurrencesBetween(guest, '2026-12-20', '2026-12-20');
   const scheduled = new Set<string>();
@@ -1484,12 +1487,12 @@ test('event created offline keeps all 64-bit links when changing the date and re
     createEvent(profile, { ...eventDraft, recipientIds: [] }, 'bad-event'),
   ).rejects.toThrow();
   expect((await getTrialUsage()).event).toBe(0);
-  await expect(createEvent(profile, eventDraft, 'event12')).resolves.toEqual({
+  await expect(createEvent(profile, eventDraft, 'event12', '2026-12-01')).resolves.toEqual({
     status: 'created',
     eventId: f.event_id,
   });
-  await createEvent(profile, { ...eventDraft, title: 'Dịp khác' }, 'other-event');
-  await expect(createEvent(profile, eventDraft, 'event12')).resolves.toEqual({
+  await createEvent(profile, { ...eventDraft, title: 'Dịp khác' }, 'other-event', '2026-12-01');
+  await expect(createEvent(profile, eventDraft, 'event12', '2026-12-01')).resolves.toEqual({
     status: 'created',
     eventId: f.event_id,
   });
@@ -1523,6 +1526,103 @@ test('event created offline keeps all 64-bit links when changing the date and re
   );
   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   db.close();
+}, 60000);
+
+test('M07: sự kiện một lần đã qua không được tạo, không dời về được và không trừ lượt Khách', async () => {
+  const profile = await openGuestProfile();
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  seedEventRecipients(db);
+  db.close();
+  await expect(createEvent(profile, eventDraft, 'past', '2026-12-21')).rejects.toThrow();
+  expect((await getTrialUsage()).event).toBe(0);
+  expect(await queryFirst(profile, 'SELECT count(*) AS total FROM events')).toEqual({ total: 0 });
+  await expect(createEvent(profile, eventDraft, 'today', '2026-12-20')).resolves.toMatchObject({
+    status: 'created',
+  });
+  const [event] = await listOccurrencesBetween(profile, '2026-12-20', '2026-12-20');
+  await expect(
+    updateEvent(profile, event.eventId, { ...eventDraft, day: 19 }, '2026-12-21'),
+  ).rejects.toThrow('đã qua');
+  await updateEvent(profile, event.eventId, { ...eventDraft, title: 'Đổi tên' }, '2026-12-21');
+  expect(await listOccurrencesBetween(profile, '2026-12-01', '2026-12-31')).toMatchObject([
+    { id: event.id, title: 'Đổi tên', date: '2026-12-20' },
+  ]);
+  await expect(
+    createEvent(
+      profile,
+      { ...eventDraft, title: 'Sinh nhật gốc cũ', year: 1990, isRecurring: true },
+      'birthday',
+      '2026-12-21',
+    ),
+  ).resolves.toMatchObject({ status: 'created' });
+}, 60000);
+
+test('M06: danh sách nhiều năm không có ngày đã qua, lần đã xóa hoặc lần trùng', async () => {
+  const profile = await openGuestProfile();
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
+  seedEventRecipients(db);
+  db.close();
+  await createEvent(profile, { ...eventDraft, isRecurring: true }, 'yearly', '2026-12-01');
+  await createEvent(profile, { ...eventDraft, title: 'Tiệc', day: 28 }, 'once', '2026-12-01');
+  const dates = async (to: string) =>
+    (await listOccurrencesBetween(profile, '2026-12-28', to)).map((item) => item.date);
+  expect(await dates('2027-12-31')).toEqual(['2026-12-28', '2027-12-20']);
+  expect(await dates('2028-12-31')).toEqual(['2026-12-28', '2027-12-20', '2028-12-20']);
+  const [, next] = await listOccurrencesBetween(profile, '2026-12-28', '2028-12-31');
+  await deleteEvent(profile, next.eventId, 'THIS', next.id);
+  expect(await dates('2028-12-31')).toEqual(['2026-12-28', '2028-12-20']);
+}, 60000);
+
+test('M05: sửa tổng giá khi tặng không cộng trùng món quà có nhiều khoản tiền quà', async () => {
+  const account = await linkGuestProfile('178');
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, account.dbName));
+  try {
+    db.exec("INSERT INTO recipients(local_id,name,relationship) VALUES(1,'Linh','FRIEND')");
+    const date = '2026-12-20';
+    await createCollectionIdea(account, {
+      recipientId: '1',
+      occurrenceId: null,
+      name: 'Sách',
+      category: null,
+      estimatedVnd: 500000,
+      productUrl: null,
+      note: null,
+    });
+    await transitionGift(account, '1', { to: 'SELECTED', date });
+    await transitionGift(account, '1', { to: 'PURCHASED', date, amountVnd: 300000 });
+    await saveExpense(account, '1', 'second', {
+      amount: '200000',
+      currency: 'VND',
+      date,
+      type: 'GIFT',
+      description: '',
+      isCounted: true,
+    });
+    expect(await getGift(account, '1')).toMatchObject({
+      actualAmountX100: 50000000,
+      hasForeignPrice: 0,
+    });
+    await expect(
+      transitionGift(account, '1', { to: 'GIVEN', date, amountVnd: 100000 }),
+    ).rejects.toBeInstanceOf(SplitExpenseError);
+    expect(await getGift(account, '1')).toMatchObject({
+      status: 'PURCHASED',
+      actualAmountX100: 50000000,
+    });
+    await transitionGift(account, '1', { to: 'GIVEN', date, amountVnd: 450000 });
+    expect(await getGift(account, '1')).toMatchObject({
+      status: 'GIVEN',
+      actualAmountX100: 45000000,
+    });
+    expect(
+      await queryFirst(
+        account,
+        "SELECT actual_spend_x100 FROM v_annual_spend WHERE scope_year=2026 AND currency='VND'",
+      ),
+    ).toEqual({ actual_spend_x100: 45000000 });
+  } finally {
+    db.close();
+  }
 }, 60000);
 
 test('a distant leap-day occurrence is generated once and retains its linked ID when moved', async () => {
@@ -1581,7 +1681,7 @@ test('reminders charge on first OS acceptance, recover a pending result and canc
   seedEventRecipients(db);
   db.close();
   const now = new Date('2026-12-01T00:00:00.000Z');
-  await createEvent(profile, eventDraft, 'event15');
+  await createEvent(profile, eventDraft, 'event15', '2026-12-01');
   const os = new Map<string, string>();
   let isUncertain = false;
   const scheduler: ReminderScheduler = {
@@ -1647,7 +1747,7 @@ test('reopening after the OS accepts a snooze recovers one alarm without chargin
   const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
   seedEventRecipients(db);
   db.close();
-  await createEvent(profile, eventDraft, 'snooze-event');
+  await createEvent(profile, eventDraft, 'snooze-event', '2026-12-01');
   const os = new Map<string, string>();
   let isInterrupted = false;
   const scheduler: ReminderScheduler = {

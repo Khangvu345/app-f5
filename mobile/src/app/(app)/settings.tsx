@@ -341,7 +341,8 @@ export default function AccountSettingsScreen() {
             <View style={styles.settingCopy}>
               <Text style={styles.label}>Nhắc nhở chung</Text>
               <Text style={styles.description}>
-                Bật hoặc tắt tất cả lịch nhắc trên thiết bị. Quy tắc nhắc từng sự kiện vẫn được giữ.
+                Bật hoặc tắt lịch nhắc và cảnh báo ngân sách trên thiết bị. Quy tắc từng sự kiện vẫn
+                được giữ.
               </Text>
             </View>
             <Switch

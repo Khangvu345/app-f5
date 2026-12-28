@@ -18,6 +18,8 @@ Chi tiết sự kiện và **Xem thống kê** của lần diễn ra đọc cùn
 
 ## Điểm cần kiểm tra
 
+[Mức cảnh báo](../../../../mobile/src/types/budget.ts) dùng `alert` và so sánh số nguyên để phân biệt bằng và vượt ngân sách. [Thông báo cục bộ](../notifications/README.md) dùng cùng kết quả với Chi tiết và Thống kê.
+
 Với ngân sách 500.000 VND và ngưỡng mặc định 80%, chi 399.999 VND vẫn dưới ngưỡng. Đến 400.000 VND thì phải cảnh báo. Khi đổi tài khoản, bỏ kết quả đọc còn chờ của hồ sơ trước.
 
 Xem [kiểm thử tích hợp SQLite](../../../../mobile/src/services/storage/budget.integration.test.ts) để đối chiếu dữ liệu theo kỳ và cách ly hồ sơ.

@@ -1,3 +1,4 @@
+import { withBudgetAlerts } from '@/services/storage/budget-alerts';
 import { findDuplicateGifts, type Duplicate } from '@/services/storage/gifts';
 import {
   newOperationId,
@@ -192,7 +193,10 @@ export async function createGivenGift(
       expenseInsert(input.occurrenceId, 'OTHER', input.extraVnd, input.givenOn, 'Chi phí phụ'),
     );
   }
-  return guardedCreate({ profile, kind: 'idea', operationId, statements });
+  const write = () => guardedCreate({ profile, kind: 'idea', operationId, statements });
+  return statements.length > 1 && !replay
+    ? withBudgetAlerts(profile, { date: input.givenOn, occurrenceId: input.occurrenceId }, write)
+    : write();
 }
 
 /** Sửa thông tin ý tưởng. `local_rev`/`updated_at` do trigger của schema tự tăng. */
@@ -291,77 +295,81 @@ export async function transitionGift(
 ): Promise<void> {
   requireAccount(profile);
   const localId = toLocalId(id);
-  await runInTransaction(profile, async (db) => {
-    const gift = await db.getFirstAsync<StepRow>(
-      'SELECT CAST(recipient_id AS TEXT) recipient_id,name,category,status, CAST(occurrence_id AS TEXT) AS occurrence_id FROM gifts WHERE local_id = ? AND deleted_at IS NULL',
-      localId,
-    );
-    if (!gift) throw new Error('Không tìm thấy món quà');
-    if (gift.status === input.to) return;
-    const path = getTransitionPath(gift.status, input.to);
-    if (!path || path.length === 0) throw new Error('Không thể chuyển sang trạng thái này');
-
-    if (input.to === 'GIVEN' && !input.duplicateConfirmed) {
-      const matches = await db.getAllAsync<Duplicate>(
-        "SELECT name,given_on givenOn FROM gifts WHERE recipient_id=? AND name_normalized=lower(trim(?)) AND status='GIVEN' AND deleted_at IS NULL AND local_id<>? AND (?='' OR lower(trim(category))=lower(trim(?)))",
-        gift.recipient_id,
-        gift.name,
+  await withBudgetAlerts(profile, { giftId: localId, date: input.date }, () =>
+    runInTransaction(profile, async (db) => {
+      const gift = await db.getFirstAsync<StepRow>(
+        'SELECT CAST(recipient_id AS TEXT) recipient_id,name,category,status, CAST(occurrence_id AS TEXT) AS occurrence_id FROM gifts WHERE local_id = ? AND deleted_at IS NULL',
         localId,
-        gift.category ?? '',
-        gift.category ?? '',
       );
-      if (matches.length) throw new DuplicateGiftError(matches);
-    }
-    for (const step of path) {
-      if (step === 'PURCHASED') {
-        await db.runAsync(
-          'UPDATE gifts SET status = ?, purchased_on = ? WHERE local_id = ?',
-          step,
-          input.date,
+      if (!gift) throw new Error('Không tìm thấy món quà');
+      if (gift.status === input.to) return;
+      const path = getTransitionPath(gift.status, input.to);
+      if (!path || path.length === 0) throw new Error('Không thể chuyển sang trạng thái này');
+
+      if (input.to === 'GIVEN' && !input.duplicateConfirmed) {
+        const matches = await db.getAllAsync<Duplicate>(
+          "SELECT name,given_on givenOn FROM gifts WHERE recipient_id=? AND name_normalized=lower(trim(?)) AND status='GIVEN' AND deleted_at IS NULL AND local_id<>? AND (?='' OR lower(trim(category))=lower(trim(?)))",
+          gift.recipient_id,
+          gift.name,
           localId,
+          gift.category ?? '',
+          gift.category ?? '',
         );
-      } else if (step === 'GIVEN') {
-        await db.runAsync(
-          `UPDATE gifts SET status = ?, given_on = ?, purchased_on = COALESCE(purchased_on, ?),
+        if (matches.length) throw new DuplicateGiftError(matches);
+      }
+      for (const step of path) {
+        if (step === 'PURCHASED') {
+          await db.runAsync(
+            'UPDATE gifts SET status = ?, purchased_on = ? WHERE local_id = ?',
+            step,
+            input.date,
+            localId,
+          );
+        } else if (step === 'GIVEN') {
+          await db.runAsync(
+            `UPDATE gifts SET status = ?, given_on = ?, purchased_on = COALESCE(purchased_on, ?),
              reaction = COALESCE(?, reaction), note = COALESCE(?, note)
            WHERE local_id = ?`,
-          step,
-          input.date,
-          input.date,
-          input.reaction ?? null,
-          input.note ?? null,
-          localId,
-        );
-      } else {
-        await db.runAsync('UPDATE gifts SET status = ? WHERE local_id = ?', step, localId);
+            step,
+            input.date,
+            input.date,
+            input.reaction ?? null,
+            input.note ?? null,
+            localId,
+          );
+        } else {
+          await db.runAsync('UPDATE gifts SET status = ? WHERE local_id = ?', step, localId);
+        }
       }
-    }
 
-    if (input.to === 'PURCHASED' || input.to === 'GIVEN') {
-      const ref = { id: localId, occurrenceId: gift.occurrence_id };
-      if (input.amountVnd !== null && input.amountVnd !== undefined) {
-        await upsertExpense(db, ref, 'GIFT', input.amountVnd, input.date, null);
+      if (input.to === 'PURCHASED' || input.to === 'GIVEN') {
+        const ref = { id: localId, occurrenceId: gift.occurrence_id };
+        if (input.amountVnd !== null && input.amountVnd !== undefined) {
+          await upsertExpense(db, ref, 'GIFT', input.amountVnd, input.date, null);
+        }
+        if (input.extraVnd !== null && input.extraVnd !== undefined) {
+          await upsertExpense(db, ref, 'OTHER', input.extraVnd, input.date, 'Chi phí phụ');
+        }
       }
-      if (input.extraVnd !== null && input.extraVnd !== undefined) {
-        await upsertExpense(db, ref, 'OTHER', input.extraVnd, input.date, 'Chi phí phụ');
-      }
-    }
-  });
+    }),
+  );
 }
 
 /** Xóa mềm quà và các khoản chi của quà đó. */
 export async function deleteGift(profile: LocalProfile, id: string): Promise<void> {
   const localId = toLocalId(id);
-  await runInTransaction(profile, async (db) => {
-    await db.runAsync(
-      `UPDATE expenses SET deleted_at = ${NOW_SQL} WHERE gift_id = ? AND deleted_at IS NULL`,
-      localId,
-    );
-    await db.runAsync(
-      `UPDATE gifts SET deleted_at = ${NOW_SQL} WHERE local_id = ? AND deleted_at IS NULL`,
-      localId,
-    );
-  });
+  await withBudgetAlerts(profile, { giftId: localId }, () =>
+    runInTransaction(profile, async (db) => {
+      await db.runAsync(
+        `UPDATE expenses SET deleted_at = ${NOW_SQL} WHERE gift_id = ? AND deleted_at IS NULL`,
+        localId,
+      );
+      await db.runAsync(
+        `UPDATE gifts SET deleted_at = ${NOW_SQL} WHERE local_id = ? AND deleted_at IS NULL`,
+        localId,
+      );
+    }),
+  );
 }
 
 /**

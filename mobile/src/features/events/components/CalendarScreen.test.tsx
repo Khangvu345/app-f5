@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
-import { listOccurrencesInMonth } from '../api/events.api';
+import { listOccurrencesBetween, listOccurrencesInMonth } from '../api/events.api';
 import { focusMovedDate } from '../hooks/useCalendar';
 import type { OccurrenceItem } from '../types/events.types';
 
@@ -23,7 +23,10 @@ jest.mock('@/store/auth.store', () => ({
     getState: () => mockState,
   }),
 }));
-jest.mock('../api/events.api', () => ({ listOccurrencesInMonth: jest.fn() }));
+jest.mock('../api/events.api', () => ({
+  listOccurrencesBetween: jest.fn(),
+  listOccurrencesInMonth: jest.fn(),
+}));
 const mockState = { profile: { dbName: 'guest.db', serverUserId: null } };
 
 test('M13: lịch tháng và danh sách giữ ngày đã dời dù truy vấn tháng cũ trả về muộn', async () => {
@@ -49,6 +52,7 @@ test('M13: lịch tháng và danh sách giữ ngày đã dời dù truy vấn th
     .mockImplementation(async (_, year, month) =>
       year === 2033 && month === 1 ? [item] : pending,
     );
+  jest.mocked(listOccurrencesBetween).mockResolvedValue([item]);
   focusMovedDate(mockState.profile, item.date);
   await render(
     <SafeAreaInsetsContext.Provider value={{ top: 0, right: 0, bottom: 0, left: 0 }}>
@@ -62,7 +66,14 @@ test('M13: lịch tháng và danh sách giữ ngày đã dời dù truy vấn th
     finish([{ ...item, title: 'Ngày cũ', date: '2032-12-11' }]);
     await pending;
   });
-  await fireEvent.press(screen.getByText('Danh sách'));
   expect(screen.getByText(item.title)).toBeOnTheScreen();
+  expect(screen.queryByText('Ngày cũ')).toBeNull();
+  await fireEvent.press(screen.getByText('Danh sách'));
+  expect(await screen.findByText(item.title)).toBeOnTheScreen();
+  expect(listOccurrencesBetween).toHaveBeenCalledWith(
+    mockState.profile,
+    '2032-12-11',
+    '2033-12-31',
+  );
   expect(screen.queryByText('Ngày cũ')).toBeNull();
 }, 30000);

@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 
 import { createEvent, getEvent, updateEvent } from '../api/events.api';
 import { todayVn } from '../utils/dates';
@@ -53,9 +54,11 @@ test('tạo sự kiện một lần đã qua báo lỗi tại trường ngày v�
   });
   await act(() => result.current.submit());
   expect(createEvent).toHaveBeenCalledTimes(1);
+  expect(result.current.submitError).toBeNull();
+  expect(router.replace).toHaveBeenCalledWith('/events/5');
 }, 30000);
 
-test('sự kiện một lần đã qua trong lịch sử vẫn sửa được nếu giữ nguyên ngày', async () => {
+test('sự kiện một lần đã qua trong lịch sử vẫn sửa được, kể cả đổi sang ngày đã qua khác', async () => {
   jest.mocked(getEvent).mockResolvedValue({
     id: '9',
     title: 'Tiệc cũ',
@@ -73,14 +76,23 @@ test('sự kiện một lần đã qua trong lịch sử vẫn sửa được n�
     timezone: 'Asia/Ho_Chi_Minh',
     recipients: [{ id: '1', name: 'Linh', isPrimary: true }],
   });
+  jest.mocked(updateEvent).mockResolvedValue({ moved: new Map(), isReminderSynced: true });
   const { result } = await renderHook(() => useEventForm({ eventId: '9' }));
   await waitFor(() => expect(result.current.fields.title).toBe('Tiệc cũ'));
   await act(() => result.current.submit());
   expect(result.current.errors).toEqual({});
+  expect(result.current.submitError).toBeNull();
   expect(updateEvent).toHaveBeenCalledTimes(1);
+  expect(router.back).toHaveBeenCalledTimes(1);
 
   await act(async () => result.current.setField('day', '2'));
   await act(() => result.current.submit());
-  expect(result.current.errors.date).toMatch(/đã qua/);
-  expect(updateEvent).toHaveBeenCalledTimes(1);
+  expect(result.current.errors).toEqual({});
+  expect(result.current.submitError).toBeNull();
+  expect(updateEvent).toHaveBeenLastCalledWith(
+    mockState.profile,
+    '9',
+    expect.objectContaining({ day: 2, month: 1, year: 2020 }),
+  );
+  expect(router.back).toHaveBeenCalledTimes(2);
 }, 30000);

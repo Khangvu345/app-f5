@@ -1684,7 +1684,7 @@ test('event created offline keeps all 64-bit links when changing the date and re
   db.close();
 }, 60000);
 
-test('M07: sự kiện một lần đã qua không được tạo, không dời về được và không trừ lượt Khách', async () => {
+test('M07: sự kiện một lần đã qua không được tạo nhưng vẫn sửa được, không trừ thêm lượt Khách', async () => {
   const profile = await openGuestProfile();
   const db = new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
   seedEventRecipients(db);
@@ -1696,12 +1696,15 @@ test('M07: sự kiện một lần đã qua không được tạo, không dời 
     status: 'created',
   });
   const [event] = await listOccurrencesBetween(profile, '2026-12-20', '2026-12-20');
-  await expect(
-    updateEvent(profile, event.eventId, { ...eventDraft, day: 19 }, '2026-12-21'),
-  ).rejects.toThrow('đã qua');
-  await updateEvent(profile, event.eventId, { ...eventDraft, title: 'Đổi tên' }, '2026-12-21');
+  await updateEvent(
+    profile,
+    event.eventId,
+    { ...eventDraft, title: 'Đổi tên', day: 19 },
+    '2026-12-21',
+  );
+  expect((await getTrialUsage()).event).toBe(1);
   expect(await listOccurrencesBetween(profile, '2026-12-01', '2026-12-31')).toMatchObject([
-    { id: event.id, title: 'Đổi tên', date: '2026-12-20' },
+    { id: event.id, title: 'Đổi tên', date: '2026-12-19' },
   ]);
   await expect(
     createEvent(
@@ -1776,6 +1779,72 @@ test('M05: sửa tổng giá khi tặng không cộng trùng món quà có nhi�
         "SELECT actual_spend_x100 FROM v_annual_spend WHERE scope_year=2026 AND currency='VND'",
       ),
     ).toEqual({ actual_spend_x100: 45000000 });
+  } finally {
+    db.close();
+  }
+}, 60000);
+
+test('M05: mua từ Sổ quà điều chỉnh khoản đã ghi, không cộng hai lần', async () => {
+  const account = await linkGuestProfile('178');
+  const db = new MockDatabaseSync(mockJoin(mockDirectory, account.dbName));
+  try {
+    db.exec("INSERT INTO recipients(local_id,name,relationship) VALUES(1,'Linh','FRIEND')");
+    const date = '2026-12-20';
+    const price = (amount: string, currency = 'VND') => ({
+      amount,
+      currency,
+      date,
+      type: 'GIFT' as const,
+      description: '',
+      isCounted: true,
+    });
+    const addSelected = (id: number) =>
+      db.exec(
+        `INSERT INTO gifts(local_id,recipient_id,name,status,estimated_amount_x100) VALUES(${id},1,'Quà ${id}','SELECTED',50000000)`,
+      );
+    const amounts = async (id: string) =>
+      (await loadExpenses(account, id)).expenses
+        .map((e) => `${e.id}:${e.amountX100} ${e.currency}`)
+        .sort();
+    const buy = (id: string, amount: string, currency?: string) =>
+      updateGiftStatus(account, id, 'PURCHASED', date, {
+        key: `buy-${id}`,
+        expense: price(amount, currency),
+      });
+
+    // Chưa có khoản chi: ghi một khoản, chuyển sang đã tặng không ghi thêm.
+    addSelected(1);
+    await buy('1', '450000');
+    await updateGiftStatus(account, '1', 'GIVEN', date);
+    expect(await amounts('1')).toEqual(['1:45000000 VND']);
+
+    // Đã có hai khoản: giữ nguyên tổng, giảm tổng, rồi từ chối tổng quá nhỏ.
+    for (const id of ['2', '3', '4']) {
+      addSelected(Number(id));
+      await saveExpense(account, id, `a-${id}`, price('300000'));
+      await saveExpense(account, id, `b-${id}`, price('200000'));
+    }
+    await buy('2', '500000');
+    expect(await amounts('2')).toEqual(['2:30000000 VND', '3:20000000 VND']);
+    await buy('3', '450000');
+    expect(await amounts('3')).toEqual(['4:25000000 VND', '5:20000000 VND']);
+    await expect(buy('4', '100000')).rejects.toThrow('nhiều khoản chi');
+    expect((await getGift(account, '4'))?.status).toBe('SELECTED');
+    expect(await amounts('4')).toEqual(['6:30000000 VND', '7:20000000 VND']);
+
+    // Ngoại tệ điều chỉnh trong cùng loại tiền.
+    addSelected(5);
+    await saveExpense(account, '5', 'usd', price('12,50', 'USD'));
+    await buy('5', '20', 'USD');
+    expect(await amounts('5')).toEqual(['8:2000 USD']);
+    expect(
+      db.prepare('SELECT currency, actual_spend_x100 AS total FROM v_annual_spend').all(),
+    ).toEqual(
+      expect.arrayContaining([
+        { currency: 'USD', total: 2000 },
+        { currency: 'VND', total: 45000000 + 50000000 + 45000000 + 50000000 },
+      ]),
+    );
   } finally {
     db.close();
   }

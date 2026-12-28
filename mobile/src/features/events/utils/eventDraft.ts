@@ -94,23 +94,6 @@ export function validateNewEventDraft(draft: EventDraft, today: string = todayVn
   return errors;
 }
 
-/**
- * Kiểm tra khi SỬA: không cho đổi sang ngày đã qua. Sự kiện một lần đã qua mà giữ nguyên ngày
- * vẫn sửa được tiêu đề, người nhận, ghi chú.
- */
-export function validateEventUpdate(
-  draft: EventDraft,
-  original: RecurrenceRule,
-  today: string = todayVn(),
-): DraftErrors {
-  const errors = validateEventDraft(draft);
-  if (draft.isRecurring || errors.date || errors.year) return errors;
-  const isDateKept =
-    !original.isRecurring &&
-    singleOccurrenceDate(original) === singleOccurrenceDate(ruleFromDraft(draft));
-  return isDateKept ? errors : validateNewEventDraft(draft, today);
-}
-
 /** Gợi ý ngày dương của ngày âm đang nhập: đúng năm âm nếu một lần, lần tới nếu lặp hằng năm. */
 export function lunarDateHint(draft: EventDraft, today: string = todayVn()): string | undefined {
   const errors = validateEventDraft(draft);

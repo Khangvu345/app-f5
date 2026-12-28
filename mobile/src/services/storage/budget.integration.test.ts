@@ -42,7 +42,7 @@ import {
 import { setBudgetTestProfile } from './__fixtures__/budget-auth';
 import { getBudgetSummary } from './budget-read';
 import { saveBudget } from './budget-write';
-import { saveExpense, archiveExpense } from './gifts';
+import { archiveExpense, saveExpense, updateGiftStatus } from './gifts';
 import {
   linkGuestProfile,
   openAccountProfile,
@@ -251,6 +251,43 @@ test('M14: ghi thực chi, giảm rồi tăng lại, lưu trùng, tắt quyền 
   await createGivenGift(profile, { ...input, amountVnd: 400000 }, 'm14-new', true);
   expect(mockNotify).toHaveBeenCalledTimes(5);
 }, 120000);
+
+test('M05: mua từ Sổ quà cập nhật ngân sách, thống kê và chỉ thông báo một lần', async () => {
+  const profile = await openSeededAccount('1405');
+  mockPermissions.mockReset().mockResolvedValue({ granted: true });
+  mockNotify.mockReset();
+  const db = openProfileDb(profile);
+  db.prepare('UPDATE events SET default_budget_x100=? WHERE local_id=?').run(
+    AMOUNT_500_000_VND,
+    EVENT_ID,
+  );
+  db.prepare(
+    "INSERT INTO gifts(local_id,recipient_id,occurrence_id,name,status) VALUES(7,?,?,'Quà','SELECTED')",
+  ).run(RECIPIENT_ID, OCCURRENCE_A_ID);
+  db.close();
+  const date = '2026-12-20';
+  const price = (amount: string) => ({
+    amount,
+    currency: 'VND',
+    date,
+    type: 'GIFT' as const,
+    description: '',
+    isCounted: true,
+  });
+  await saveExpense(profile, '7', 'deposit', price('300000'));
+  expect(mockNotify).not.toHaveBeenCalled();
+  await updateGiftStatus(profile, '7', 'PURCHASED', date, { key: 'buy', expense: price('400000') });
+  expect(mockNotify).toHaveBeenCalledTimes(1);
+  await updateGiftStatus(profile, '7', 'GIVEN', date);
+  expect(mockNotify).toHaveBeenCalledTimes(1);
+  await expect(getOccurrenceBudget(profile, OCCURRENCE_A_ID)).resolves.toMatchObject({
+    spent: 400000,
+    percent: 80,
+  });
+  await expect(getOccurrenceStatistics(profile, OCCURRENCE_A_ID)).resolves.toMatchObject({
+    actualSpendX100: AMOUNT_400_000_VND,
+  });
+}, 60000);
 
 test('M14: mở lại ngoại tuyến, hai hồ sơ trùng ID, đổi tài khoản lúc đang đọc quyền', async () => {
   mockPermissions.mockReset().mockResolvedValue({ granted: true });

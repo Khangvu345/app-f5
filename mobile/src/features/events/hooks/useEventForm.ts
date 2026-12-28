@@ -17,7 +17,7 @@ import {
   emptyFormFields,
   fieldsFromEvent,
   hasErrors,
-  validateEventUpdate,
+  validateEventDraft,
   validateNewEventDraft,
   type DraftErrors,
 } from '../utils/eventDraft';
@@ -102,9 +102,7 @@ export function useEventForm({ eventId, initialRecipientId, occurrenceId }: Opti
   async function submit() {
     if (!profile || isSaving) return;
     const draft = draftFromFields(fields);
-    const found = source?.event
-      ? validateEventUpdate(draft, source.event)
-      : validateNewEventDraft(draft);
+    const found = eventId ? validateEventDraft(draft) : validateNewEventDraft(draft);
     setErrors(found);
     setSubmitError(null);
     if (hasErrors(found)) return;

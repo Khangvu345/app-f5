@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Alert, StyleSheet } from 'react-native';
 
-import type { Duplicate } from '@/services/storage/gifts';
+import type { Duplicate, Expense } from '@/services/storage/gifts';
 import { colors, fonts, fontSize, spacing, radius } from '@/theme';
 
 export function useGiftAction() {
@@ -63,6 +63,17 @@ export function ungroupEstimate(text: string) {
 export function formatEstimate(text: string) {
   const value = ungroupEstimate(text);
   return /^\d+(?:,\d{1,2})?$/.test(value) ? value.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : text;
+}
+
+/** Tổng tiền quà đã ghi, ưu tiên VND; null khi quà chưa có khoản tiền quà nào. */
+export function savedGiftPrice(expenses: readonly Expense[]) {
+  const paid = expenses.filter((item) => item.type === 'GIFT');
+  if (!paid.length) return null;
+  const currency = paid.some((item) => item.currency === 'VND') ? 'VND' : paid[0].currency;
+  const total = paid
+    .filter((item) => item.currency === currency)
+    .reduce((sum, item) => sum + BigInt(item.amountX100), BigInt(0));
+  return { currency, amountX100: total.toString() };
 }
 
 export function searchKey(text: string) {

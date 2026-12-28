@@ -63,6 +63,9 @@ export function GiftDetail({ profile, gift, occasions, edit, refresh, back }: Pr
   }
   async function change(next: GiftStatus) {
     if (next === 'PURCHASED') {
+      // Đọc lại khoản chi trước khi mở form để không điền nhầm giá dự kiến lên giá đã lưu.
+      setLedger(await loadExpenses(profile, gift.id));
+      setLoadError('');
       setEntry('purchase');
       return;
     }
@@ -102,6 +105,7 @@ export function GiftDetail({ profile, gift, occasions, edit, refresh, back }: Pr
         gift={gift}
         occasions={occasions.filter((o) => o.recipientId === gift.recipientId)}
         purchase={entry === 'purchase'}
+        recorded={ledger?.expenses}
         expense={typeof entry === 'object' ? entry : undefined}
         onSave={async () => {
           await reload();

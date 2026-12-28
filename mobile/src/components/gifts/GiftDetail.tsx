@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Header } from '@/components/ui/Header';
 import { TextField } from '@/components/ui/TextField';
 import {
   archiveExpense,
@@ -110,115 +112,128 @@ export function GiftDetail({ profile, gift, occasions, edit, refresh, back }: Pr
     );
   }
   return (
-    <FlatList
-      data={ledger?.expenses ?? []}
-      contentContainerStyle={styles.form}
-      keyExtractor={(e) => e.id}
-      ListHeaderComponent={
-        <View style={styles.form}>
-          <Button title="Danh sách quà" variant="secondary" onPress={back} disabled={isBusy} />
-          <Text style={styles.heading}>{gift.name}</Text>
-          <Text style={styles.label}>
-            {gift.recipient} · {STATUS_NAMES[gift.status]}
-          </Text>
-          {[gift.occasion, gift.category, gift.url, gift.note].filter(Boolean).map((v, i) => (
-            <Text key={i} style={styles.muted}>
-              {v}
-            </Text>
-          ))}
-          {gift.estimatedX100 !== null ? (
-            <Text style={styles.muted}>Giá dự kiến · {displayAmount(gift.estimatedX100)} VND</Text>
-          ) : null}
-          {gift.purchasedOn ? (
-            <Text style={styles.muted}>Ngày mua · {gift.purchasedOn}</Text>
-          ) : null}
-          {gift.givenOn ? <Text style={styles.muted}>Ngày tặng · {gift.givenOn}</Text> : null}
-          <Button title="Sửa ý tưởng" variant="secondary" onPress={edit} disabled={isBusy} />
-          <Button
-            title="Xóa quà"
-            variant="secondary"
-            onPress={() => perform(remove)}
-            disabled={isBusy}
-          />
-          {profile.serverUserId ? (
-            <>
-              <Text style={styles.heading}>Theo dõi quà</Text>
-              {gift.status === 'PURCHASED' ? (
-                <TextField
-                  label="Ngày tặng (YYYY-MM-DD)"
-                  value={givenDate}
-                  onChangeText={setGivenDate}
-                />
-              ) : null}
-              {NEXT_STATUS[gift.status].map((s) => (
-                <Button
-                  key={s}
-                  title={'Chuyển sang ' + STATUS_NAMES[s].toLowerCase()}
-                  variant="secondary"
-                  disabled={isBusy}
-                  onPress={() => perform(() => change(s))}
-                />
-              ))}
-              <Text style={styles.heading}>Thực chi</Text>
-              {ledger?.totals.length === 0 ? (
-                <Text style={styles.muted}>Chưa có khoản tính vào tổng.</Text>
-              ) : null}
-              {ledger?.totals.map((t) => (
-                <Text style={styles.label} key={t.currency}>
-                  {displayAmount(t.amountX100)} {t.currency}
+    <>
+      <Header
+        variant="bar"
+        title="Chi tiết quà"
+        onLeftPress={() => {
+          if (!isBusy) back();
+        }}
+      />
+      <FlatList
+        keyboardShouldPersistTaps="handled"
+        data={ledger?.expenses ?? []}
+        contentContainerStyle={styles.form}
+        keyExtractor={(e) => e.id}
+        ListHeaderComponent={
+          <View style={styles.group}>
+            <Card style={styles.card}>
+              <Text style={styles.heading}>{gift.name}</Text>
+              <Text style={styles.label}>
+                {gift.recipient} · {STATUS_NAMES[gift.status]}
+              </Text>
+              {[gift.occasion, gift.category, gift.url, gift.note].filter(Boolean).map((v, i) => (
+                <Text key={i} style={styles.muted}>
+                  {v}
                 </Text>
               ))}
-              <Button
-                title="Thêm khoản chi"
-                disabled={isBusy}
-                onPress={() => setEntry('expense')}
-              />
-            </>
-          ) : null}
-          {loadError || error ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {error || loadError}
+              {gift.estimatedX100 !== null ? (
+                <Text style={styles.muted}>
+                  Giá dự kiến · {displayAmount(gift.estimatedX100)} VND
+                </Text>
+              ) : null}
+              {gift.purchasedOn ? (
+                <Text style={styles.muted}>Ngày mua · {gift.purchasedOn}</Text>
+              ) : null}
+              {gift.givenOn ? <Text style={styles.muted}>Ngày tặng · {gift.givenOn}</Text> : null}
+            </Card>
+            <Button title="Sửa ý tưởng" variant="secondary" onPress={edit} disabled={isBusy} />
+            <Button
+              title="Xóa quà"
+              variant="secondary"
+              onPress={() => perform(remove)}
+              disabled={isBusy}
+            />
+            {profile.serverUserId ? (
+              <>
+                <Text style={styles.heading}>Theo dõi quà</Text>
+                {gift.status === 'PURCHASED' ? (
+                  <TextField
+                    label="Ngày tặng (YYYY-MM-DD)"
+                    value={givenDate}
+                    onChangeText={setGivenDate}
+                  />
+                ) : null}
+                {NEXT_STATUS[gift.status].map((s) => (
+                  <Button
+                    key={s}
+                    title={'Chuyển sang ' + STATUS_NAMES[s].toLowerCase()}
+                    variant="secondary"
+                    disabled={isBusy}
+                    onPress={() => perform(() => change(s))}
+                  />
+                ))}
+                <Text style={styles.heading}>Thực chi</Text>
+                {ledger?.totals.length === 0 ? (
+                  <Text style={styles.muted}>Chưa có khoản tính vào tổng.</Text>
+                ) : null}
+                {ledger?.totals.map((t) => (
+                  <Text style={styles.label} key={t.currency}>
+                    {displayAmount(t.amountX100)} {t.currency}
+                  </Text>
+                ))}
+                <Button
+                  title="Thêm khoản chi"
+                  disabled={isBusy}
+                  onPress={() => setEntry('expense')}
+                />
+              </>
+            ) : null}
+            {loadError || error ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {error || loadError}
+              </Text>
+            ) : null}
+          </View>
+        }
+        renderItem={({ item }) => (
+          <View style={styles.row}>
+            <Text style={styles.label}>
+              {displayAmount(item.amountX100)} {item.currency} · {EXPENSE_NAMES[item.type]}
             </Text>
-          ) : null}
-        </View>
-      }
-      renderItem={({ item }) => (
-        <View style={styles.row}>
-          <Text style={styles.label}>
-            {displayAmount(item.amountX100)} {item.currency} · {EXPENSE_NAMES[item.type]}
-          </Text>
-          <Text style={styles.muted}>
-            {item.date}
-            {item.description ? ' · ' + item.description : ''}
-            {item.counted ? '' : ' · Loại khỏi tổng'}
-          </Text>
-          <Button
-            title="Sửa khoản chi"
-            variant="secondary"
-            disabled={isBusy}
-            onPress={() => setEntry(item)}
-          />
-          <Button
-            title="Xóa khoản chi"
-            variant="secondary"
-            disabled={isBusy}
-            onPress={() =>
-              perform(async () => {
-                if (
-                  await confirmAction(
-                    'Xóa khoản chi?',
-                    displayAmount(item.amountX100) + ' ' + item.currency,
-                    'Xóa',
-                  )
-                ) {
-                  await archiveExpense(profile, gift.id, item.id);
-                  await reload();
-                }
-              })
-            }
-          />
-        </View>
-      )}
-    />
+            <Text style={styles.muted}>
+              {item.date}
+              {item.description ? ' · ' + item.description : ''}
+              {item.counted ? '' : ' · Loại khỏi tổng'}
+            </Text>
+            <Button
+              title="Sửa khoản chi"
+              variant="secondary"
+              disabled={isBusy}
+              onPress={() => setEntry(item)}
+            />
+            <Button
+              title="Xóa khoản chi"
+              variant="secondary"
+              disabled={isBusy}
+              onPress={() =>
+                perform(async () => {
+                  if (
+                    await confirmAction(
+                      'Xóa khoản chi?',
+                      displayAmount(item.amountX100) + ' ' + item.currency,
+                      'Xóa',
+                    )
+                  ) {
+                    await archiveExpense(profile, gift.id, item.id);
+                    await reload();
+                  }
+                })
+              }
+            />
+          </View>
+        )}
+      />
+    </>
   );
 }

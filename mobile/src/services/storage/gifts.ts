@@ -3,6 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import type { LocalProfile } from '@/types/local-storage';
 
+import { withBudgetAlerts } from './budget-alerts';
 import { guardedCreate, requireAccount, withActiveProfile } from './local-storage';
 
 export type GiftStatus =
@@ -226,11 +227,13 @@ export function editIdea(profile: LocalProfile, id: string, idea: Idea) {
   });
 }
 export function archiveGift(profile: LocalProfile, id: string) {
-  return withActiveProfile(profile, async (db) => {
-    const gift = await currentGift(db, id);
-    if (!profile.serverUserId && gift.status !== 'IDEA') throw new Error('Vui lòng đăng nhập.');
-    await db.runAsync("UPDATE profile.gifts SET deleted_at=datetime('now') WHERE local_id=?", id);
-  });
+  return withBudgetAlerts(profile, { giftId: id }, () =>
+    withActiveProfile(profile, async (db) => {
+      const gift = await currentGift(db, id);
+      if (!profile.serverUserId && gift.status !== 'IDEA') throw new Error('Vui lòng đăng nhập.');
+      await db.runAsync("UPDATE profile.gifts SET deleted_at=datetime('now') WHERE local_id=?", id);
+    }),
+  );
 }
 export function findDuplicateGifts(
   profile: LocalProfile,
@@ -340,30 +343,32 @@ export function updateGiftStatus(
   purchase?: { key: string; expense: ExpenseInput },
 ) {
   requireAccount(profile);
-  return withActiveProfile(profile, async (db, profileId) => {
-    const gift = await currentGift(db, id);
-    if (gift.status === next) return;
-    if (!NEXT_STATUS[gift.status].includes(next)) {
-      throw new Error('Không thể chuyển trạng thái quà theo bước này.');
-    }
-    if (next === 'PURCHASED' || next === 'GIVEN') validDate(date);
-    if (purchase) {
-      if (next !== 'PURCHASED') throw new Error('Chỉ ghi tiền mua khi chuyển sang đã mua.');
-      const occurrence = await expenseOccurrence(db, gift, purchase.expense.occurrenceId);
-      await insertExpense(db, profileId, id, occurrence, purchase.key, purchase.expense);
-    }
-    await db.runAsync(
-      `UPDATE profile.gifts SET status=?,
+  return withBudgetAlerts(profile, { giftId: id, ...purchase?.expense }, () =>
+    withActiveProfile(profile, async (db, profileId) => {
+      const gift = await currentGift(db, id);
+      if (gift.status === next) return;
+      if (!NEXT_STATUS[gift.status].includes(next)) {
+        throw new Error('Không thể chuyển trạng thái quà theo bước này.');
+      }
+      if (next === 'PURCHASED' || next === 'GIVEN') validDate(date);
+      if (purchase) {
+        if (next !== 'PURCHASED') throw new Error('Chỉ ghi tiền mua khi chuyển sang đã mua.');
+        const occurrence = await expenseOccurrence(db, gift, purchase.expense.occurrenceId);
+        await insertExpense(db, profileId, id, occurrence, purchase.key, purchase.expense);
+      }
+      await db.runAsync(
+        `UPDATE profile.gifts SET status=?,
       purchased_on=CASE WHEN ?='PURCHASED' THEN ? ELSE purchased_on END,
       given_on=CASE WHEN ?='GIVEN' THEN ? ELSE given_on END WHERE local_id=?`,
-      next,
-      next,
-      date,
-      next,
-      date,
-      id,
-    );
-  });
+        next,
+        next,
+        date,
+        next,
+        date,
+        id,
+      );
+    }),
+  );
 }
 export function saveExpense(
   profile: LocalProfile,
@@ -373,30 +378,34 @@ export function saveExpense(
   expenseId?: string,
 ) {
   requireAccount(profile);
-  return withActiveProfile(profile, async (db, profileId) => {
-    const gift = await currentGift(db, giftId);
-    const occurrence = await expenseOccurrence(db, gift, input.occurrenceId);
-    if (!expenseId) return insertExpense(db, profileId, giftId, occurrence, key, input);
-    const result = await db.runAsync(
-      'UPDATE profile.expenses SET occurrence_id=?,amount_x100=?,currency=?,occurred_at=?,expense_type=?,description=?,is_counted_in_actual_spend=? WHERE local_id=? AND gift_id=? AND deleted_at IS NULL',
-      occurrence,
-      ...expenseValues(input),
-      expenseId,
-      giftId,
-    );
-    if (!result.changes) throw new Error('Khoản chi đã bị xóa.');
-  });
+  return withBudgetAlerts(profile, { giftId, ...input }, () =>
+    withActiveProfile(profile, async (db, profileId) => {
+      const gift = await currentGift(db, giftId);
+      const occurrence = await expenseOccurrence(db, gift, input.occurrenceId);
+      if (!expenseId) return insertExpense(db, profileId, giftId, occurrence, key, input);
+      const result = await db.runAsync(
+        'UPDATE profile.expenses SET occurrence_id=?,amount_x100=?,currency=?,occurred_at=?,expense_type=?,description=?,is_counted_in_actual_spend=? WHERE local_id=? AND gift_id=? AND deleted_at IS NULL',
+        occurrence,
+        ...expenseValues(input),
+        expenseId,
+        giftId,
+      );
+      if (!result.changes) throw new Error('Khoản chi đã bị xóa.');
+    }),
+  );
 }
 export function archiveExpense(profile: LocalProfile, giftId: string, id: string) {
   requireAccount(profile);
-  return withActiveProfile(profile, async (db) => {
-    await currentGift(db, giftId);
-    await db.runAsync(
-      "UPDATE profile.expenses SET deleted_at=datetime('now') WHERE local_id=? AND gift_id=?",
-      id,
-      giftId,
-    );
-  });
+  return withBudgetAlerts(profile, { giftId }, () =>
+    withActiveProfile(profile, async (db) => {
+      await currentGift(db, giftId);
+      await db.runAsync(
+        "UPDATE profile.expenses SET deleted_at=datetime('now') WHERE local_id=? AND gift_id=?",
+        id,
+        giftId,
+      );
+    }),
+  );
 }
 export function loadExpenses(profile: LocalProfile, giftId: string) {
   requireAccount(profile);

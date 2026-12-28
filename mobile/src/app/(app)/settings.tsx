@@ -44,7 +44,6 @@ const DEFAULT_SETTINGS: LocalAccountSettings = {
 export default function AccountSettingsScreen() {
   const profile = useAuthStore((state) => state.profile);
   const user = useAuthStore((state) => state.user);
-  const logout = useAuthStore((state) => state.logout);
 
   const year = new Date().getFullYear();
 
@@ -310,7 +309,7 @@ export default function AccountSettingsScreen() {
 
   if (!user || !profile || profile.serverUserId !== user.id) {
     return (
-      <Screen isFlush edges={['left', 'right']}>
+      <Screen isFlush edges={['left', 'right', 'bottom']}>
         <Header variant="bar" title="Cài đặt tài khoản" />
         <View style={styles.center}>
           <Text style={styles.description}>Vui lòng đăng nhập để sử dụng cài đặt tài khoản.</Text>
@@ -321,7 +320,7 @@ export default function AccountSettingsScreen() {
   }
 
   return (
-    <Screen isFlush edges={['left', 'right']}>
+    <Screen isFlush edges={['left', 'right', 'bottom']}>
       <Header variant="bar" title="Cài đặt tài khoản" />
 
       {isLoading ? (
@@ -341,7 +340,8 @@ export default function AccountSettingsScreen() {
             <View style={styles.settingCopy}>
               <Text style={styles.label}>Nhắc nhở chung</Text>
               <Text style={styles.description}>
-                Bật hoặc tắt tất cả lịch nhắc trên thiết bị. Quy tắc nhắc từng sự kiện vẫn được giữ.
+                Bật hoặc tắt lịch nhắc và cảnh báo ngân sách trên thiết bị. Quy tắc từng sự kiện vẫn
+                được giữ.
               </Text>
             </View>
             <Switch
@@ -470,7 +470,7 @@ export default function AccountSettingsScreen() {
             onPress={() => router.push('/(app)/ai-data')}
           />
 
-          <ProfileDataActions key={user.id} profile={profile} user={user} logout={logout} />
+          <ProfileDataActions key={user.id} profile={profile} user={user} />
         </ScrollView>
       )}
     </Screen>

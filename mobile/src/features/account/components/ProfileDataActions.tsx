@@ -18,12 +18,11 @@ import { toApiError } from '@/utils/api-error';
 interface Props {
   profile: LocalProfile;
   user: User;
-  logout: () => Promise<void>;
 }
 
-type Action = 'export' | 'delete' | 'check' | 'logout';
+type Action = 'export' | 'delete' | 'check';
 
-export function ProfileDataActions({ profile, user, logout }: Props) {
+export function ProfileDataActions({ profile, user }: Props) {
   const owner = profile.ownerKey ?? user.id;
   const running = useRef(false);
 
@@ -180,22 +179,6 @@ export function ProfileDataActions({ profile, user, logout }: Props) {
       ) : null}
 
       {notice ? <Text style={styles.secondary}>{notice}</Text> : null}
-
-      <Button
-        title="Đăng xuất"
-        variant="secondary"
-        disabled={isBusy || isConfirmingDelete}
-        loading={action === 'logout'}
-        onPress={() =>
-          Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất?', [
-            { text: 'Hủy', style: 'cancel' },
-            {
-              text: 'Đăng xuất',
-              onPress: () => void run('logout', logout),
-            },
-          ])
-        }
-      />
     </View>
   );
 }

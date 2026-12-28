@@ -389,3 +389,16 @@ export function unsaveIdea(session: ResultSession, dest: Destination, p: Product
     }
   });
 }
+
+// Tra tên tại thời điểm hiển thị, không lưu tên trong kết quả hoặc gửi lên máy chủ.
+export async function historyLabels(profile: LocalProfile) {
+  const rows = await queryAll<{ requestId: string; name: string; occasion: string }>(
+    profile,
+    `SELECT CAST(c.request_id AS TEXT) requestId,r.name,c.occasion
+ FROM ai_result_context c JOIN recipients r ON r.local_id=c.recipient_id
+ WHERE r.deleted_at IS NULL`,
+  );
+  return new Map(
+    rows.map((row) => [row.requestId, [row.name, row.occasion].filter(Boolean).join(' · ')]),
+  );
+}

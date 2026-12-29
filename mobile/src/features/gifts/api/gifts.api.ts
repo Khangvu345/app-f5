@@ -22,6 +22,7 @@ import type {
   NewGivenGiftInput,
   OccurrenceOption,
 } from '../types/gifts.types';
+import { todayIso } from '../utils/giftDate';
 import { getTransitionPath } from '../utils/giftStatus';
 
 /** Lớp truy cập SQLite cục bộ của feature quà tặng (không gọi backend). */
@@ -80,7 +81,7 @@ export async function getGift(profile: LocalProfile, id: string): Promise<Gift |
   return queryFirst<Gift>(profile, `${GIFT_SELECT} AND g.local_id = ?`, [toLocalId(id)]);
 }
 
-/** Các dịp (lần diễn ra) gắn với người nhận, mới nhất trước, để chọn khi thêm/ghi nhận quà. */
+/** Các dịp (lần diễn ra) gắn với người nhận, gần hôm nay nhất trước, để chọn khi thêm/ghi nhận quà. */
 export async function listOccurrenceOptions(
   profile: LocalProfile,
   recipientId: string,
@@ -94,9 +95,9 @@ export async function listOccurrenceOptions(
      JOIN events e ON e.local_id = o.event_id AND e.deleted_at IS NULL
      JOIN occurrence_recipients orr ON orr.occurrence_id = o.local_id
      WHERE orr.recipient_id = ? AND o.deleted_at IS NULL
-     ORDER BY o.local_date DESC
+     ORDER BY ABS(julianday(o.local_date) - julianday(?)), o.local_date DESC, o.local_id
      LIMIT 50`,
-    [toLocalId(recipientId)],
+    [toLocalId(recipientId), todayIso()],
   );
 }
 

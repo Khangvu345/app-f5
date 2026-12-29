@@ -19,7 +19,9 @@ describe('gift dates', () => {
   });
 
   it('formats an occasion label', () => {
-    expect(formatOccasion('Sinh nhật', '2026-11-03')).toBe('Sinh nhật 3/11');
+    expect(formatOccasion('Sinh nhật', '2026-11-03')).toBe('Sinh nhật 03/11/2026');
+    expect(formatOccasion('QA47', '2027-01-01')).toBe('QA47 01/01/2027');
+    expect(formatOccasion('QA47', '2028-01-01')).toBe('QA47 01/01/2028');
     expect(formatOccasion(null, '2026-11-03')).toBeNull();
   });
 });

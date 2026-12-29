@@ -9,7 +9,12 @@ Bạn có thể lưu ý tưởng khi chưa có mạng, rồi tìm sản phẩm t
 
 ### Dùng API chung
 
-Trong `mobile/.env`, thay giá trị duy nhất của `EXPO_PUBLIC_API_BASE_URL` bằng URL gốc do nhóm cung cấp, gồm cả `/api/v1`. Từ thư mục `mobile`, chạy `npm start -- --clear`. Xem [cài đặt mobile](mobile/README.md#cài-đặt) nếu chạy lần đầu.
+Sau khi [cài đặt mobile](mobile/README.md#cài-đặt), đặt `EXPO_PUBLIC_API_BASE_URL` trong `mobile/.env` thành URL gốc do nhóm cung cấp, gồm cả `/api/v1`.
+
+Expo Go tải mã ứng dụng từ Metro trên máy phát triển. Ứng dụng gọi API chung để đăng nhập và lấy dữ liệu. Từ thư mục `mobile`, chọn lệnh theo mạng của điện thoại rồi quét mã QR mới.
+
+- Cùng mạng LAN với máy tính, chạy `npm start -- --clear --go --lan`.
+- Dùng 4G/5G hoặc Wi-Fi khác, chạy `npm start -- --clear --go --tunnel`. Xem [cách kiểm tra kết nối](mobile/README.md#expo-go-và-kết-nối-mạng).
 
 Đăng nhập, khôi phục mật khẩu, AI và quản trị dùng chung địa chỉ này. Chỉ dùng tài khoản thử trên dữ liệu chung. Không cần chạy Docker hay đặt khóa Gemini, SMTP hoặc mật khẩu DB trên điện thoại.
 
@@ -101,7 +106,7 @@ GEMINI_MODEL=
 
 ```powershell
 docker compose -p $project config --quiet
-docker compose -p $project up -d --build db backend
+docker compose -p $project up -d --build --wait db backend
 docker compose -p $project ps
 Invoke-RestMethod http://localhost:8080/actuator/health
 ```
@@ -124,7 +129,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 | --- | --- |
 | Android Emulator | Đặt `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8080/api/v1` trong `mobile/.env`, mở máy ảo rồi chạy `npm run android`. |
 | Android qua USB | Bật USB debugging, kiểm tra `adb devices` rồi chạy `npm run android:usb -- --go` với Expo Go hoặc `npm run android:usb` để build bản native. |
-| iPhone cùng Wi-Fi | Chạy `npm run ios:go`, quét mã QR bằng Camera và cho phép truy cập mạng cục bộ. |
+| iPhone cùng Wi-Fi, API local | Chạy `npm run ios:go`, quét mã QR bằng Camera và cho phép truy cập mạng cục bộ. |
 | Thiết bị dùng API chung | Làm theo [Dùng API chung](#dùng-api-chung) rồi mở bằng Expo Go tương thích SDK 58. |
 
 Các lệnh USB và iPhone ở trên dành cho backend cục bộ. Dùng email để đăng nhập qua Expo Go.

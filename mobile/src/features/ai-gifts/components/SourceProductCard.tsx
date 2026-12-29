@@ -8,9 +8,11 @@ import type { ProductSuggestion } from '../services/suggestions';
 export function SourceProductCard({
   product,
   number,
+  compact = false,
 }: {
   product: ProductSuggestion;
   number?: number;
+  compact?: boolean;
 }) {
   const [failedImage, setFailedImage] = useState<string>();
   const [failedLink, setFailedLink] = useState<string>();
@@ -41,21 +43,25 @@ export function SourceProductCard({
           <Text style={styles.price}>{product.priceVnd.toLocaleString('vi-VN')} ₫</Text>
         </View>
       </View>
-      <Text style={styles.detail}>{product.reason}</Text>
-      {storeAddress ? <Text style={styles.address}>{storeAddress}</Text> : null}
-      {purchaseUrl?.startsWith('https://') ? (
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => {
-            setFailedLink(undefined);
-            void Linking.openURL(purchaseUrl).catch(() => setFailedLink(purchaseUrl));
-          }}
-        >
-          <Text style={styles.link}>Xem nơi mua ↗</Text>
-        </Pressable>
-      ) : null}
-      {purchaseUrl && failedLink === purchaseUrl ? (
-        <Text accessibilityRole="alert">Không mở được liên kết.</Text>
+      {!compact ? (
+        <>
+          <Text style={styles.detail}>{product.reason}</Text>
+          {storeAddress ? <Text style={styles.address}>{storeAddress}</Text> : null}
+          {purchaseUrl?.startsWith('https://') ? (
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => {
+                setFailedLink(undefined);
+                void Linking.openURL(purchaseUrl).catch(() => setFailedLink(purchaseUrl));
+              }}
+            >
+              <Text style={styles.link}>Xem nơi mua ↗</Text>
+            </Pressable>
+          ) : null}
+          {purchaseUrl && failedLink === purchaseUrl ? (
+            <Text accessibilityRole="alert">Không mở được liên kết.</Text>
+          ) : null}
+        </>
       ) : null}
     </View>
   );

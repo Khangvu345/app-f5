@@ -4,6 +4,9 @@ Module đặt, đổi và hủy thông báo cục bộ bằng `expo-notification
 
 ## Hiện trạng
 
+- Với [cảnh báo ngân sách](../../issues/81.md), [lớp ghi chi](../../../../mobile/src/services/storage/budget-alerts.ts) đối chiếu kết quả ngân sách trước và sau khi lưu. Từng hồ sơ SQLite ghi trạng thái trong `app_settings_local` theo năm hoặc ID lần diễn ra và tiền tệ. Nếu chi tăng qua hai mốc một lần thì chỉ báo vượt cho ngân sách đó. Chi giảm sẽ cập nhật lại mức để lần tăng tiếp theo có thể báo.
+- [Expo](../../../../mobile/src/features/notifications/api/budget-notification.ts) gửi ngay trên thiết bị khi đã có quyền và bật nhắc nhở chung. Android dùng kênh `budget-alerts` trên bản cài riêng. Chế độ riêng tư ẩn số tiền và kỳ. Nếu bị từ chối quyền hoặc hệ điều hành lỗi, khoản chi vẫn được lưu và ứng dụng không phát bù khi khởi động lại.
+
 - `reminder_rules` lưu quy tắc theo cặp `(event_id, days_before)` và hỗ trợ các mốc 14, 7, 3, 1 và 0 ngày. `notification_schedules` lưu trạng thái và mã lịch hệ điều hành theo cặp `(occurrence_id, days_before)`. Thời điểm nhắc dựa trên ngày dương lịch và múi giờ từ [module sự kiện](../events/README.md).
 - Khách có 3 lượt cho mỗi bản cài. Một quy tắc chỉ ghi lượt ở lần đầu hệ điều hành nhận lịch hợp lệ, kể cả khi quy tắc chạy qua nhiều lần diễn ra. Việc lưu cấu hình, đổi giờ hoặc bật lại quy tắc đã tính giữ nguyên lượt.
 - Khi sửa ngày, tắt hoặc xóa mốc và xóa sự kiện, module dùng mã lịch đã lưu để hủy lịch cũ. Khi mở app hoặc quay lại từ nền, module thử phục hồi các thao tác đang chờ và đối soát lịch của hồ sơ hiện tại. Khi Android mở app, lịch tương lai còn hiệu lực được đăng ký lại bằng mã cũ ở các hồ sơ trên máy. Lịch đã xác nhận giữ nguyên thời điểm, kể cả khi đang hoãn, và không dùng thêm lượt Khách.

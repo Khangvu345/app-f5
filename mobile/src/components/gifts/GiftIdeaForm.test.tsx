@@ -6,6 +6,10 @@ import { createIdea, findDuplicateGifts } from '@/services/storage/gifts';
 
 import { GiftIdeaForm } from './GiftIdeaForm';
 
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
+}));
+jest.mock('@/components/ui/Icon', () => ({ Icon: jest.fn() }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => 'gift-key' }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/services/storage/gifts', () => ({
@@ -27,7 +31,7 @@ async function showForm(owner: string | null) {
       done={done}
     />,
   );
-  await fireEvent.changeText(screen.getByLabelText('Tên quà'), 'Hoa');
+  await fireEvent.changeText(screen.getByLabelText('Tên món quà'), 'Hoa');
   return done;
 }
 
@@ -71,5 +75,37 @@ test('shows the earlier gift and date; cancelling keeps the draft and continuing
     expect.anything(),
     'gift-key',
     expect.objectContaining({ recipientId: '9007199254740993', name: 'Hoa' }),
+  );
+});
+
+test('tìm không dấu, đổi người nhận và không giữ dịp của hồ sơ cũ', async () => {
+  jest.mocked(createIdea).mockResolvedValue('created');
+  await render(
+    <GiftIdeaForm
+      profile={{ dbName: 'guest.db', serverUserId: null }}
+      recipients={[
+        { id: '1', name: 'An' },
+        { id: '2', name: 'Đào' },
+      ]}
+      occasions={[{ id: '4', recipientId: '1', name: 'Sinh nhật' }]}
+      refresh={async () => {}}
+      done={jest.fn()}
+    />,
+  );
+  await fireEvent.press(screen.getByLabelText('Người nhận'));
+  await fireEvent.press(screen.getByText('An'));
+  await fireEvent.press(screen.getByLabelText('Dịp tặng'));
+  await fireEvent.press(screen.getByText('Sinh nhật'));
+  await fireEvent.press(screen.getByLabelText('Người nhận'));
+  await fireEvent.changeText(screen.getByLabelText('Tìm người nhận'), 'dao');
+  expect(screen.queryByLabelText('An')).toBeNull();
+  await fireEvent.press(screen.getByText('Đào'));
+  await fireEvent.changeText(screen.getByLabelText('Tên món quà'), 'Sách');
+  await fireEvent.changeText(screen.getByLabelText('Giá ước tính (đ)'), '1.250.000');
+  await fireEvent.press(screen.getByText('Lưu'));
+  expect(createIdea).toHaveBeenCalledWith(
+    expect.anything(),
+    'gift-key',
+    expect.objectContaining({ recipientId: '2', occurrenceId: null, estimated: '1250000' }),
   );
 });

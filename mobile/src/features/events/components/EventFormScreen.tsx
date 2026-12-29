@@ -19,10 +19,8 @@ import {
   type EventType,
   type LeapDayPolicy,
 } from '../types/events.types';
-import { formatDate } from '../utils/dates';
-import { draftFromFields, ruleFromDraft } from '../utils/eventDraft';
+import { draftFromFields, lunarDateHint } from '../utils/eventDraft';
 import { formatMoneyInput, parseMoneyInput } from '../utils/format';
-import { occurrenceDatesInYear } from '../utils/occurrences';
 
 import { DeleteEventSheet } from './DeleteEventSheet';
 import { EventTrialLimitSheet } from './EventTrialLimitSheet';
@@ -79,15 +77,7 @@ export function EventFormScreen({ eventId, initialRecipientId, occurrenceId }: P
   const isEdit = Boolean(eventId);
   const draft = draftFromFields(fields);
   const isLeapDay = fields.calendarType === 'SOLAR' && fields.day === '29' && fields.month === '2';
-  const lunarHint = (() => {
-    if (fields.calendarType !== 'LUNAR' || Object.keys(errors).length > 0) return undefined;
-    if (!(draft.day >= 1 && draft.day <= 30 && draft.month >= 1 && draft.month <= 12)) {
-      return undefined;
-    }
-    const year = new Date().getFullYear();
-    const [date] = occurrenceDatesInYear(ruleFromDraft(draft), year);
-    return date ? `Năm ${year} rơi vào ngày ${formatDate(date)} dương lịch.` : undefined;
-  })();
+  const lunarHint = Object.keys(errors).length > 0 ? undefined : lunarDateHint(draft);
 
   function renderBody() {
     if (form.status === 'loading') return <Loading />;

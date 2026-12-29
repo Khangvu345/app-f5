@@ -7,7 +7,8 @@ import type {
   RecurrenceRule,
 } from '../types/events.types';
 
-import { isValidYmd } from './dates';
+import { formatDate, isValidYmd, parseYmd, todayVn } from './dates';
+import { occurrenceDates, singleOccurrenceDate } from './occurrences';
 
 export type DraftErrors = Partial<
   Record<'title' | 'recipients' | 'date' | 'year' | 'budget' | 'notes', string>
@@ -75,6 +76,36 @@ export function validateEventDraft(draft: EventDraft): DraftErrors {
   }
   if (draft.notes.length > 500) errors.notes = 'Ghi chú tối đa 500 ký tự';
   return errors;
+}
+
+/** Kiểm tra khi TẠO sự kiện: ngoài quy tắc chung, sự kiện không lặp phải từ hôm nay trở đi. */
+export function validateNewEventDraft(draft: EventDraft, today: string = todayVn()): DraftErrors {
+  const errors = validateEventDraft(draft);
+  if (draft.isRecurring || errors.date || errors.year) return errors;
+  const date = singleOccurrenceDate(ruleFromDraft(draft));
+  if (!date) {
+    errors.date = 'Ngày sự kiện không hợp lệ';
+  } else if (date < today) {
+    errors.date =
+      draft.calendarType === 'LUNAR'
+        ? `Ngày này đã qua (${formatDate(date)} dương lịch). Hãy chọn từ hôm nay trở đi.`
+        : 'Ngày này đã qua. Hãy chọn từ hôm nay trở đi.';
+  }
+  return errors;
+}
+
+/** Gợi ý ngày dương của ngày âm đang nhập: đúng năm âm nếu một lần, lần tới nếu lặp hằng năm. */
+export function lunarDateHint(draft: EventDraft, today: string = todayVn()): string | undefined {
+  const errors = validateEventDraft(draft);
+  if (draft.calendarType !== 'LUNAR' || errors.date || errors.year) return undefined;
+  const rule = ruleFromDraft(draft);
+  if (!draft.isRecurring) {
+    const date = singleOccurrenceDate(rule);
+    return date ? `Rơi vào ngày ${formatDate(date)} dương lịch.` : undefined;
+  }
+  const { year } = parseYmd(today);
+  const next = occurrenceDates(rule, [year, year + 1]).find((date) => date >= today);
+  return next ? `Lần tới rơi vào ngày ${formatDate(next)} dương lịch.` : undefined;
 }
 
 export function hasErrors(errors: DraftErrors): boolean {

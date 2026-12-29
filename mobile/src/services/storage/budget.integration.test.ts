@@ -16,6 +16,7 @@ import {
   createGivenGift,
   createIdea,
   deleteGift,
+  listOccurrenceOptions,
   transitionGift,
 } from '@/features/gifts/api/gifts.api';
 import { getOccurrenceStatistics } from '@/features/statistics/api/statistics.api';
@@ -119,7 +120,9 @@ jest.mock('expo-sqlite', () => ({
         if (/FROM v_(annual|occurrence)_spend/.test(sql)) mockAfterSpendRead?.();
         return row;
       },
-      getAllAsync: (sql: string, ...params: (string | number | null)[]) => call('all', sql, params),
+      // Expo SQLite chấp nhận cả mảng tham số và từng đối số riêng lẻ.
+      getAllAsync: (sql: string, ...params: (string | number | null)[]) =>
+        call('all', sql, Array.isArray(params[0]) ? params[0] : params),
       getEachAsync: (sql: string, ...params: (string | number | null)[]) =>
         mockEachRow(call('all', sql, params)),
       closeAsync: async () => {
@@ -157,6 +160,22 @@ async function openSeededAccount(serverUserId: string): Promise<LocalProfile> {
 function openProfileDb(profile: LocalProfile): MockDatabaseSync {
   return new MockDatabaseSync(mockJoin(mockDirectory, profile.dbName));
 }
+
+it('M14 ưu tiên lần diễn ra gần nhất khi chọn dịp tặng lặp hằng năm', async () => {
+  const profile = await openSeededAccount('1419');
+  const db = openProfileDb(profile);
+  try {
+    const update = db.prepare(
+      "UPDATE event_occurrences SET local_date = date('now', '+7 hours', ?) WHERE local_id = ?",
+    );
+    update.run('+3 days', OCCURRENCE_A_ID);
+    update.run('+368 days', OCCURRENCE_B_ID);
+  } finally {
+    db.close();
+  }
+  const options = await listOccurrenceOptions(profile, RECIPIENT_ID);
+  expect(options.map((option) => option.id)).toEqual([OCCURRENCE_A_ID, OCCURRENCE_B_ID]);
+});
 
 const sampleGift = {
   recipientId: RECIPIENT_ID,

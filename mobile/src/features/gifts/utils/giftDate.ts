@@ -38,8 +38,8 @@ export function displayToIso(text: string): string | null {
   return isValid ? `${String(year).padStart(4, '0')}-${pad(month)}-${pad(day)}` : null;
 }
 
-/** "Sinh nhật 3/11" */
+/** "Sinh nhật 03/11/2026" */
 export function formatOccasion(title: string | null, date: string | null): string | null {
   if (!title) return null;
-  return date ? `${title} ${isoToShort(date)}` : title;
+  return date ? `${title} ${isoToDisplay(date)}` : title;
 }

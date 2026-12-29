@@ -20,7 +20,21 @@ EXPO_PUBLIC_API_BASE_URL=<URL_GỐC_API>
 
 Giữ đúng một dòng cho biến này. URL đầy đủ kết thúc bằng `/api/v1`. Không thêm lại tiền tố hoặc nối đường dẫn riêng như `/auth/login`. Các biến `EXPO_PUBLIC_*` có thể đọc được từ ứng dụng, nên chỉ dùng cho thông tin công khai.
 
-Chạy `npm start -- --clear` sau khi đổi URL. Mở Expo Go tương thích SDK 58 và quét mã QR. Bản cài đã đóng gói cần được build lại để nhận URL mới.
+Sau khi đổi URL, dừng Metro bằng `Ctrl+C`, chọn lệnh bên dưới và quét mã QR mới bằng Camera trên iPhone. Dùng Expo Go tương thích SDK 58. Bản cài đã đóng gói cần được build lại để nhận URL mới.
+
+### Expo Go và kết nối mạng
+
+| Mạng của iPhone | Backend | Lệnh trong thư mục `mobile` |
+| --- | --- | --- |
+| Cùng Wi-Fi với máy tính | Local trên máy chạy Metro | `npm run ios:go` |
+| Cùng Wi-Fi với máy tính | API chung trong `.env` | `npm start -- --clear --go --lan` |
+| 4G/5G hoặc Wi-Fi khác | API chung truy cập được qua Internet | `npm start -- --clear --go --tunnel` |
+| 4G/5G hoặc Wi-Fi khác | Local có tunnel HTTPS riêng cho API | Đặt URL tunnel API kèm `/api/v1` trong `.env`, rồi chạy `npm start -- --clear --go --tunnel` |
+
+`--go` chọn Expo Go và `--clear` xóa cache Metro. Với `--lan`, iPhone tải mã ứng dụng trực tiếp từ máy tính qua mạng nội bộ. Với `--tunnel`, iPhone tải mã qua Internet. Giữ Metro chạy trong lúc thử.
+
+- **Quét QR nhưng app chưa mở được** — Kiểm tra kết nối tới Metro (thường là cổng `8081`). Với LAN, cấp quyền Mạng cục bộ cho Expo Go. Nếu Wi-Fi chặn giao tiếp giữa các thiết bị, thử tunnel.
+- **App mở được nhưng đăng nhập hết thời gian chờ** — Kiểm tra URL API từ Safari. Tunnel của Expo chỉ chuyển tiếp tới Metro. Khi dùng 4G/5G, địa chỉ LAN như `192.168.1.20:8080` thường nằm ngoài mạng mà iPhone truy cập được.
 
 ### Kết nối backend local
 

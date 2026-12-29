@@ -335,6 +335,33 @@ async function insertExpense(
     payload,
   );
 }
+/**
+ * Quà đã có tiền quà cùng tiền tệ thì số tiền mua là tổng: điều chỉnh khoản đầu tiên,
+ * không ghi thêm khoản mới. Trả về false khi chưa có khoản nào để điều chỉnh.
+ */
+async function adjustGiftPrice(db: SQLiteDatabase, giftId: string, input: ExpenseInput) {
+  const [amountX100, currency] = expenseValues(input);
+  const paid = await db.getAllAsync<{ id: string; amountX100: string }>(
+    `SELECT CAST(local_id AS TEXT) id, CAST(amount_x100 AS TEXT) amountX100 FROM profile.expenses
+    WHERE gift_id=? AND expense_type='GIFT' AND currency=? AND deleted_at IS NULL ORDER BY local_id`,
+    giftId,
+    currency,
+  );
+  if (!paid.length) return false;
+  const total = paid.reduce((sum, item) => sum + BigInt(item.amountX100), BigInt(0));
+  const change = BigInt(amountX100 ?? 0) - total;
+  if (change === BigInt(0)) return true;
+  const first = BigInt(paid[0].amountX100) + change;
+  if (first < BigInt(0)) {
+    throw new Error('Quà có nhiều khoản chi. Hãy sửa từng khoản trong Chi tiết quà.');
+  }
+  await db.runAsync(
+    'UPDATE profile.expenses SET amount_x100=? WHERE local_id=?',
+    first.toString(),
+    paid[0].id,
+  );
+  return true;
+}
 export function updateGiftStatus(
   profile: LocalProfile,
   id: string,
@@ -354,7 +381,11 @@ export function updateGiftStatus(
       if (purchase) {
         if (next !== 'PURCHASED') throw new Error('Chỉ ghi tiền mua khi chuyển sang đã mua.');
         const occurrence = await expenseOccurrence(db, gift, purchase.expense.occurrenceId);
-        await insertExpense(db, profileId, id, occurrence, purchase.key, purchase.expense);
+        const isAdjusted =
+          purchase.expense.type === 'GIFT' && (await adjustGiftPrice(db, id, purchase.expense));
+        if (!isAdjusted) {
+          await insertExpense(db, profileId, id, occurrence, purchase.key, purchase.expense);
+        }
       }
       await db.runAsync(
         `UPDATE profile.gifts SET status=?,

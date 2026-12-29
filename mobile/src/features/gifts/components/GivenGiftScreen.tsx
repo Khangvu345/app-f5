@@ -18,13 +18,14 @@ import type { LocalProfile } from '@/services/storage/local-storage';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, spacing } from '@/theme';
 
-import { createGivenGift, DuplicateGiftError } from '../api/gifts.api';
+import { createGivenGift, DuplicateGiftError, SplitExpenseError } from '../api/gifts.api';
 import { useGift } from '../hooks/useGift';
 import { useGiftFormOptions } from '../hooks/useGiftFormOptions';
 import { useGiftsStore } from '../store/gifts.store';
 import type { Gift, GiftReaction } from '../types/gifts.types';
 import { formatEstimateFromX100, formatVndInput, parseVndInput } from '../utils/formatVnd';
 import { displayToIso, formatOccasion, isoToDisplay, todayIso } from '../utils/giftDate';
+import { actualPriceToSave, suggestActualPrice } from '../utils/giftPrice';
 import { getTransitionPath } from '../utils/giftStatus';
 
 import { ReactionChips } from './ReactionChips';
@@ -88,7 +89,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
   const [dateText, setDateText] = useState(isoToDisplay(todayIso()));
-  const [amountText, setAmountText] = useState('');
+  const [amountText, setAmountText] = useState(() => suggestActualPrice(gift));
   const [extraText, setExtraText] = useState('');
   const [reaction, setReaction] = useState<GiftReaction | null>(gift?.reaction ?? null);
   const [note, setNote] = useState(gift?.note ?? '');
@@ -140,7 +141,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
           duplicateConfirmed,
           to: mode,
           date,
-          amountVnd,
+          amountVnd: actualPriceToSave(gift, amountText),
           extraVnd,
           reaction: isGiven ? reaction : null,
           note: note.trim() || null,
@@ -170,7 +171,9 @@ function GivenGiftForm({ profile, gift }: FormProps) {
         else setIsSaving(false);
         return;
       }
-      setSubmitError('Không thể lưu. Vui lòng thử lại.');
+      setSubmitError(
+        error instanceof SplitExpenseError ? error.message : 'Không thể lưu. Vui lòng thử lại.',
+      );
       setIsSaving(false);
     }
   }
@@ -278,7 +281,7 @@ function GivenGiftForm({ profile, gift }: FormProps) {
             {gift?.estimatedAmountX100
               ? `Giá ước tính trước đó: ${formatEstimateFromX100(gift.estimatedAmountX100).slice(1)}. `
               : ''}
-            Chỉ giá thực tế bạn nhập mới được tính vào chi tiêu.
+            Giá thực tế khi lưu sẽ được tính vào chi tiêu, hãy kiểm tra trước khi lưu.
           </Text>
           {isGiven ? (
             <View style={styles.field}>

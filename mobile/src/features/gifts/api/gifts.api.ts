@@ -32,6 +32,13 @@ export class DuplicateGiftError extends Error {
   }
 }
 
+/** Giá mới nhỏ hơn các khoản tiền quà đã ghi riêng, nên không thể tự chia lại. */
+export class SplitExpenseError extends Error {
+  constructor() {
+    super('Món quà có nhiều khoản tiền quà. Hãy sửa từng khoản trong Sổ quà.');
+  }
+}
+
 const NOW_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
 const GIFT_SELECT = `
@@ -50,6 +57,9 @@ const GIFT_SELECT = `
     (SELECT SUM(x.amount_x100) FROM expenses x
        WHERE x.gift_id = g.local_id AND x.expense_type = 'GIFT' AND x.currency = 'VND' AND x.deleted_at IS NULL
     ) AS actualAmountX100,
+    EXISTS(SELECT 1 FROM expenses x
+       WHERE x.gift_id = g.local_id AND x.expense_type = 'GIFT' AND x.currency <> 'VND' AND x.deleted_at IS NULL
+    ) AS hasForeignPrice,
     g.purchased_on AS purchasedOn,
     g.given_on AS givenOn,
     g.reaction AS reaction,
@@ -256,9 +266,22 @@ async function upsertExpense(
     description,
   );
   if (existing) {
+    let amountX100 = toAmountX100(vnd);
+    if (type === 'GIFT') {
+      // Giá trên form là tổng tiền quà; trừ các khoản khác để không cộng hai lần.
+      const others = await db.getFirstAsync<{ total: number }>(
+        `SELECT COALESCE(SUM(amount_x100), 0) AS total FROM expenses
+         WHERE gift_id = ? AND expense_type = 'GIFT' AND currency = 'VND' AND deleted_at IS NULL
+           AND local_id <> ?`,
+        gift.id,
+        existing.local_id,
+      );
+      amountX100 -= others?.total ?? 0;
+      if (amountX100 < 0) throw new SplitExpenseError();
+    }
     await db.runAsync(
       'UPDATE expenses SET amount_x100 = ? WHERE local_id = ?',
-      toAmountX100(vnd),
+      amountX100,
       existing.local_id,
     );
     return;

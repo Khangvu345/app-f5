@@ -4,9 +4,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BottomSheet, Button, TextField } from '@/components/ui';
 import { colors, fonts, fontSize, spacing } from '@/theme';
 
+import { SplitExpenseError } from '../api/gifts.api';
 import type { Gift, GiftStatus, GiftTransitionInput } from '../types/gifts.types';
-import { formatEstimateFromX100, formatVndInput, parseVndInput } from '../utils/formatVnd';
+import { formatEstimateFromX100, formatVndInput } from '../utils/formatVnd';
 import { displayToIso, formatOccasion, isoToDisplay, todayIso } from '../utils/giftDate';
+import { actualPriceToSave, suggestActualPrice } from '../utils/giftPrice';
 import {
   getNextStatuses,
   GIFT_STATUS_HINTS,
@@ -28,7 +30,7 @@ const STATUS_ORDER = Object.keys(GIFT_STATUS_TRANSITIONS) as GiftStatus[];
 export function GiftStatusSheet({ gift, onClose, onSubmit, onRecordGiven }: Props) {
   const [selected, setSelected] = useState<GiftStatus>(gift.status);
   const [dateText, setDateText] = useState(isoToDisplay(todayIso()));
-  const [amountText, setAmountText] = useState('');
+  const [amountText, setAmountText] = useState(() => suggestActualPrice(gift));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -62,10 +64,14 @@ export function GiftStatusSheet({ gift, onClose, onSubmit, onRecordGiven }: Prop
       await onSubmit({
         to: selected,
         date: date ?? todayIso(),
-        amountVnd: selected === 'PURCHASED' ? parseVndInput(amountText) : null,
+        amountVnd: selected === 'PURCHASED' ? actualPriceToSave(gift, amountText) : null,
       });
-    } catch {
-      setErrorMessage('Không thể cập nhật trạng thái. Vui lòng thử lại.');
+    } catch (error) {
+      setErrorMessage(
+        error instanceof SplitExpenseError
+          ? error.message
+          : 'Không thể cập nhật trạng thái. Vui lòng thử lại.',
+      );
       setIsSaving(false);
     }
   }

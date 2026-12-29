@@ -14,7 +14,14 @@ import {
 import type { Expense, ExpenseInput, Gift, Occasion } from '@/services/storage/gifts';
 import type { LocalProfile } from '@/types/local-storage';
 
-import { styles, today, useGiftAction } from './gift-controls';
+import {
+  formatEstimate,
+  savedGiftPrice,
+  styles,
+  today,
+  ungroupEstimate,
+  useGiftAction,
+} from './gift-controls';
 
 interface Props {
   profile: LocalProfile;
@@ -22,6 +29,8 @@ interface Props {
   occasions: Occasion[];
   expense?: Expense;
   purchase: boolean;
+  /** Các khoản chi đã ghi của quà, để điền sẵn giá khi mua. */
+  recorded?: readonly Expense[];
   onSave: () => Promise<void>;
   cancel: () => void;
 }
@@ -31,32 +40,42 @@ export function ExpenseForm({
   occasions,
   expense,
   purchase,
+  recorded = [],
   onSave,
   cancel,
 }: Props) {
+  // Đã có tiền quà: ô giá là tổng, lưu sẽ điều chỉnh khoản cũ thay vì ghi thêm.
+  const [saved] = useState(() => (purchase ? savedGiftPrice(recorded) : null));
   const [key] = useState(randomUUID);
-  const [draft, setDraft] = useState<ExpenseInput>({
+  function suggestedPrice() {
+    if (!purchase) return '';
+    const amountX100 = saved?.amountX100 ?? gift.estimatedX100;
+    if (!amountX100 || (!saved && amountX100 === '0')) return '';
+    return formatEstimate(displayAmount(amountX100));
+  }
+  const [draft, setDraft] = useState<ExpenseInput>(() => ({
     occurrenceId: gift.occurrenceId ?? expense?.occurrenceId ?? null,
-    amount: expense ? displayAmount(expense.amountX100) : '',
-    currency: expense?.currency ?? 'VND',
+    amount: expense ? displayAmount(expense.amountX100) : suggestedPrice(),
+    currency: expense?.currency ?? saved?.currency ?? 'VND',
     date: expense?.date ?? today(),
     type: expense?.type ?? 'GIFT',
     description: expense?.description ?? '',
     isCounted: expense ? !!expense.counted : true,
-  });
+  }));
   const { perform, isBusy, error } = useGiftAction();
   const field = <K extends keyof ExpenseInput>(k: K, v: ExpenseInput[K]) =>
     setDraft((p) => ({ ...p, [k]: v }));
   async function save() {
+    const input = { ...draft, amount: ungroupEstimate(draft.amount) };
     if (purchase) {
       await updateGiftStatus(
         profile,
         gift.id,
         'PURCHASED',
         draft.date,
-        draft.amount.trim() ? { key, expense: draft } : undefined,
+        input.amount.trim() ? { key, expense: input } : undefined,
       );
-    } else await saveExpense(profile, gift.id, key, draft, expense?.id);
+    } else await saveExpense(profile, gift.id, key, input, expense?.id);
     await onSave();
   }
   return (
@@ -78,65 +97,79 @@ export function ExpenseForm({
           onChangeText={(v) => field('date', v)}
         />
         <TextField
-          label={purchase ? 'Thực chi (có thể bỏ trống)' : 'Số tiền thực chi'}
+          label={
+            saved
+              ? `Tổng tiền quà (${saved.currency})`
+              : purchase
+                ? 'Thực chi (có thể bỏ trống)'
+                : 'Số tiền thực chi'
+          }
           keyboardType="decimal-pad"
           value={draft.amount}
           onChangeText={(v) => field('amount', v)}
         />
-        <TextField
-          label="Mã tiền tệ"
-          value={draft.currency}
-          maxLength={3}
-          autoCapitalize="characters"
-          onChangeText={(v) => field('currency', v)}
-        />
-        {gift.occurrenceId ? (
-          <Text style={styles.muted}>Dịp · {gift.occasion}</Text>
-        ) : occasions.length ? (
+        {saved ? (
+          <Text style={styles.muted}>
+            Quà đã có khoản chi. Sửa số này sẽ điều chỉnh khoản đã ghi, không cộng thêm.
+          </Text>
+        ) : (
           <>
-            <Text style={styles.label}>Dịp của khoản chi</Text>
-            <Button
-              title="Không gắn dịp"
-              variant={!draft.occurrenceId ? 'primary' : 'secondary'}
-              onPress={() => field('occurrenceId', null)}
+            <TextField
+              label="Mã tiền tệ"
+              value={draft.currency}
+              maxLength={3}
+              autoCapitalize="characters"
+              onChangeText={(v) => field('currency', v)}
             />
-            {occasions.map((o) => (
-              <Button
-                key={o.id}
-                title={o.name}
-                variant={draft.occurrenceId === o.id ? 'primary' : 'secondary'}
-                onPress={() => field('occurrenceId', o.id)}
+            {gift.occurrenceId ? (
+              <Text style={styles.muted}>Dịp · {gift.occasion}</Text>
+            ) : occasions.length ? (
+              <>
+                <Text style={styles.label}>Dịp của khoản chi</Text>
+                <Button
+                  title="Không gắn dịp"
+                  variant={!draft.occurrenceId ? 'primary' : 'secondary'}
+                  onPress={() => field('occurrenceId', null)}
+                />
+                {occasions.map((o) => (
+                  <Button
+                    key={o.id}
+                    title={o.name}
+                    variant={draft.occurrenceId === o.id ? 'primary' : 'secondary'}
+                    onPress={() => field('occurrenceId', o.id)}
+                  />
+                ))}
+              </>
+            ) : null}
+            {!purchase ? (
+              <>
+                <Text style={styles.label}>Loại khoản chi</Text>
+                {(Object.keys(EXPENSE_NAMES) as (keyof typeof EXPENSE_NAMES)[]).map((t) => (
+                  <Button
+                    key={t}
+                    title={EXPENSE_NAMES[t]}
+                    variant={t === draft.type ? 'primary' : 'secondary'}
+                    onPress={() => field('type', t)}
+                  />
+                ))}
+              </>
+            ) : null}
+            <TextField
+              label="Mô tả"
+              value={draft.description}
+              maxLength={200}
+              onChangeText={(v) => field('description', v)}
+            />
+            <View style={styles.line}>
+              <Text style={styles.label}>Tính vào tổng chi</Text>
+              <Switch
+                accessibilityLabel="Tính vào tổng chi"
+                value={draft.isCounted}
+                onValueChange={(v) => field('isCounted', v)}
               />
-            ))}
+            </View>
           </>
-        ) : null}
-        {!purchase ? (
-          <>
-            <Text style={styles.label}>Loại khoản chi</Text>
-            {(Object.keys(EXPENSE_NAMES) as (keyof typeof EXPENSE_NAMES)[]).map((t) => (
-              <Button
-                key={t}
-                title={EXPENSE_NAMES[t]}
-                variant={t === draft.type ? 'primary' : 'secondary'}
-                onPress={() => field('type', t)}
-              />
-            ))}
-          </>
-        ) : null}
-        <TextField
-          label="Mô tả"
-          value={draft.description}
-          maxLength={200}
-          onChangeText={(v) => field('description', v)}
-        />
-        <View style={styles.line}>
-          <Text style={styles.label}>Tính vào tổng chi</Text>
-          <Switch
-            accessibilityLabel="Tính vào tổng chi"
-            value={draft.isCounted}
-            onValueChange={(v) => field('isCounted', v)}
-          />
-        </View>
+        )}
         {error ? (
           <Text accessibilityRole="alert" style={styles.error}>
             {error}

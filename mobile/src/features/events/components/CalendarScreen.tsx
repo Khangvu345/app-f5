@@ -1,9 +1,8 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui/Chip';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Header } from '@/components/ui/Header';
 import { IconButton } from '@/components/ui/IconButton';
@@ -12,12 +11,13 @@ import { Screen } from '@/components/ui/Screen';
 import { useAuthStore } from '@/store/auth.store';
 import { colors, fonts, fontSize, radius, spacing } from '@/theme';
 
-import { groupByDate, useCalendarMonth } from '../hooks/useCalendar';
+import { groupByDate, useCalendarMonth, useMovedDate } from '../hooks/useCalendar';
 import type { OccurrenceItem } from '../types/events.types';
 import { buildMonthGrid, shiftMonth } from '../utils/calendarGrid';
 import { formatDayLabel, parseYmd, todayVn } from '../utils/dates';
 
 import { OccurrenceRow } from './OccurrenceRow';
+import { UpcomingList } from './UpcomingList';
 
 const WEEKDAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] as const;
 
@@ -86,6 +86,13 @@ export function CalendarScreen() {
   const [cursor, setCursor] = useState({ year: initial.year, month: initial.month });
   const [mode, setMode] = useState<ViewMode>('month');
   const [selected, setSelected] = useState<string | null>(today);
+  useMovedDate(
+    useCallback((date) => {
+      const { year, month } = parseYmd(date);
+      setCursor({ year, month });
+      setSelected(date);
+    }, []),
+  );
   const { state, reload } = useCalendarMonth(cursor.year, cursor.month);
 
   const items = useMemo(() => (state.status === 'ready' ? state.data : []), [state]);
@@ -104,26 +111,6 @@ export function CalendarScreen() {
   const selectedItems = selected ? (grouped[selected] ?? []) : [];
 
   function renderEvents() {
-    if (mode === 'list') {
-      if (items.length === 0) {
-        return (
-          <EmptyState
-            icon="calendar-outline"
-            title="Tháng này chưa có sự kiện"
-            description="Thêm sinh nhật, kỷ niệm hay ngày lễ để không bỏ lỡ dịp nào."
-            actionTitle="Thêm sự kiện"
-            onAction={() => router.push('/events/new')}
-          />
-        );
-      }
-      return (
-        <View style={styles.list}>
-          {items.map((item) => (
-            <OccurrenceRow key={item.id} item={item} today={today} />
-          ))}
-        </View>
-      );
-    }
     return (
       <View style={styles.list}>
         <Text style={styles.sectionTitle}>
@@ -141,6 +128,7 @@ export function CalendarScreen() {
   }
 
   function renderBody() {
+    if (profile && mode === 'list') return <UpcomingList />;
     if (!profile || state.status === 'loading') return <Loading />;
     if (state.status === 'error') return <ErrorState message={state.message} onRetry={reload} />;
     return (
@@ -149,16 +137,14 @@ export function CalendarScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {mode === 'month' ? (
-          <MonthGrid
-            year={cursor.year}
-            month={cursor.month}
-            today={today}
-            selected={selected}
-            grouped={grouped}
-            onSelect={setSelected}
-          />
-        ) : null}
+        <MonthGrid
+          year={cursor.year}
+          month={cursor.month}
+          today={today}
+          selected={selected}
+          grouped={grouped}
+          onSelect={setSelected}
+        />
         {renderEvents()}
       </ScrollView>
     );
@@ -172,17 +158,19 @@ export function CalendarScreen() {
         actionLabel="Thêm sự kiện"
         onActionPress={() => router.push('/events/new')}
       />
-      <View style={styles.monthBar}>
-        <IconButton icon="chevron-back" label="Tháng trước" onPress={() => moveMonth(-1)} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Về tháng hiện tại"
-          onPress={goToday}
-        >
-          <Text style={styles.monthTitle}>{`Tháng ${cursor.month} · ${cursor.year}`}</Text>
-        </Pressable>
-        <IconButton icon="chevron-forward" label="Tháng sau" onPress={() => moveMonth(1)} />
-      </View>
+      {mode === 'month' ? (
+        <View style={styles.monthBar}>
+          <IconButton icon="chevron-back" label="Tháng trước" onPress={() => moveMonth(-1)} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Về tháng hiện tại"
+            onPress={goToday}
+          >
+            <Text style={styles.monthTitle}>{`Tháng ${cursor.month} · ${cursor.year}`}</Text>
+          </Pressable>
+          <IconButton icon="chevron-forward" label="Tháng sau" onPress={() => moveMonth(1)} />
+        </View>
+      ) : null}
       <View style={styles.modes}>
         <Chip label="Tháng" isSelected={mode === 'month'} onPress={() => setMode('month')} />
         <Chip label="Danh sách" isSelected={mode === 'list'} onPress={() => setMode('list')} />

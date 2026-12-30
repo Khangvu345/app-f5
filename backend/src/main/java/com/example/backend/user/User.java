@@ -14,6 +14,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 
+@org.hibernate.annotations.DynamicUpdate
 @Entity
 @Table(name = "users")
 public class User {
@@ -27,6 +28,9 @@ public class User {
 
     @Column(name = "password_hash")
     private String passwordHash;
+
+    @Column(name = "reset_version", nullable = false)
+    private long resetVersion;
 
     @Column(name = "full_name", nullable = false, length = 100)
     private String fullName;
@@ -121,6 +125,19 @@ public class User {
 
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 
+    public long getResetVersion() {
+        return resetVersion;
+    }
+
+    public boolean hasEmailPassword() {
+        return "EMAIL".equals(authProvider) && passwordHash != null;
+    }
+
+    public void resetPassword(String hash) {
+        passwordHash = hash;
+        resetVersion++;
+    }
+
     public String getRole() {
         return role;
     }
@@ -131,6 +148,11 @@ public class User {
 
     public String getPlanType() {
         return settings == null ? "FREE" : settings.getPlanType();
+    }
+
+    void changePlan(String planType) {
+        if (settings == null) settings = new AccountSettings(this, fullName);
+        settings.setPlanType(planType);
     }
 
     public Instant getCreatedAt() {

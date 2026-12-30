@@ -47,3 +47,5 @@ Trên database SQLite thử trống, chạy [schema v2](../../../src/main/resour
 Bộ sưu tập và Sổ quà áp dụng từng bước trạng thái trực tiếp. Một ý tưởng phải được chọn, mua rồi mới tặng. Ghi nhận một món đã tặng chưa lưu là thao tác tạo mới riêng, có dò trùng trước khi ghi. DuplicateGiftError yêu cầu form chờ xác nhận; operationId giữ nguyên khi thử lại. Hủy cảnh báo giữ nguyên dữ liệu.
 
 Quà đã có khoản chi giữ nguyên dịp khi sửa thông tin. Kết quả tải dữ liệu cũ bị bỏ qua khi chuyển hồ sơ. Form ghi nhận được khởi tạo lại khi đổi hồ sơ hoặc giftId. [Checklist và bằng chứng hiện tại](../../issues/14.md#nghiệm-thu-tay-sau-khi-sửa)
+
+Từ [#78](../../issues/78.md), form **Đã mua** và **Đã tặng** của Bộ sưu tập điền sẵn giá thực tế đã lưu, nếu chưa có thì giá dự kiến. Quà đã trả bằng ngoại tệ để trống. Giữ nguyên giá thực tế thì không ghi lại khoản chi. Số tiền trên form là tổng tiền quà VND. Khi quà có nhiều khoản, phần chênh lệch được ghi vào khoản đầu tiên. Nếu giá mới nhỏ hơn các khoản còn lại, app giữ nguyên dữ liệu và hướng dẫn sửa trong Sổ quà. Form mua của **Sổ quà** dùng cùng quy tắc, nhưng với quà trả bằng ngoại tệ thì điền đúng số tiền và loại tiền đã lưu.

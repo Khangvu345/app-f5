@@ -1,8 +1,24 @@
 # Dùng API GiftMate
 
-FE, BE và QA dùng chung [hợp đồng OpenAPI](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml) để thống nhất app gửi gì và backend trả gì. Tên trường JSON dùng camelCase. ID do server cấp là chuỗi, ví dụ `"42"`.
+[Quên mật khẩu qua email](password-reset.md) · Hai bước cho mobile, cấu hình SMTP và nâng cấp DB cloud.
+
+**[Thiết lập DB và chạy thử AI GĐ2 từ đầu](../deployment/docker.md)** · Tạo PostgreSQL riêng, kiểm tra 1.000 sản phẩm, thử API, bật Gemini và xử lý lỗi kết nối trên điện thoại.
+
+FE, BE và QA dùng chung [hợp đồng OpenAPI v2](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml) để thống nhất app gửi gì và backend trả gì. Tên trường JSON dùng camelCase. ID do server cấp là chuỗi, ví dụ `"42"`.
+
+Mặc định dùng v2 với tiền tố HTTP `/api/v1`. Xem [quyền UC-01 đến UC-16 và hướng dẫn ghép AI, Admin](gd2.md). Giữ nguyên [v1](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml) để đối chiếu.
+
+**Phân luồng theo vai trò trong thiết kế v2.** Kiểm tra `AuthResponse.user.role` trước khi xét gói hay mở SQLite. ADMIN chỉ vào trang quản trị UC-16, bất kể gói. Đăng nhập, làm mới phiên và đăng xuất chỉ phục vụ phiên quản trị. ADMIN không có UC-01 đến UC-15. Bỏ qua giới thiệu, đăng ký, dùng thử, gộp hồ sơ Khách, menu cá nhân, xuất JSON, xóa tài khoản, quà và gợi ý AI. Cần kiểm tra trên backend thật rằng API nghiệp vụ người dùng trả `403` khi ADMIN gọi trực tiếp.
+
+## Phạm vi hiện hành của GĐ2
+
+Mobile dùng [một URL gốc](../../mobile/README.md#cài-đặt) cho xác thực, tài khoản, AI và quản trị. PostgreSQL lưu tài khoản, phiên, danh mục, hạn mức, giá và nhật ký AI. Với profile `mobile-cloud`, backend tắt các controller `/recipients`, `/gifts` và đường dẫn con. Người nhận, sự kiện, quà, chi tiêu, ngân sách và cấu hình lịch nhắc nằm trong SQLite theo hồ sơ. Hệ điều hành lên lịch thông báo.
+
+Để khôi phục mật khẩu, mobile gọi `POST /auth/forgot-password` rồi `POST /auth/reset-password`. Backend gửi mã qua SMTP với STARTTLS. Xem [luồng và cấu hình](password-reset.md) và [migration GĐ2](gd2.md#migration-postgresql).
 
 ## Phạm vi HTTP và SQLite trong GĐ1
+
+Phần này ghi lại kiến trúc GĐ1 để đối chiếu. Khi tích hợp GĐ2, dùng phạm vi bên trên.
 
 Cloud trong bảng là API Spring Boot dùng PostgreSQL.
 
@@ -19,22 +35,22 @@ Mỗi bản cài có 2 lượt tạo người nhận, 3 lượt tạo sự kiệ
 
 Tài khoản mới có `planType: FREE`. Khi đăng nhập, ứng dụng chỉ trao đổi dữ liệu tài khoản và phiên qua HTTP. Free mở các chức năng cơ bản trên dữ liệu SQLite của hồ sơ đang dùng. `POST /auth/sync` là hợp đồng dự kiến. Khi đăng nhập GĐ1, mobile tự liên kết hồ sơ Khách trên máy. Xem [bàn giao nghiệm thu theo issue](../../backend/ai-docs/PROJECT.md#bàn-giao-nghiệm-thu-backend-gđ1).
 
-Migration V4 đã tạo `public.plan_limits`. Backend GĐ1 chưa seed dữ liệu quota, đếm hoặc trừ lượt AI. Phần quota AI thuộc GĐ2 [#17](https://github.com/Khangvu345/app-f5/issues/17).
+Migration V4 đã tạo `public.plan_limits`. Backend GĐ1 chưa seed dữ liệu quota, đếm hoặc trừ lượt AI. Phần quota AI thuộc GĐ2 [#19](../../backend/ai-docs/issues/19.md).
 
 ## Tra API trên Swagger
 
 > **API có biểu tượng khóa yêu cầu đăng nhập.** Gọi `POST /auth/login`, sao chép giá trị `accessToken` trong **Server response**, rồi bấm **Authorize** ở đầu Swagger và dán token vào ô **BearerAuth**. Swagger tự thêm tiền tố `Bearer` khi gửi request.
 
-1. Chuẩn bị `.env` theo [README gốc](../../README.md). Từ gốc repo chạy `docker compose up -d --build --wait backend`, rồi mở [Swagger UI](http://127.0.0.1:8080/swagger-ui/index.html).
+1. Chuẩn bị `.env` và đặt `$project` theo [README gốc](../../README.md#chạy-nhanh). Trong cùng phiên PowerShell tại gốc repo, chạy `docker compose -p $project up -d --build --wait backend`, rồi mở [Swagger UI](http://127.0.0.1:8080/swagger-ui/index.html).
 2. Chọn chức năng cần làm. Xem **Parameters / Request body** để biết dữ liệu cần gửi và **Responses → Schema** để biết kiểu dữ liệu nhận về.
-3. Với API đã triển khai, bấm **Try it out → Execute** để gọi backend thật. Thử `GET /users/me` để kiểm tra token và xem hồ sơ tài khoản. Nhóm `Quà và chi` gồm API cloud CRUD quà, chuyển trạng thái, kiểm tra trùng và ghi/sửa/xóa khoản chi; API này không thay thế dữ liệu SQLite của MVP.
+3. Với API đã triển khai, bấm **Try it out → Execute** để gọi backend thật. Với `role=USER`, thử `GET /users/me` để kiểm tra token và xem hồ sơ tài khoản. Nhóm `Quà và chi` gồm API cloud CRUD quà, chuyển trạng thái, kiểm tra trùng và ghi/sửa/xóa khoản chi; API này không thay thế dữ liệu SQLite của MVP.
 
 ## Thử API khi backend chưa viết xong
 
 FE và QA có thể chạy Prism từ gốc repo để nhận dữ liệu mẫu theo hợp đồng:
 
 ```sh
-npx --yes @stoplight/prism-cli mock ./backend/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml
+npx --yes @stoplight/prism-cli mock ./backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml
 ```
 
 Ví dụ gửi `POST http://127.0.0.1:4010/auth/login` với JSON `{"email":"khanh@example.com","password":"matkhau123"}`. Prism trả phản hồi mẫu theo schema. Trạng thái dữ liệu, xác thực mật khẩu và token hợp lệ cần được kiểm tra trên backend thật.
@@ -90,7 +106,7 @@ Hai API sau không cần Bearer token. [Android USB và bản native](../../mobi
 
 1. `GET /auth/oauth/google/config` trả `200 {"webClientId":"123456789-example.apps.googleusercontent.com"}` khi cấu hình đúng định dạng. Chỉ giá trị Web client ID công khai được trả về. Đường dẫn này không xác nhận package/SHA-1 đã được Google cấp quyền. Nếu mobile đã có Web client ID trùng máy chủ thì bỏ qua bước này.
 2. `POST /auth/oauth/google` nhận `{"idToken":"<ID token Google>"}`. Backend xác minh chữ ký, issuer, audience, hạn và subject. Thành công trả `200 AuthResponse`. Đăng nhập lại dùng cùng `user.id` theo Google subject. Token sai trả `401 INVALID_ID_TOKEN`. Nếu email đã xác minh trùng tài khoản khác, trả `409 EMAIL_ALREADY_USED`, không gộp tự động.
-3. Để trống hoặc đặt sai định dạng `GOOGLE_CLIENT_ID` thì cả hai API trả `503 OAUTH_NOT_CONFIGURED` với request đúng cấu trúc. Apple đã tạm dừng. Nút Apple bị khóa và không phát sinh request. Nếu client cũ vẫn gửi `POST /auth/oauth/apple` với `idToken`, trả `503 OAUTH_NOT_CONFIGURED` ngay cả khi cấu hình Google hợp lệ. Không xóa tài khoản cũ.
+3. Để trống hoặc đặt sai định dạng `GOOGLE_CLIENT_ID` thì cả hai API trả `503 OAUTH_NOT_CONFIGURED` với request đúng cấu trúc. Apple đã tạm dừng. Màn Đăng nhập và Đăng ký đều ẩn Apple. Nếu client cũ vẫn gửi `POST /auth/oauth/apple` với `idToken`, trả `503 OAUTH_NOT_CONFIGURED` ngay cả khi cấu hình Google hợp lệ. Không xóa tài khoản cũ.
 
 Chạy thử trên backend local với dữ liệu giả. Khi Google đã cấu hình, POST Google dưới đây phải trả 401 vì token mẫu không hợp lệ. Nếu dùng Prism, đổi tiền tố thành `http://127.0.0.1:4010` và thêm header `Prefer: code=503` để xem mẫu lỗi.
 
@@ -106,16 +122,18 @@ done
 
 - Android native có Google Play Services. Tạo dữ liệu Khách, hủy chọn tài khoản rồi thử lại. Chỉ lần thành công mới mở Free và gộp dữ liệu trên máy. Vào từ cả Đăng nhập và Tạo tài khoản. Đăng xuất và vào lại cùng Google phải giữ ID chuỗi, đúng hồ sơ và không nhân đôi quà.
 - Làm mới phiên, thử lại refresh token cũ, đăng xuất và xác minh refresh token vừa thu hồi bị từ chối. Tài khoản B không đọc được dữ liệu của A. Tài khoản Google có `canDeleteWithPassword=false`. Không mở thao tác đổi hoặc xóa bằng mật khẩu.
-- Với iPhone cùng Wi-Fi, chạy `npm run ios:go` trong `mobile`, quét QR và cấp quyền Mạng cục bộ. Kiểm tra URL cấu hình trên Safari. HTTP 200 hoặc 503 với `OAUTH_NOT_CONFIGURED` cho thấy đã tới server. Expo Go hiển thị lý do khóa Google. Thử email từ cả hai màn. Apple hiện nhưng bị khóa trong cả hai môi trường. Ghi phiên bản app, thiết bị, trạng thái và mã lỗi đã loại thông tin cá nhân. Không ghi token.
+- Với iPhone dùng backend local cùng Wi-Fi, chạy `npm run ios:go` trong `mobile`, quét QR và cấp quyền Mạng cục bộ. Kiểm tra URL cấu hình trên Safari. HTTP 200 hoặc 503 với `OAUTH_NOT_CONFIGURED` cho thấy đã tới server. Expo Go hiển thị lý do khóa Google. Thử email từ cả hai màn. Cả Expo Go và bản native đều ẩn Apple. Ghi phiên bản app, thiết bị, trạng thái và mã lỗi đã loại thông tin cá nhân. Không ghi token.
 
 ## Gọi API cloud người nhận và quà
+
+**Chỉ tham khảo cho GĐ1.** Các ví dụ sau cần backend cũ còn bảng dữ liệu cá nhân. Không dùng chúng để nghiệm thu mobile-cloud. Tắt profile không khôi phục bảng đã gỡ.
 
 Với API quà, lần tạo bắt đầu ở `IDEA`; chuyển trạng thái đi theo các bước của SQLite, và chuyển thẳng sai trả `409`. Giá dự kiến không phải chi thực tế. Khi ghi khoản chi, gửi `Idempotency-Key` ổn định cho lần thao tác đó: gửi lại cùng khóa/nội dung trả khoản chi đã ghi, còn dùng khóa đó với nội dung khác trả `409`. Nếu khoản chi không gửi `occurrenceId`, API lấy dịp từ món quà; nếu gửi thì phải nhất quán với dịp của quà. API nhóm các khoản đủ điều kiện trong `v_actual_expenses` theo mã tiền. Ví dụ, `actualSpendByCurrency` trả `{"VND": 150000, "USD": 12.50}`. Trường `actualSpend` trả tổng nếu có đúng một loại tiền và trả `null` trong các trường hợp còn lại. Khi chưa có thực chi, `actualSpendByCurrency` trả `{}`.
 
 - `POST /recipients` nhận `name` và `relationship` bắt buộc. Ví dụ `{"name":"An","relationship":"FRIEND","birthDay":29,"birthMonth":2}` hợp lệ khi chưa biết năm. `GET /recipients?search=An&relationship=FRIEND&page=0&size=20` trả `{ items, page, size, total }`. Các trường nghiệp vụ người nhận trên máy theo #11 thuộc hợp đồng SQLite. [Module người nhận](../../backend/ai-docs/modules/recipients/README.md)
-- `GET /recipients/{id}/preferences` mặc định lấy sở thích đang hoạt động. Dùng `includeInactive=true` để xem cả mục đã tắt hoặc dùng `polarity` để lọc. `POST` nhận `category`, `value`, `polarity` và tùy chọn `source`. Giá trị trùng theo ràng buộc của DB trả `409 PREFERENCE_ALREADY_EXISTS`. [OpenAPI](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml)
+- `GET /recipients/{id}/preferences` mặc định lấy sở thích đang hoạt động. Dùng `includeInactive=true` để xem cả mục đã tắt hoặc dùng `polarity` để lọc. `POST` nhận `category`, `value`, `polarity` và tùy chọn `source`. Giá trị trùng theo ràng buộc của DB trả `409 PREFERENCE_ALREADY_EXISTS`. [OpenAPI](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml)
 - `PATCH /gifts/{id}/status` nhận `toStatus` và ngày tương ứng, ví dụ `{"toStatus":"PURCHASED","purchasedOn":"2026-12-01"}` khi quà ở `SELECTED`. `GET /gifts/duplicate-check?recipientId=42&name=S%C3%A1ch` trả `{ isDuplicate, matches }` từ quà đã tặng cho người nhận đó. Có thể gửi `category` để lọc thêm. Client quyết định tiếp tục hay hủy khi có kết quả trùng. [Module quà và chi](../../backend/ai-docs/modules/gifts/README.md)
-- `POST /gifts/{id}/expenses` yêu cầu `Idempotency-Key`, ví dụ `gift-42-purchase-1`, và JSON như `{"expenseType":"GIFT","amount":150000,"currency":"VND","occurredAt":"2026-12-01"}`. Thành công trả `201` với `id`, `giftId`, `occurrenceId`, `expenseType`, `amount`, `currency`, `occurredAt` và các trường chi tiết. Tiền HTTP là số thập phân JSON, còn hồ sơ SQLite lưu số nguyên `_x100`. [OpenAPI](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml)
+- `POST /gifts/{id}/expenses` yêu cầu `Idempotency-Key`, ví dụ `gift-42-purchase-1`, và JSON như `{"expenseType":"GIFT","amount":150000,"currency":"VND","occurredAt":"2026-12-01"}`. Thành công trả `201` với `id`, `giftId`, `occurrenceId`, `expenseType`, `amount`, `currency`, `occurredAt` và các trường chi tiết. Tiền HTTP là số thập phân JSON, còn hồ sơ SQLite lưu số nguyên `_x100`. [OpenAPI](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml)
 
 ## Khi thay đổi hợp đồng
 
@@ -158,7 +176,7 @@ Refresh token được xoay sau mỗi lần dùng thành công. Token đã dùng
 | `401 INVALID_REFRESH_TOKEN` | Refresh token hết hạn, đã xoay hoặc bị thu hồi. Mobile yêu cầu đăng nhập lại. |
 | `400 WRONG_PASSWORD` hoặc `401 WRONG_PASSWORD` | Mật khẩu hiện tại sai khi đổi mật khẩu hoặc xác nhận xóa tương ứng. Mobile giữ phiên và hồ sơ hiện tại. |
 
-Đối chiếu mã lỗi và schema tại [OpenAPI](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v1.yaml).
+Đối chiếu mã lỗi và schema tại [OpenAPI](../../backend/src/main/resources/openapi/GiftMate_API_Contract_v2.yaml).
 
 FE nối các thao tác trên màn hình **Cá nhân** với `refreshAccount`, `updateDisplayName`, `changeAccountPassword`, `exportAndShareAccount` và `requestAccountDeletion`, truyền hồ sơ của phiên đang mở. Dùng `readLocalAccountSettings` và `saveLocalAccountSettings` để đọc và lưu múi giờ, mã ngôn ngữ, mã tiền tệ và quyền riêng tư thông báo trong SQLite của hồ sơ. [Thao tác tài khoản](../../mobile/src/store/account-actions.ts) · [Lưu trữ hồ sơ](../../mobile/src/services/storage/local-storage.ts)
 

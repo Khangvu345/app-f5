@@ -123,7 +123,8 @@ public class AuthService {
         if (!"ACTIVE".equals(user.getStatus())) {
             throw ApiException.unauthorized("ACCOUNT_INACTIVE", "Tài khoản hiện không hoạt động.");
         }
-        String token = tokenService.generateAccessToken(user.getId(), user.getEmail());
+        String token = tokenService.generateAccessToken(
+                user.getId(), user.getEmail(), user.getResetVersion());
         return new AuthResponse(token, refreshTokens.issue(user), "Bearer", tokenService.accessTokenTtlSeconds(), UserResponse.from(user));
     }
 

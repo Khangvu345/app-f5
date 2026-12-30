@@ -13,6 +13,8 @@ interface Props {
   permission: PermissionState;
   isPrivate: boolean;
   isRequesting?: boolean;
+  /** Khách dùng thử chỉ được nhắc đúng ngày trong lượt còn lại (xem saveDefaultReminders). */
+  isGuest?: boolean;
   onPrivateChange: (isPrivate: boolean) => void;
   onEnable: () => void;
   onOpenSettings: () => void;
@@ -26,6 +28,7 @@ export function NotificationPermissionSheet({
   permission,
   isPrivate,
   isRequesting,
+  isGuest = false,
   onPrivateChange,
   onEnable,
   onOpenSettings,
@@ -41,7 +44,9 @@ export function NotificationPermissionSheet({
       <Text style={styles.body}>
         {isBlocked
           ? 'Thông báo của GiftMate đang bị tắt trong cài đặt điện thoại. Mở Cài đặt, chọn Thông báo rồi bật lại để nhận nhắc nhở.'
-          : 'GiftMate sẽ nhắc trước 14, 7, 3, 1 ngày và đúng ngày, chỉ khi việc chuẩn bị chưa xong. Bạn có thể tắt bất cứ lúc nào.'}
+          : isGuest
+            ? 'GiftMate sẽ nhắc đúng ngày khi việc chuẩn bị chưa xong, trong lượt nhắc còn lại của khách. Đăng nhập để nhắc trước 14, 7, 3, 1 ngày. Bạn có thể tắt bất cứ lúc nào.'
+            : 'GiftMate sẽ nhắc trước 14, 7, 3, 1 ngày và đúng ngày, chỉ khi việc chuẩn bị chưa xong. Bạn có thể tắt bất cứ lúc nào.'}
       </Text>
       <View style={styles.privacy}>
         <Checkbox

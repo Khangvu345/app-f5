@@ -106,7 +106,10 @@ export interface GiftIdeaItem {
 }
 
 export interface OccurrenceBudget extends Partial<
-  Pick<BudgetSummary, 'budgetAmountX100' | 'actualSpendX100' | 'percent' | 'alert'>
+  Pick<
+    BudgetSummary,
+    'budgetAmountX100' | 'actualSpendX100' | 'alertThresholdPercent' | 'percent' | 'alert'
+  >
 > {
   planned: number | null;
   spent: number;

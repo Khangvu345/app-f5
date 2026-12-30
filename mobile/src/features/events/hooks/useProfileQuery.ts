@@ -9,7 +9,10 @@ export type LoadState<T> =
 
 interface QueryResult<T> {
   state: LoadState<T>;
+  /** Hiện trạng thái đang tải (dùng khi thử lại sau lỗi). */
   reload: () => void;
+  /** Tải lại âm thầm: giữ dữ liệu đang hiện, không hiện spinner toàn màn. */
+  refresh: () => void;
 }
 
 /**
@@ -41,14 +44,27 @@ export function useProfileQuery<T>(load: (profile: LocalProfile) => Promise<T>):
       });
   }, [profile, load]);
 
-  useFocusEffect(run);
+  useFocusEffect(
+    useCallback(() => {
+      run();
+      return () => {
+        // Không cho lần đọc ở tháng/màn hình cũ ghi đè dữ liệu sau khi sửa.
+        requestRef.current += 1;
+        setResult(null);
+      };
+    }, [run]),
+  );
 
   const reload = useCallback(() => {
     setResult(null);
     run();
   }, [run]);
 
+  const refresh = useCallback(() => {
+    run();
+  }, [run]);
+
   const state =
     result && result.profile === profile ? result.state : { status: 'loading' as const };
-  return { state, reload };
+  return { state, reload, refresh };
 }

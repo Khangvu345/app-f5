@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 
 export interface DeletionReceipt {
   userId: string;
+  ownerKey?: string;
   secret: string;
   isConfirmed: boolean;
 }
@@ -15,6 +16,10 @@ function isReceipt(value: unknown): value is DeletionReceipt {
     'userId' in value &&
     typeof value.userId === 'string' &&
     /^[1-9]\d{0,18}$/.test(value.userId) &&
+    (!('ownerKey' in value) ||
+      (typeof value.ownerKey === 'string' &&
+        value.ownerKey.startsWith(`${value.userId}:`) &&
+        /^[1-9]\d{0,18}:(?:[0-9a-f]{64}|oauth)$/.test(value.ownerKey))) &&
     'secret' in value &&
     typeof value.secret === 'string' &&
     /^[0-9a-f]{64}$/.test(value.secret) &&

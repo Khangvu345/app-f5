@@ -6,18 +6,28 @@ Backend sử dụng Java 25, Spring Boot, Gradle và PostgreSQL 18.
 
 ## Chạy backend bằng Docker
 
-Đây là cách chạy chung của nhóm. Xem hướng dẫn tạo `.env`, khởi động database,
-backend và pgAdmin trong [README gốc](../README.md).
+| Tệp | Vai trò |
+| --- | --- |
+| [Dockerfile](Dockerfile) | Build JAR bằng Gradle, chuẩn bị mô hình E5 và đóng gói Java, Python cùng ứng dụng vào image backend. |
+| [docker-compose.yml](../docker-compose.yml) | Build image từ Dockerfile, chạy PostgreSQL, backend và tùy chọn pgAdmin trên máy phát triển. |
+| [Compose trên AWS](../deploy/aws/compose.yaml) | Dùng cùng Dockerfile cho service `api`, chạy PostgreSQL và Nginx phục vụ HTTPS. |
+| `.env` ở gốc repo | Cung cấp biến cho Compose local, gồm thông tin DB, JWT và pgAdmin. |
+| `mobile/.env` | Cung cấp URL API cho ứng dụng Expo. |
 
-Các lệnh Docker Compose dưới đây chạy tại **thư mục gốc repository**.
+Compose local chờ PostgreSQL báo `healthy` trước khi khởi động backend và pgAdmin. Trong mạng Compose, cả hai kết nối tới `db:5432`. Trên máy phát triển, dùng `localhost` và cổng `DB_HOST_PORT` (mặc định `5432`) để kết nối PostgreSQL.
+
+API dùng cổng `8080`. Trên máy phát triển, gọi `localhost:8080`. Android Emulator dùng `10.0.2.2:8080` để tới máy chủ. iPhone cùng Wi-Fi dùng IPv4 LAN của máy tính vì `localhost` trên điện thoại trỏ về chính điện thoại.
+
+Chạy PowerShell tại **thư mục gốc repository**. Chuẩn bị `.env` và chọn tên dự án theo [Chạy nhanh](../README.md#chạy-nhanh). Khi mở terminal mới, chạy `docker compose ls -a` rồi đặt lại `$project` đúng tên đã chọn, ví dụ `$project = 'giftmate-demo'`. Đổi tên dự án sẽ dùng bộ volume khác.
 
 | Lệnh | Công dụng |
 | --- | --- |
-| `docker compose up -d --build` | Build và chạy các service |
-| `docker compose ps` | Xem trạng thái các service |
-| `docker compose logs -f backend` | Theo dõi log backend, nhấn `Ctrl+C` để thoát |
-| `docker compose up -d --build backend` | Build lại và chạy backend |
-| `docker compose down` | Dừng và xóa container, giữ volume dữ liệu |
+| `docker compose -p $project up -d --build db backend` | Build và chạy API cùng PostgreSQL |
+| `docker compose -p $project up -d pgadmin` | Mở pgAdmin tại http://localhost:5050 sau khi khởi động |
+| `docker compose -p $project ps` | Xem trạng thái các service |
+| `docker compose -p $project logs -f backend` | Theo dõi log backend, nhấn `Ctrl+C` để thoát |
+| `docker compose -p $project up -d --build backend` | Build lại và chạy backend |
+| `docker compose -p $project down` | Dừng và xóa container, giữ volume dữ liệu |
 
 ## Lệnh Gradle thường dùng
 
@@ -42,11 +52,11 @@ Trước khi mở PR có thay đổi backend, chạy `test` và kiểm tra kết
 Cách này dành cho khi cần chạy hoặc debug Java trực tiếp trên máy.
 
 1. Tạo và điền `.env` ở gốc repo theo [README gốc](../README.md).
-2. Tại gốc repo, chạy database và dừng backend container nếu đang chạy:
+2. Tại gốc repo, đặt `$project` trong PowerShell theo [hướng dẫn Docker](#chạy-backend-bằng-docker). Khởi động database và dừng container backend nếu đang chạy.
 
-   ```bash
-   docker compose up -d db
-   docker compose stop backend
+   ```powershell
+   docker compose -p $project up -d db
+   docker compose -p $project stop backend
    ```
 
 3. Sao chép `backend/.env.example` thành `backend/.env`.
@@ -76,7 +86,7 @@ src/main/resources/
 ```
 
 Flyway áp dụng schema PostgreSQL khi backend khởi động. Sau V4, toàn bộ 19 bảng
-ERD cùng `refresh_tokens` nằm trong `appdb.public`. Xem [hướng dẫn Flyway](../FLYWAY.md).
+ERD cùng `refresh_tokens` nằm trong `appdb.public`. Xem [hướng dẫn Flyway](../docs/deployment/flyway.md).
 
 Khi V3 trong `public.flyway_schema_history` là `V3__oauth_identities.sql`, backend tự chọn chuỗi tương thích. V4.1 chuyển tên và gói cũ sang `user_settings`, V4.2 áp dụng cùng schema ERD. Cả hai chuỗi sau đó dùng chung V5 trở đi.
 

@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import type { LocalProfile } from '@/types/local-storage';
 
 import { getAnnualBudget, type AnnualBudget } from '../../budget/api/budget.api';
+import { countActiveRecipients } from '../../recipients/api/recipients.api';
 import { listTasksDue } from '../api/event-detail.api';
 import { countActiveEvents, listOccurrencesBetween } from '../api/events.api';
 import type { EventTask, OccurrenceItem } from '../types/events.types';
@@ -20,6 +21,7 @@ export interface HomeData {
   tasks: EventTask[];
   budget: AnnualBudget | null;
   hasEvents: boolean;
+  recipientCount: number;
 }
 
 const INACTIVE = ['COMPLETED', 'SKIPPED', 'CANCELLED'];
@@ -37,13 +39,21 @@ export function splitUpcoming(
 
 async function loadHome(profile: LocalProfile): Promise<HomeData> {
   const today = todayVn();
-  const [items, tasks, budget, eventCount] = await Promise.all([
+  const [items, tasks, budget, eventCount, recipientCount] = await Promise.all([
     listOccurrencesBetween(profile, today, addDays(today, LOOKAHEAD_DAYS)),
     listTasksDue(profile, today),
     profile.serverUserId === null ? null : getAnnualBudget(profile, parseYmd(today).year),
     countActiveEvents(profile),
+    countActiveRecipients(profile),
   ]);
-  return { today, ...splitUpcoming(items, today), tasks, budget, hasEvents: eventCount > 0 };
+  return {
+    today,
+    ...splitUpcoming(items, today),
+    tasks,
+    budget,
+    hasEvents: eventCount > 0,
+    recipientCount,
+  };
 }
 
 export function useHome() {

@@ -1,5 +1,10 @@
 import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 
+import { useGiftsStore } from '@/features/gifts/store/gifts.store';
+import type { Gift } from '@/features/gifts/types/gifts.types';
+import { listRecipientItems } from '@/features/recipients/api/recipients.api';
+import { useRecipientsStore } from '@/features/recipients/store/recipients.store';
+import type { RecipientListItem } from '@/features/recipients/types/recipients.types';
 import { authApi } from '@/services/api/auth.api';
 import { apiClient } from '@/services/api/client';
 import {
@@ -13,6 +18,8 @@ import { ApiError } from '@/utils/api-error';
 
 import { useAuthStore } from './auth.store';
 
+jest.mock('@/features/recipients/api/recipients.api', () => ({ listRecipientItems: jest.fn() }));
+jest.mock('@/features/gifts/api/gifts.api', () => ({}));
 jest.mock('@/services/api/auth.api', () => ({
   authApi: {
     login: jest.fn(),
@@ -91,6 +98,36 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+test.each(['FREE', 'PREMIUM'] as const)(
+  'Quản trị viên gói %s đăng nhập, khôi phục phiên và đăng xuất độc lập với SQLite',
+  async (planType) => {
+    const admin = { ...user, role: 'ADMIN' as const, planType };
+    useAuthStore.setState({ status: 'guest', profile: guest });
+    api.login.mockResolvedValue({ ...rotated, user: admin });
+    await useAuthStore.getState().login({ email: 'admin@example.invalid', password: 'test-only' });
+    expect(storage.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user: admin,
+        pendingSource: null,
+        pendingLink: false,
+      }),
+    );
+    await useAuthStore.getState().hydrate();
+    expect(useAuthStore.getState()).toMatchObject({
+      status: 'authenticated',
+      user: admin,
+      profile: null,
+    });
+    expect(useAuthStore.getState().getSessionIdentity()).toBeDefined();
+    await useAuthStore.getState().logout();
+    expect(useAuthStore.getState()).toMatchObject({ status: 'locked', user: null, profile: null });
+    expect(api.me).not.toHaveBeenCalled();
+    expect(openGuestProfile).not.toHaveBeenCalled();
+    expect(openAccountProfile).not.toHaveBeenCalled();
+    expect(linkGuestProfile).not.toHaveBeenCalled();
+  },
+);
+
 test('opens a guest profile on first launch without network', async () => {
   storage.get.mockResolvedValue(null);
   await useAuthStore.getState().hydrate();
@@ -102,7 +139,7 @@ test('restores exact account profile offline while session remains valid', async
   storage.get.mockResolvedValue(refreshable);
   api.me.mockRejectedValue(new ApiError('offline', undefined, 'NETWORK_ERROR'));
   await useAuthStore.getState().hydrate();
-  expect(openAccountProfile).toHaveBeenCalledWith('9007199254740993');
+  expect(openAccountProfile).toHaveBeenCalledWith('9007199254740993', user.email);
   expect(api.refresh).not.toHaveBeenCalled();
   expect(useAuthStore.getState()).toMatchObject({
     status: 'authenticated',
@@ -115,6 +152,66 @@ test('expired session returns to guest without opening account data', async () =
   storage.get.mockResolvedValue({ ...session, expiresAt: Date.now() - 1 });
   await useAuthStore.getState().hydrate();
   expect(storage.clear).toHaveBeenCalled();
+  expect(openAccountProfile).not.toHaveBeenCalled();
+  expect(useAuthStore.getState().status).toBe('guest');
+});
+
+test('logout clears private lists and invalidates late reads before the next tab opens', async () => {
+  useAuthStore.setState({ status: 'authenticated', user, profile: account });
+  const item: RecipientListItem = {
+    id: '1',
+    name: 'Private A',
+    relationship: 'FRIEND',
+    nextOccasion: null,
+  };
+  jest.mocked(listRecipientItems).mockResolvedValueOnce([item]);
+  await useRecipientsStore.getState().load(account);
+  useRecipientsStore.getState().setQuery(item.name);
+  useRecipientsStore.getState().setRelationship('FRIEND');
+  useGiftsStore.setState({ gifts: [{ name: 'Gift A' } as Gift] });
+  let resolve!: (items: RecipientListItem[]) => void;
+  jest.mocked(listRecipientItems).mockReturnValueOnce(new Promise((done) => (resolve = done)));
+  const pending = useRecipientsStore.getState().load(account);
+
+  await useAuthStore.getState().logout();
+  resolve([item]);
+  await pending;
+  expect(useRecipientsStore.getState()).toMatchObject({
+    items: [],
+    query: '',
+    relationship: null,
+    status: 'idle',
+  });
+  expect(useGiftsStore.getState().gifts).toEqual([]);
+});
+
+test('registration remains a new account when a failed link is resumed after restart', async () => {
+  const registered = { ...user, email: 'new@example.test' };
+  useAuthStore.setState({ status: 'guest', profile: guest });
+  api.register.mockResolvedValue({ ...rotated, user: registered });
+  jest.mocked(linkGuestProfile).mockRejectedValueOnce(new Error('disk'));
+  await expect(
+    useAuthStore.getState().register({
+      email: registered.email,
+      displayName: registered.displayName,
+      password: 'test-only',
+    }),
+  ).rejects.toMatchObject({ code: 'LOCAL_LINK_FAILED' });
+  expect((await storage.get())?.pendingRegistration).toBe(true);
+  api.me.mockResolvedValue(registered);
+  await useAuthStore.getState().hydrate();
+  expect(linkGuestProfile).toHaveBeenLastCalledWith(registered.id, guest, {
+    email: registered.email,
+    isRegistration: true,
+  });
+  expect((await storage.get())?.pendingRegistration).toBe(false);
+  expect(useAuthStore.getState().profile).toEqual(account);
+});
+
+test('the same server ID with a different email cannot restore a cached session', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.me.mockResolvedValue({ ...user, email: 'another@example.test' });
+  await useAuthStore.getState().hydrate();
   expect(openAccountProfile).not.toHaveBeenCalled();
   expect(useAuthStore.getState().status).toBe('guest');
 });
@@ -143,7 +240,10 @@ test('failed local link keeps successful login pending for the same account', as
   });
   storage.get.mockResolvedValue({ ...session, pendingLink: true, pendingSource: guest });
   await useAuthStore.getState().retryLink();
-  expect(linkGuestProfile).toHaveBeenLastCalledWith(user.id, guest);
+  expect(linkGuestProfile).toHaveBeenLastCalledWith(user.id, guest, {
+    email: user.email,
+    isRegistration: false,
+  });
   expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', profile: account });
 });
 
@@ -310,6 +410,63 @@ test('startup deletion recovery clears only the matching stored account and does
   expect(await storage.get()).toBeNull();
   expect(api.logout).not.toHaveBeenCalled();
   expect(openAccountProfile).not.toHaveBeenCalled();
+});
+
+function gatewayFailure(config: InternalAxiosRequestConfig, status = 502, code?: string) {
+  return new AxiosError('Gateway error', AxiosError.ERR_BAD_RESPONSE, config, undefined, {
+    status,
+    statusText: 'Gateway error',
+    headers: {},
+    data: { code },
+    config,
+  });
+}
+
+test.each(['/auth/oauth/google/config', '/ai/quota'])(
+  'retries a temporary 502 once when reading %s',
+  async (path) => {
+    storage.get.mockResolvedValue(refreshable);
+    const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => {
+      if (!config.gatewayRetried) throw gatewayFailure(config);
+      return { data: {}, status: 200, statusText: 'OK', headers: {}, config };
+    });
+    apiClient.defaults.adapter = adapter;
+    const isPublic = path.startsWith('/auth/');
+    const response = await apiClient.get(path, { skipSession: isPublic });
+    expect(response.status).toBe(200);
+    expect(adapter).toHaveBeenCalledTimes(2);
+    expect(response.config.headers.has('Authorization')).toBe(!isPublic);
+  },
+);
+
+test('stops after one retry and never retries an AI submission or a configuration error', async () => {
+  const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => {
+    if (config.url === '/ai/quota') throw gatewayFailure(config, 503, 'AI_QUOTA_NOT_CONFIGURED');
+    throw gatewayFailure(config, 504);
+  });
+  apiClient.defaults.adapter = adapter;
+  await expect(apiClient.get('/auth/oauth/google/config', { skipSession: true })).rejects.toThrow(
+    /chưa sẵn sàng/,
+  );
+  expect(adapter).toHaveBeenCalledTimes(2);
+  await expect(apiClient.post('/ai/suggestions')).rejects.toMatchObject({ status: 504 });
+  await expect(apiClient.get('/ai/quota')).rejects.toMatchObject({
+    code: 'AI_QUOTA_NOT_CONFIGURED',
+  });
+  expect(adapter).toHaveBeenCalledTimes(4);
+});
+
+test('an expired read cannot retry a 502 across logout', async () => {
+  storage.get.mockResolvedValue(refreshable);
+  api.me.mockResolvedValue(user);
+  await useAuthStore.getState().hydrate();
+  const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => {
+    await useAuthStore.getState().logout();
+    throw gatewayFailure(config);
+  });
+  apiClient.defaults.adapter = adapter;
+  await expect(apiClient.get('/ai/quota')).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  expect(adapter).toHaveBeenCalledTimes(1);
 });
 
 test('a wrong deletion password keeps the account session and skips refresh', async () => {

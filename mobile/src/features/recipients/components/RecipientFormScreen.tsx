@@ -1,4 +1,4 @@
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -92,10 +92,7 @@ function RecipientForm({ recipientId }: Props) {
         onRightPress={form.submit}
         isRightDisabled={form.isSaving}
       />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={styles.flex}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           <TextField
             label="Tên hoặc cách gọi"
@@ -126,11 +123,12 @@ function RecipientForm({ recipientId }: Props) {
           </View>
 
           <View style={styles.birth}>
-            <Text style={styles.birthTitle}>Ngày sinh</Text>
+            <Text style={styles.birthTitle}>{form.isEditing ? 'Ngày sinh' : 'Ngày sinh *'}</Text>
             <View style={styles.birthRow}>
               <View style={styles.dayMonth}>
                 <TextField
                   label="Ngày"
+                  placeholder="DD"
                   value={values.birthDay}
                   keyboardType="number-pad"
                   maxLength={2}
@@ -140,6 +138,7 @@ function RecipientForm({ recipientId }: Props) {
               <View style={styles.dayMonth}>
                 <TextField
                   label="Tháng"
+                  placeholder="MM"
                   value={values.birthMonth}
                   keyboardType="number-pad"
                   maxLength={2}
@@ -149,6 +148,7 @@ function RecipientForm({ recipientId }: Props) {
               <View style={styles.year}>
                 <TextField
                   label="Năm"
+                  placeholder="YYYY"
                   value={values.birthYear}
                   keyboardType="number-pad"
                   maxLength={4}
@@ -156,7 +156,11 @@ function RecipientForm({ recipientId }: Props) {
                 />
               </View>
             </View>
-            {errors.birth ? <Text style={styles.error}>{errors.birth}</Text> : null}
+            {errors.birth ? (
+              <Text style={styles.error} accessibilityRole="alert">
+                {errors.birth}
+              </Text>
+            ) : null}
           </View>
 
           <TextField
@@ -207,7 +211,7 @@ function RecipientForm({ recipientId }: Props) {
             />
           ) : null}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
 
       <DeleteRecipientDialog
         isVisible={form.deleteImpact !== null}

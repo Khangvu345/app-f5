@@ -73,7 +73,7 @@ Mỗi bảng có ánh xạ UUID cũ sang số nguyên dương riêng. Migration 
 | Quy tắc và lịch nhắc | SQLite giữ `reminder_rules` và `notification_schedules`. Mỗi cặp `(occurrence_id, days_before)` ứng với tối đa một lịch, `local_notification_id` là chuỗi do hệ điều hành cấp. GĐ1 hẹn trực tiếp trên thiết bị. |
 | Tùy chọn, checklist và hạn mức thử | Tùy chọn lịch, hiển thị và đơn vị của hồ sơ nằm trong `app_settings_local`. Checklist dùng `occurrence_tasks`. Bộ đếm khách thuộc bản cài, do #10 quản lý bên ngoài file hồ sơ. |
 
-Flyway V4 chuẩn bị đủ 19 bảng ERD PostgreSQL trong `appdb.public`. Sự hiện diện của các bảng này độc lập với luồng CRUD mobile, vốn đọc và ghi SQLite theo phạm vi GĐ1. Xem [hướng dẫn Flyway](../../../../../../FLYWAY.md) để khởi động và kiểm tra PostgreSQL.
+Flyway V4 chuẩn bị đủ 19 bảng ERD PostgreSQL trong `appdb.public`. Sự hiện diện của các bảng này độc lập với luồng CRUD mobile, vốn đọc và ghi SQLite theo phạm vi GĐ1. Xem [hướng dẫn Flyway](../../../../../../docs/deployment/flyway.md) để khởi động và kiểm tra PostgreSQL.
 
 ### Quy ước giao ID, ngày và tiền
 

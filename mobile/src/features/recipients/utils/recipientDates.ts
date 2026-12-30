@@ -37,6 +37,7 @@ export function formatDayMonth(iso: string): string {
 }
 
 export interface UpcomingOccurrence {
+  occurrenceId?: string;
   date: string;
   title: string;
 }
@@ -52,6 +53,7 @@ export function pickNextOccasion(
   if (occurrence) {
     candidates.push({
       label: `${occurrence.title} ${formatDayMonth(occurrence.date)}`,
+      ...(occurrence.occurrenceId ? { occurrenceId: occurrence.occurrenceId } : {}),
       date: occurrence.date,
       daysUntil: daysBetween(today, occurrence.date),
     });

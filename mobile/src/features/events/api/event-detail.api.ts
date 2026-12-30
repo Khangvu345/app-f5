@@ -1,8 +1,9 @@
 import { assertActiveBudgetProfile } from '@/services/storage/budget-access';
 import { getBudgetSummary } from '@/services/storage/budget-read';
-import { queryAll, toLocalId, withProfileDb } from '@/services/storage/local-db';
+import { queryAll, queryFirst, toLocalId, withProfileDb } from '@/services/storage/local-db';
 import type { LocalProfile } from '@/types/local-storage';
 
+import { refreshEventReminders } from '../../notifications/api/reminders.api';
 import type { EventTask, GiftIdeaItem, OccurrenceBudget } from '../types/events.types';
 import { todayVn } from '../utils/dates';
 
@@ -56,6 +57,19 @@ export async function listTasksDue(
   return rows.map((row) => ({ ...row, isDone: row.isDone === 1 }));
 }
 
+/** Đối soát lịch nhắc của dịp chứa lần diễn ra: xong hết việc thì hủy, còn việc mở thì đặt lại. */
+async function refreshOccurrenceReminders(
+  profile: LocalProfile,
+  occurrenceId: string,
+): Promise<void> {
+  const owner = await queryFirst<{ eventId: string }>(
+    profile,
+    'SELECT CAST(event_id AS TEXT) AS eventId FROM event_occurrences WHERE local_id = ?',
+    [toLocalId(occurrenceId)],
+  );
+  if (owner) await refreshEventReminders(profile, owner.eventId).catch(() => undefined);
+}
+
 export async function addTask(
   profile: LocalProfile,
   occurrenceId: string,
@@ -72,6 +86,8 @@ export async function addTask(
       dueOn,
     );
   });
+  // Thêm việc mới vào dịp đã xong hết thì phải nhắc lại.
+  await refreshOccurrenceReminders(profile, occurrenceId);
 }
 
 export async function setTaskDone(
@@ -85,6 +101,12 @@ export async function setTaskDone(
       toLocalId(taskId),
     );
   });
+  const task = await queryFirst<{ occurrenceId: string }>(
+    profile,
+    'SELECT CAST(occurrence_id AS TEXT) AS occurrenceId FROM occurrence_tasks WHERE local_id = ?',
+    [toLocalId(taskId)],
+  );
+  if (task) await refreshOccurrenceReminders(profile, task.occurrenceId);
 }
 
 /** Ý tưởng quà gắn với lần diễn ra (chỉ đọc từ bảng của feature quà). */
@@ -105,11 +127,10 @@ export async function listOccurrenceGifts(
   );
 }
 
-/** Đọc ngân sách và thực chi (VND) của lần diễn ra. `planned` dùng giá trị mặc định nếu chưa đặt. */
+/** Đọc ngân sách hiệu lực và thực chi (VND) của lần diễn ra. */
 export async function getOccurrenceBudget(
   profile: LocalProfile,
   occurrenceId: string,
-  defaultBudget: number | null = null,
 ): Promise<OccurrenceBudget> {
   assertActiveBudgetProfile(profile);
   const summary = await getBudgetSummary({
@@ -119,11 +140,11 @@ export async function getOccurrenceBudget(
   });
   assertActiveBudgetProfile(profile);
   return {
-    planned:
-      summary.budgetAmountX100 === null ? defaultBudget : Number(summary.budgetAmountX100) / 100,
+    planned: summary.budgetAmountX100 === null ? null : Number(summary.budgetAmountX100) / 100,
     spent: Number(summary.actualSpendX100) / 100,
     budgetAmountX100: summary.budgetAmountX100,
     actualSpendX100: summary.actualSpendX100,
+    alertThresholdPercent: summary.alertThresholdPercent,
     percent: summary.percent,
     alert: summary.alert,
   };

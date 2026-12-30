@@ -4,7 +4,8 @@ import { colors, fonts, fontSize } from '@/theme';
 
 import { Icon } from './Icon';
 
-type Tone = 'filter' | 'primary' | 'warning' | 'add';
+/** `choice`: lựa chọn một trong nhiều (onboarding), chọn thì nền xanh nhạt, viền xanh. */
+type Tone = 'filter' | 'choice' | 'primary' | 'warning' | 'add';
 
 interface Props {
   label: string;
@@ -16,6 +17,7 @@ interface Props {
 
 function textColorFor(tone: Tone, isSelected: boolean | undefined): string {
   if (tone === 'filter') return isSelected ? colors.primaryText : colors.text;
+  if (tone === 'choice') return isSelected ? colors.primaryDark : colors.text;
   if (tone === 'primary') return colors.primaryDark;
   if (tone === 'warning') return colors.warningText;
   return colors.textMuted;
@@ -33,12 +35,21 @@ export function Chip({ label, tone = 'filter', isSelected, onPress, onRemove }: 
         styles.base,
         tone === 'filter' && styles.filter,
         tone === 'filter' && isSelected && styles.filterSelected,
+        tone === 'choice' && styles.choice,
+        tone === 'choice' && isSelected && styles.choiceSelected,
         tone === 'primary' && styles.primary,
         tone === 'warning' && styles.warning,
         tone === 'add' && styles.add,
       ]}
     >
-      <Text style={[styles.label, tone === 'filter' && styles.filterLabel, { color: textColor }]}>
+      <Text
+        style={[
+          styles.label,
+          (tone === 'filter' || tone === 'choice') && styles.filterLabel,
+          tone === 'choice' && isSelected && styles.choiceLabelSelected,
+          { color: textColor },
+        ]}
+      >
         {label}
       </Text>
       {onRemove ? (
@@ -75,6 +86,16 @@ const styles = StyleSheet.create({
   },
   filterLabel: { fontFamily: fonts.medium },
   filterSelected: { backgroundColor: colors.text, borderColor: colors.text },
+  choice: {
+    height: 40,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  choiceSelected: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  choiceLabelSelected: { fontFamily: fonts.semiBold },
   primary: { backgroundColor: colors.primarySoft },
   warning: { backgroundColor: colors.warningSoft, height: 30, borderRadius: 15 },
   add: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.dashed },

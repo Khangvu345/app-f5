@@ -9,6 +9,8 @@ Module quản lý sự kiện, người nhận của từng dịp, lịch tháng
 - Khi truy vấn một khoảng ngày, tạo các lần diễn ra còn thiếu trong những năm dương lịch cần đọc, theo ngày bắt đầu và kết thúc của dịp. Mở lại cùng khoảng giữ nguyên bản ghi đã có và các lần đã bỏ qua.
 - Khi dời ngày hoặc xóa dịp, module yêu cầu [module nhắc nhở](../notifications/README.md) đối soát các lịch trên thiết bị.
 - Hôm nay lấy tổng VND theo năm kể cả khi lịch trống. Chi tiết sự kiện lấy tổng VND theo ID của lần diễn ra đang mở. Hai màn hình dùng trạng thái cảnh báo của dịch vụ ngân sách và mời Khách đăng nhập ở phần ngân sách. [Tích hợp ngân sách GĐ1](../../../../docs/api/ngan-sach.md#tích-hợp-gđ1)
+- Từ [#78](../../issues/78.md), chế độ **Danh sách** của màn Lịch đọc riêng từ hôm nay đến hết năm sau, sắp gần đến xa, không theo tháng đang xem. Mỗi lần **Xem thêm** tải thêm một năm, tối đa 10 năm.
+- Từ [#78](../../issues/78.md), tạo sự kiện không lặp phải từ hôm nay trở đi theo giờ Việt Nam. Ngày âm được quy đổi sang ngày dương trước khi so. `validateNewEventDraft` chạy ở biểu mẫu và trong `createEvent`, trước `guardedCreateEvent`, nên ngày bị chặn không trừ lượt Khách. Sửa sự kiện dùng `validateEventDraft`, vẫn dời được về ngày đã qua.
 
 ## Quyết định dùng cho các issue sau
 

@@ -1,0 +1,63 @@
+#!/bin/bash
+# For the giftmate-aws Compose project on Linux. Run as root via systemd.
+set -euo pipefail
+umask 077
+: "${GIFTMATE_PUBLIC_IP:?Set GIFTMATE_PUBLIC_IP in /etc/giftmate/https.env}"
+dest=${TLS_DIR:-/etc/giftmate/tls}
+src=/etc/giftmate-acme/live/giftmate-ip
+image=certbot/certbot@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc
+[[ -r "$src/cert.pem" ]] || { echo 'Issue giftmate-ip first' >&2; exit 1; }
+if ! openssl x509 -in "$src/cert.pem" -checkend 259200 -noout; then
+  docker run --rm --network host --memory 80m --oom-score-adj 1000 \
+    -e PYTHONMALLOC=malloc -e MALLOC_ARENA_MAX=1 \
+    -v /etc/giftmate-acme:/etc/letsencrypt \
+    -v /var/lib/giftmate-acme:/var/lib/letsencrypt \
+    "$image" renew --cert-name giftmate-ip --non-interactive --no-random-sleep-on-renew
+fi
+
+openssl verify -verify_ip "$GIFTMATE_PUBLIC_IP" -untrusted "$src/chain.pem" "$src/cert.pem"
+expected=$(openssl x509 -in "$src/cert.pem" -noout -fingerprint -sha256)
+served() {
+  timeout 8 openssl s_client -connect 127.0.0.1:443 -noservername </dev/null 2>/dev/null |
+    openssl x509 -noout -fingerprint -sha256
+}
+if [[ "$(served || true)" == "$expected" ]] &&
+   cmp -s "$src/fullchain.pem" "$dest/fullchain.pem" &&
+   cmp -s "$src/privkey.pem" "$dest/privkey.pem"; then
+  exit 0
+fi
+
+proxy=$(docker ps -q --filter label=com.docker.compose.project=giftmate-aws \
+  --filter label=com.docker.compose.service=https)
+[[ "$proxy" =~ ^[a-f0-9]+$ ]] || { echo 'Expected one running HTTPS container' >&2; exit 1; }
+mount=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/etc/giftmate/tls"}}{{.Source}}{{end}}{{end}}' "$proxy")
+[[ "$dest" -ef "$mount" ]] || { echo 'TLS_DIR differs from HTTPS mount' >&2; exit 1; }
+
+# Keep the last working pair until Nginx serves the new certificate.
+tmp=$(mktemp -d "$dest/.renew.XXXXXXXX")
+trap 'rm -f -- "$tmp"/{old,new}-{cert,key}; rmdir "$tmp"' EXIT
+install -m 600 "$dest/fullchain.pem" "$tmp/old-cert"
+install -m 600 "$dest/privkey.pem" "$tmp/old-key"
+install -m 600 "$src/fullchain.pem" "$tmp/new-cert"
+install -m 600 "$src/privkey.pem" "$tmp/new-key"
+rollback() {
+  trap - ERR
+  mv -fT "$tmp/old-cert" "$dest/fullchain.pem"
+  mv -fT "$tmp/old-key" "$dest/privkey.pem"
+  docker exec "$proxy" nginx -t && docker exec "$proxy" nginx -s reload
+  exit 1
+}
+trap rollback ERR
+mv -fT "$tmp/new-key" "$dest/privkey.pem"
+mv -fT "$tmp/new-cert" "$dest/fullchain.pem"
+docker exec "$proxy" nginx -t
+docker exec "$proxy" nginx -s reload
+for attempt in {1..5}; do
+  sleep 1
+  if [[ "$(served || true)" == "$expected" ]]; then
+    echo 'GiftMate HTTPS certificate loaded'
+    exit 0
+  fi
+done
+echo 'Certificate mismatch after reload' >&2
+rollback

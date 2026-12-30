@@ -7,6 +7,8 @@ export interface LocalAccountSettings {
   language: string;
   currency: string;
   notificationPrivacy: boolean;
+  remindersEnabled: boolean;
+  reminderTime: string;
 }
 
 const DEFAULT_SETTINGS: LocalAccountSettings = {
@@ -14,9 +16,18 @@ const DEFAULT_SETTINGS: LocalAccountSettings = {
   language: 'vi',
   currency: 'VND',
   notificationPrivacy: true,
+  remindersEnabled: true,
+  reminderTime: '08:00',
 };
 
-export const SETTING_KEYS = ['timezone', 'language', 'currency', 'notificationPrivacy'] as const;
+export const SETTING_KEYS = [
+  'timezone',
+  'language',
+  'currency',
+  'notificationPrivacy',
+  'remindersEnabled',
+  'reminderTime',
+] as const;
 
 export async function readProfileSettings(db: SQLiteDatabase): Promise<LocalAccountSettings> {
   const rows = await db.getAllAsync<{ key: string; value: string | null }>(
@@ -30,6 +41,8 @@ export async function readProfileSettings(db: SQLiteDatabase): Promise<LocalAcco
     language: values.get('language') ?? DEFAULT_SETTINGS.language,
     currency: values.get('currency') ?? DEFAULT_SETTINGS.currency,
     notificationPrivacy: values.get('notificationPrivacy') !== '0',
+    remindersEnabled: values.get('remindersEnabled') !== '0',
+    reminderTime: values.get('reminderTime') ?? DEFAULT_SETTINGS.reminderTime,
   };
 }
 
@@ -52,10 +65,9 @@ export async function writeProfileSettings(
 
 const RECORD_DATES = 'created_at updated_at deleted_at';
 
-// Keep the export limited to profile data. Each first column gives a stable row order.
 const DATA_COLUMNS = {
   recipients: `local_id name relationship relationship_detail age_group birth_day birth_month
-    birth_year gender occupations_json notes is_favourite ${RECORD_DATES}`,
+    birth_year notes is_favourite ${RECORD_DATES}`,
   recipient_preferences: `local_id recipient_id category value polarity source confirmed_at
     is_active ${RECORD_DATES}`,
   events: `local_id anchor_recipient_id title event_type occasion_type calendar_type original_day

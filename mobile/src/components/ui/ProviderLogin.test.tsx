@@ -15,6 +15,7 @@ import { ApiError } from '@/utils/api-error';
 
 import { ProviderLogin } from './ProviderLogin';
 
+jest.mock('./Icon', () => ({ ['Icon']: () => null }));
 jest.mock('expo', () => ({ ...jest.requireActual('expo'), isRunningInExpoGo: jest.fn() }));
 jest.mock('expo-router', () => ({
   ['Link']: jest.requireActual('react-native').Text,
@@ -110,15 +111,17 @@ async function pressGoogle() {
 }
 
 test.each([LoginScreen, RegisterScreen])(
-  '%p hiển thị Apple bị khóa và đăng nhập Google bằng cấu hình từ backend',
+  '%p ẩn Apple và đăng nhập Google bằng cấu hình từ backend',
   async (Screen) => {
     await render(<Screen />);
-    const apple = screen.getByRole('button', { name: /Apple/ });
-    expect(apple).toBeDisabled();
-    await fireEvent.press(apple);
+    expect(screen.queryByRole('button', { name: /Apple/ })).toBeNull();
     expect(apiClient.get).not.toHaveBeenCalled();
     expect(apiClient.post).not.toHaveBeenCalled();
 
+    if (Screen === RegisterScreen) {
+      expect(screen.queryByText(/Điều khoản/)).toBeNull();
+      expect(screen.getByRole('button', { name: /Google/ })).toBeEnabled();
+    }
     await pressGoogle();
 
     expect(apiClient.get).toHaveBeenCalledWith('/auth/oauth/google/config', { skipSession: true });
@@ -131,7 +134,10 @@ test.each([LoginScreen, RegisterScreen])(
       { idToken: 'google-id-token' },
       { skipSession: true },
     );
-    expect(linkGuestProfile).toHaveBeenCalledWith(user.id, guest);
+    expect(linkGuestProfile).toHaveBeenCalledWith(user.id, guest, {
+      email: user.email,
+      isRegistration: false,
+    });
     expect(await storage.get()).toMatchObject({
       user,
       refreshToken: 'app-refresh',
@@ -175,7 +181,7 @@ test.each(
     { platform, screenName: 'Đăng ký', component: RegisterScreen, path: '/auth/register' },
   ]),
 )(
-  'Expo Go • $platform • $screenName giữ email hoạt động, không gọi Google hay Apple',
+  'Expo Go • $platform • $screenName giữ email hoạt động, không gọi Google và ẩn Apple',
   async ({ platform, screenName, component: Screen, path }) => {
     jest.replaceProperty(Platform, 'OS', platform);
     jest.replaceProperty(env, 'googleIosClientId', iosClientId);
@@ -184,11 +190,9 @@ test.each(
     await render(<Screen />);
     expect(screen.getByText(/Expo Go/)).toBeOnTheScreen();
     const googleButton = screen.getByRole('button', { name: /Google/ });
-    const appleButton = screen.getByRole('button', { name: /Apple/ });
+    expect(screen.queryByRole('button', { name: /Apple/ })).toBeNull();
     expect(googleButton).toBeDisabled();
-    expect(appleButton).toBeDisabled();
     await fireEvent.press(googleButton);
-    await fireEvent.press(appleButton);
     expect(google.configure).not.toHaveBeenCalled();
     expect(google.signIn).not.toHaveBeenCalled();
     expect(apiClient.get).not.toHaveBeenCalled();
@@ -198,6 +202,7 @@ test.each(
     if (displayName) await fireEvent.changeText(displayName, user.displayName);
     await fireEvent.changeText(screen.getByLabelText('Email'), user.email);
     await fireEvent.changeText(screen.getByLabelText('Mật khẩu'), 'password123');
+    expect(screen.queryByRole('checkbox')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: screenName }));
     expect(apiClient.post).toHaveBeenCalledTimes(1);
     expect(apiClient.post).toHaveBeenCalledWith(
@@ -253,6 +258,7 @@ test('báo lỗi cấu hình khi máy chủ trả 503 và giữ nguyên hồ sơ
     .mockRejectedValue(new ApiError('Chưa cấu hình', 503, 'OAUTH_NOT_CONFIGURED'));
   await render(<ProviderLogin />);
   await pressGoogle();
+  expect(apiClient.get).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/cấu hình/)).toBeOnTheScreen();
   expect(google.signIn).not.toHaveBeenCalled();
   expect(storage.set).not.toHaveBeenCalled();

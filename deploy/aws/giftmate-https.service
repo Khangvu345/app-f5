@@ -1,0 +1,11 @@
+[Unit]
+Description=Renew the GiftMate HTTPS certificate and verify Nginx
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/giftmate/https.env
+ExecStart=/usr/local/sbin/giftmate-renew-https
+TimeoutStartSec=10min

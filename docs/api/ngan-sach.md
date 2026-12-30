@@ -59,9 +59,9 @@ trường `alert` mà service trả về để hiển thị cảnh báo.
 ## Tích hợp GĐ1
 
 - **Hôm nay** đọc ngân sách và thực chi VND của năm hiện tại, kể cả khi chưa có sự kiện sắp tới.
-- **Chi tiết sự kiện** đọc ngân sách và thực chi VND theo `occurrenceId` của lần diễn ra đang mở. Khi chưa đặt ngân sách VND cho lần đó, màn hình hiện trạng thái chưa đặt và tổng thực chi nếu đã có khoản chi.
+- **Chi tiết sự kiện** và **Xem thống kê** của lần diễn ra đọc ngân sách hiệu lực và thực chi VND theo `occurrenceId`. Khi thiếu cả ngân sách riêng VND và mặc định của sự kiện, màn hình hiện trạng thái chưa đặt cùng thực chi.
 - Hai màn hình đọc tổng từ `getBudgetSummary` và lấy màu cảnh báo từ `alert`. Số tiền `_x100` giữ dạng chuỗi thập phân đến bước định dạng và làm tròn đến đồng VND bằng `BigInt`. Với hồ sơ Khách, phần ngân sách hiện nút **Đăng nhập để xem ngân sách** và phần lịch, công việc vẫn dùng được. Khi đổi hồ sơ, màn hình bỏ kết quả đọc của hồ sơ cũ.
-- Các hàm đọc cho màn hình giữ `amount`/`planned` và `spent` dưới dạng số VND cho nơi gọi cũ. `getOccurrenceBudget(profile, occurrenceId, defaultBudget)` dùng đối số tùy chọn này cho `planned` khi chưa có ngân sách VND của lần diễn ra. Dùng `budgetAmountX100`, `actualSpendX100`, `percent` và `alert` để lấy số tiền chính xác và trạng thái ngân sách đã đặt.
+- Các hàm đọc cho màn hình giữ `amount`/`planned` và `spent` dưới dạng số VND cho nơi gọi cũ. `getOccurrenceBudget(profile, occurrenceId)` lấy ngân sách hiệu lực từ `getBudgetSummary`. Dùng `budgetAmountX100`, `actualSpendX100`, `alertThresholdPercent`, `percent` và `alert` để lấy số tiền chính xác và trạng thái ngân sách.
 - FE nối màn hình đặt và sửa với `saveBudget` cho hai phạm vi, rồi đọc lại qua `getBudgetSummary` sau khi lưu ngân sách hoặc thay đổi khoản chi.
 
 ## Lưu ngân sách — `saveBudget`
@@ -121,19 +121,27 @@ Kết quả `BudgetSummary`:
 | --- | --- | --- |
 | `scope` | `BudgetScope` | Phạm vi vừa hỏi (năm hoặc lần diễn ra) |
 | `currency` | `string` | Đồng tiền vừa hỏi |
-| `budgetAmountX100` | `string \| null` | Ngân sách đã đặt (`_x100`, chuỗi thập phân), `null` khi chưa đặt ngân sách cho phạm vi và đồng tiền này |
+| `budgetAmountX100` | `string \| null` | Ngân sách hiệu lực (`_x100`, chuỗi thập phân), `null` khi chưa có ngân sách cho phạm vi và đồng tiền này |
 | `actualSpendX100` | `string` | Tổng thực chi (`_x100`, chuỗi thập phân), `'0'` khi chưa có khoản chi |
-| `alertThresholdPercent` | `number \| null` | Ngưỡng của ngân sách đã đặt, `null` khi chưa đặt ngân sách |
+| `alertThresholdPercent` | `number \| null` | Ngưỡng của ngân sách hiệu lực, `null` khi chưa có ngân sách |
 | `percent` | `number \| null` | Phần trăm thực chi so với ngân sách, chỉ để hiển thị, `null` khi chưa đặt ngân sách |
 | `alert` | `boolean \| null` | `true` khi đã chạm ngưỡng, `false` khi chưa chạm, `null` khi chưa đặt ngân sách |
 
 - Tổng chi và ngân sách được đọc trong cùng một lần đọc nhất quán, nên tổng luôn
   khớp với khoản chi mới nhất đã lưu (kể cả sau khi tạo, sửa hoặc bỏ khoản chi —
   đọc lại là thấy tổng mới, không cần tự cộng/trừ ở FE).
+- Phạm vi `EVENT` ưu tiên bản ghi riêng của lần diễn ra cho đồng tiền đang đọc.
+  Nếu thiếu bản ghi riêng VND, dùng mặc định VND của sự kiện với ngưỡng 80%.
+  Thay đổi mặc định chỉ ảnh hưởng các lần diễn ra đang kế thừa. Thực chi vẫn
+  được cộng theo từng lần diễn ra và tổng năm tính mỗi khoản hợp lệ một lần.
 - Khoản chi không gắn dịp vẫn được tính vào tổng năm của năm ghi khoản chi.
   Các đồng tiền có tổng riêng, không cộng lẫn: hỏi `currency: 'USD'` thì chỉ nhận
   tổng USD, và nếu chưa đặt ngân sách USD thì 4 trường ngân sách trả `null` dù đã
   có ngân sách VND cho cùng phạm vi.
+
+Khi triển khai thông báo #81, dùng `getBudgetSummary` theo `occurrenceId` và
+đọc trực tiếp `alert` cùng số tiền, thực chi và ngưỡng từ kết quả.
+[Bàn giao #81](../../backend/ai-docs/issues/79.md#bàn-giao-cho-81)
 
 ### Ví dụ ngưỡng: ngân sách 500.000 VND, ngưỡng 80%
 

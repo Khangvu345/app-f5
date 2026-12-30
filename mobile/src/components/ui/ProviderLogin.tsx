@@ -19,7 +19,9 @@ export function ProviderLogin() {
     setError(null);
     setIsLoading(true);
     try {
-      if (await googleLogin()) router.replace('/(app)/(tabs)');
+      if (await googleLogin()) {
+        router.replace(useAuthStore.getState().user?.role === 'ADMIN' ? '/admin' : '/(app)/(tabs)');
+      }
     } catch (e) {
       const failure = toApiError(e);
       setError(
@@ -43,12 +45,6 @@ export function ProviderLogin() {
       />
       {unavailable ? <Text style={styles.hint}>{unavailable}</Text> : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Button
-        title="Tiếp tục với Apple (chưa hỗ trợ)"
-        variant="secondary"
-        disabled
-        onPress={() => {}}
-      />
     </>
   );
 }

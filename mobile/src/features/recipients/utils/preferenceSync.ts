@@ -17,7 +17,7 @@ export interface PreferenceSyncPlan {
 }
 
 function key(polarity: string, value: string): string {
-  return `${polarity}|${value.trim().toLowerCase()}`;
+  return `${polarity}|${value.trim().replace(/\s+/g, ' ').toLowerCase()}`;
 }
 
 /**

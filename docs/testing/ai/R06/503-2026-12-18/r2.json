@@ -1,0 +1,83 @@
+{
+  "requestId": "2",
+  "status": "GENERATED",
+  "catalogVersion": "1000",
+  "suggestions": [
+    {
+      "suggestionId": "21",
+      "requestId": "2",
+      "productId": "581",
+      "productVersion": 1,
+      "position": 1,
+      "title": "Khi thế giới chao nghiêng",
+      "priceVnd": 335000,
+      "reason": "Khớp tiêu chí “đọc sách”. Có thể đọc trong thời gian rảnh.",
+      "purchaseUrl": "https://nhanam.vn/khi-the-gioi-chao-nghieng",
+      "imageUrl": "https://bizweb.dktcdn.net/thumb/large/100/625/048/products/bia-sach-web-34.webp?v=1791537257620",
+      "category": "Sách"
+    },
+    {
+      "suggestionId": "22",
+      "requestId": "2",
+      "productId": "710",
+      "productVersion": 1,
+      "position": 2,
+      "title": "Ăn ngăn bách bệnh",
+      "priceVnd": 320000,
+      "reason": "Khớp tiêu chí “đọc sách”. Có thể đọc trong thời gian rảnh.",
+      "purchaseUrl": "https://nhanam.vn/an-ngan-bach-benh-1",
+      "imageUrl": "https://bizweb.dktcdn.net/thumb/large/100/625/048/products/2.webp?v=1791367528413",
+      "category": "Sách"
+    },
+    {
+      "suggestionId": "23",
+      "requestId": "2",
+      "productId": "810",
+      "productVersion": 1,
+      "position": 3,
+      "title": "Chuyện kể về tình yêu và bóng tối",
+      "priceVnd": 320000,
+      "reason": "Khớp tiêu chí “đọc sách”. Có thể đọc giải trí và bàn luận về tác phẩm.",
+      "purchaseUrl": "https://nhanam.vn/sach-chuyen-ke-ve-tinh-yeu-va-bong-toi-amos-oz-nha-nam-official",
+      "imageUrl": "https://bizweb.dktcdn.net/thumb/large/100/625/048/products/chuyenketinhyeuvabongtoi01scal.jpg?v=1769397962487",
+      "category": "Sách"
+    },
+    {
+      "suggestionId": "24",
+      "requestId": "2",
+      "productId": "895",
+      "productVersion": 1,
+      "position": 4,
+      "title": "Phá linh - lời nguyền phong lan ma",
+      "priceVnd": 368000,
+      "reason": "Khớp tiêu chí “đọc sách”. Có thể đọc trong thời gian rảnh.",
+      "purchaseUrl": "https://nhanam.vn/pha-linh-loi-nguyen-phong-lan-ma",
+      "imageUrl": "https://bizweb.dktcdn.net/thumb/large/100/625/048/products/z7723470721654-e83ee6d18b5fbde623240c8787f32ce7.webp?v=1791541298693",
+      "category": "Sách"
+    },
+    {
+      "suggestionId": "25",
+      "requestId": "2",
+      "productId": "531",
+      "productVersion": 1,
+      "position": 5,
+      "title": "Khoa học về tập kháng lực (435.000)",
+      "priceVnd": 435000,
+      "reason": "Khớp tiêu chí “đọc sách”. Có thể tìm hiểu chủ đề mới.",
+      "purchaseUrl": "https://nhanam.vn/khoa-hoc-ve-tap-khang-luc-435-000",
+      "imageUrl": "https://bizweb.dktcdn.net/thumb/large/100/625/048/products/khoahocvetapkhanglucconvert01.webp?v=1791800754657",
+      "category": "Sách"
+    }
+  ],
+  "quota": {
+    "planType": "PREMIUM",
+    "requestsUsedToday": 1,
+    "requestsPerDay": 10,
+    "requestsRemainingToday": 9,
+    "suggestionsPerRequest": 5,
+    "quotaDate": "2026-12-18"
+  },
+  "createdAt": "2026-12-18T11:53:20.889672Z",
+  "completedAt": "2026-12-18T11:53:22.275840Z",
+  "nextCursor": "2.1"
+}

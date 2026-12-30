@@ -1,0 +1,80 @@
+name: giftmate-aws
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    command: [postgres, -c, shared_buffers=32MB, -c, max_connections=25, -c, work_mem=2MB]
+    environment:
+      POSTGRES_DB: giftmate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./init.sql:/docker-entrypoint-initdb.d/01-app.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "giftmate"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    build: ../../backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18081:8080"
+    environment:
+      SERVER_PORT: "8080"
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx384m -XX:ActiveProcessorCount=2"
+      SPRING_PROFILES_ACTIVE: mobile-cloud
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "4"
+      SPRING_FLYWAY_ENABLED: "${SPRING_FLYWAY_ENABLED:-true}"
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: giftmate
+      DB_USER: giftmate_app
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_ISSUER: ${JWT_ISSUER:-app-backend}
+      JWT_ACCESS_TOKEN_TTL: 1h
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID}
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST}
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_USERNAME: ${SMTP_USERNAME:?Set SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD}
+      SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL:?Set GEMINI_MODEL}
+      GIFT_AI_DEMO_CATALOG: "${GIFT_AI_DEMO_CATALOG:-false}"
+      GIFT_AI_ALLOW_FALLBACK: "false"
+      GIFT_AI_VERIFIED_URLS: ${GIFT_AI_VERIFIED_URLS:-}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 90s
+
+  https:
+    image: nginx:stable-alpine
+    entrypoint: ["nginx"]
+    command: ["-c", "/etc/nginx/nginx.conf", "-g", "daemon off;"]
+    network_mode: host
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    mem_limit: 32m
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=4m
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${TLS_DIR:?Set TLS_DIR}:/etc/giftmate/tls:ro
+
+volumes:
+  pgdata:

@@ -1,0 +1,62 @@
+{
+  "logs": [
+    {
+      "request_id": 1,
+      "status": "GENERATED",
+      "model": "gemini-3.5-flash-lite",
+      "catalog_version": "1000",
+      "plan_type": "PREMIUM",
+      "suggestions_per_request": 5,
+      "fallback_used": false,
+      "error_code": null,
+      "token_input": 3866,
+      "token_output": 133,
+      "build_sha": "fa0d22f-local-03047bcc6129",
+      "created_at": "2026-12-18T11:53:05.399733+00:00",
+      "completed_at": "2026-12-18T11:53:08.672473+00:00"
+    },
+    {
+      "request_id": 2,
+      "status": "GENERATED",
+      "model": "gemini-3.5-flash-lite",
+      "catalog_version": "1000",
+      "plan_type": "PREMIUM",
+      "suggestions_per_request": 5,
+      "fallback_used": false,
+      "error_code": null,
+      "token_input": 3866,
+      "token_output": 133,
+      "build_sha": "fa0d22f-local-03047bcc6129",
+      "created_at": "2026-12-18T11:53:20.889672+00:00",
+      "completed_at": "2026-12-18T11:53:22.27584+00:00"
+    },
+    {
+      "request_id": 3,
+      "status": "GENERATED",
+      "model": "gemini-3.5-flash-lite",
+      "catalog_version": "1000",
+      "plan_type": "PREMIUM",
+      "suggestions_per_request": 5,
+      "fallback_used": false,
+      "error_code": null,
+      "token_input": 3866,
+      "token_output": 133,
+      "build_sha": "fa0d22f-local-03047bcc6129",
+      "created_at": "2026-12-18T11:53:35.24883+00:00",
+      "completed_at": "2026-12-18T11:53:36.349143+00:00"
+    }
+  ],
+  "counts": {
+    "requests": 3,
+    "users": 3,
+    "keys": 3,
+    "fingerprints": 1,
+    "versions": 1,
+    "fallbacks": 0
+  },
+  "responses": [
+    1,
+    2,
+    3
+  ]
+}

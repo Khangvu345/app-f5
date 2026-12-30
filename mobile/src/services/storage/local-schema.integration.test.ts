@@ -10,6 +10,7 @@ import {
   LOCAL_MIGRATION_SNOOZE_V3,
   LOCAL_SCHEMA,
   LOCAL_MIGRATION_RECIPIENTS_V4,
+  LOCAL_MIGRATION_RESULTS_V5,
 } from './local-schema';
 import { openAccountProfile, openGuestProfile } from './local-storage';
 
@@ -96,7 +97,7 @@ test.each([1, 2])(
     registerProfile('9007199254740993');
     await openAccountProfile('9007199254740993');
     const db = new MockDatabaseSync(path);
-    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 5 });
     expect(db.prepare('SELECT server_user_id FROM local_profile').get()).toEqual({
       server_user_id: '9007199254740993',
     });
@@ -132,7 +133,7 @@ test('interrupted upgrade rolls back and can be retried', async () => {
   reopened.close();
   await openGuestProfile();
   const upgraded = new MockDatabaseSync(path);
-  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
+  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 5 });
   expect(upgraded.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   upgraded.close();
 });
@@ -149,6 +150,7 @@ test('new and upgraded files have the same schema and preserve 64-bit IDs', asyn
   fresh.exec(LOCAL_SCHEMA);
   fresh.exec(LOCAL_MIGRATION_SNOOZE_V3);
   fresh.exec(LOCAL_MIGRATION_RECIPIENTS_V4);
+  fresh.exec(LOCAL_MIGRATION_RESULTS_V5);
   const schema = (db: MockDatabaseSync) =>
     db
       .prepare(
@@ -183,7 +185,7 @@ test('a failed upgrade leaves the original file intact for a later retry', async
   failed.close();
   await openGuestProfile();
   const upgraded = new MockDatabaseSync(path);
-  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
+  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 5 });
   expect(upgraded.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
   upgraded.close();
 });
@@ -224,7 +226,7 @@ test('v4 migration rollback preserves old birthdays, exact IDs and pending snooz
   registerProfile();
   await openGuestProfile();
   const upgraded = new MockDatabaseSync(path);
-  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 4 });
+  expect(upgraded.prepare('PRAGMA user_version').get()).toEqual({ user_version: 5 });
   expect(
     upgraded
       .prepare('SELECT CAST(local_id AS TEXT) id,birth_day,birth_month,birth_year FROM recipients')

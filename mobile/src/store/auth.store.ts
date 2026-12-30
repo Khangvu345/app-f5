@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 
+import { useGiftsStore } from '@/features/gifts/store/gifts.store';
+import { useRecipientsStore } from '@/features/recipients/store/recipients.store';
 import { authApi } from '@/services/api/auth.api';
 import {
   isBearerRejection,
@@ -8,6 +10,7 @@ import {
 } from '@/services/api/client';
 import { requestGoogleIdToken } from '@/services/google-sign-in';
 import {
+  accountKey,
   linkGuestProfile,
   openAccountProfile,
   openGuestProfile,
@@ -24,12 +27,16 @@ import type {
 import { ApiError, toApiError } from '@/utils/api-error';
 import { tokenExpiry } from '@/utils/token-expiry';
 
-type AuthStatus = 'loading' | 'authenticated' | 'guest' | 'error';
+type AuthStatus = 'loading' | 'authenticated' | 'guest' | 'locked' | 'error';
+/** 'user': người dùng tự đăng xuất hoặc xóa tài khoản. 'expired': phiên hết hạn hoặc bị thu hồi. */
+export type SignOutReason = 'user' | 'expired';
 interface AuthState {
   status: AuthStatus;
   user: User | null;
   profile: LocalProfile | null;
   pendingLink: boolean;
+  /** Lý do vừa đóng phiên, gửi cùng lúc với trạng thái cuối (guest/locked). Hook reset onboarding đọc rồi xóa. */
+  signOutReason?: SignOutReason;
   hydrate: () => Promise<void>;
   login: (payload: LoginPayload) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<void>;
@@ -38,7 +45,7 @@ interface AuthState {
   checkExpiry: () => Promise<void>;
   getSessionIdentity: () => number | undefined;
   updateUser: (user: User, expectedProfile: LocalProfile) => Promise<void>;
-  endDeletedSession: (expectedUserId: string) => Promise<void>;
+  endDeletedSession: (expectedOwner: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -108,6 +115,10 @@ function updateSession(
   });
 }
 
+function sameAccount(a: User, b: User) {
+  return a.id === b.id && a.email?.trim().toLowerCase() === b.email?.trim().toLowerCase();
+}
+
 function responseCredentials(response: AuthResponse) {
   const jwtExpiry = typeof response?.accessToken === 'string' && tokenExpiry(response.accessToken);
   const now = Date.now();
@@ -116,6 +127,8 @@ function responseCredentials(response: AuthResponse) {
     jwtExpiry <= now ||
     typeof response.user?.id !== 'string' ||
     !/^\d+$/.test(response.user.id) ||
+    (response.user.email !== null && typeof response.user.email !== 'string') ||
+    (response.user.role !== undefined && !['USER', 'ADMIN'].includes(response.user.role)) ||
     !Number.isFinite(response.expiresIn) ||
     response.expiresIn <= 0 ||
     response.tokenType !== 'Bearer' ||
@@ -158,7 +171,11 @@ export const useAuthStore = create<AuthState>((set, get) => {
     );
   };
 
-  const closeSession = async (current: number) => {
+  const closeSession = async (
+    current: number,
+    isAdmin = get().user?.role === 'ADMIN',
+    reason: SignOutReason = 'expired',
+  ) => {
     if (current !== generation) return;
     const next = ++generation;
     shouldClearSession = true;
@@ -168,9 +185,19 @@ export const useAuthStore = create<AuthState>((set, get) => {
       await persistCredentials(null, next);
       if (next !== generation) return;
       shouldClearSession = false;
+      if (isAdmin) {
+        set({
+          status: 'locked',
+          user: null,
+          profile: null,
+          pendingLink: false,
+          signOutReason: reason,
+        });
+        return;
+      }
       const profile = await openGuestProfile();
       if (next === generation) {
-        set({ status: 'guest', user: null, profile, pendingLink: false });
+        set({ status: 'guest', user: null, profile, pendingLink: false, signOutReason: reason });
       }
     } catch (error) {
       if (next === generation) set({ status: 'error', user: null, profile: null });
@@ -184,7 +211,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       snapshot?.credentials.revision === credentials.revision &&
       revision === credentials.revision
     ) {
-      await closeSession(credentials.generation);
+      await closeSession(credentials.generation, snapshot.session.user.role === 'ADMIN');
     }
   };
 
@@ -193,7 +220,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       throw new ApiError('Phiên đã hết hạn. Vui lòng đăng nhập lại.', 401, 'INVALID_REFRESH_TOKEN');
     }
     const updated = responseCredentials(await authApi.refresh(session.refreshToken));
-    if (updated.user.id !== session.user.id || updated.refreshToken === session.refreshToken) {
+    if (!sameAccount(updated.user, session.user) || updated.refreshToken === session.refreshToken) {
       throw new ApiError(
         'Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.',
         undefined,
@@ -220,14 +247,26 @@ export const useAuthStore = create<AuthState>((set, get) => {
     }
     const rotated = rotate(snapshot.session);
     const applied = rotated.then(
-      async ({ accessToken, refreshToken, expiresAt }) => {
+      async ({ accessToken, refreshToken, expiresAt, user }) => {
+        // Khi đổi vai trò, yêu cầu đăng nhập lại để tác vụ đang chạy không dùng quyền mới.
+        if ((user.role ?? 'USER') !== (snapshot.session.user.role ?? 'USER')) {
+          await invalidate(credentials);
+          return null;
+        }
         const updated = await updateSession(
           current,
           credentials.userId,
-          (latest) => ({ ...latest, accessToken, refreshToken, expiresAt }),
+          (latest) => ({
+            ...latest,
+            accessToken,
+            refreshToken,
+            expiresAt,
+            user: { ...latest.user, ...user },
+          }),
           true,
         );
         if (!updated || current !== generation) return null;
+        if (get().status === 'authenticated') set({ user: updated.user });
         scheduleExpiry(updated);
         return { ...credentials, revision, accessToken };
       },
@@ -268,12 +307,16 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
   const finishLink = async (session: StoredSession, current: number) => {
     if (!session.pendingSource) throw new Error('Missing source profile');
-    const profile = await linkGuestProfile(session.user.id, session.pendingSource);
+    const profile = await linkGuestProfile(session.user.id, session.pendingSource, {
+      email: session.user.email,
+      isRegistration: session.pendingRegistration === true,
+    });
     const snapshot = await readSession(current);
     if (!snapshot || !(await usableSession(snapshot)) || current !== generation) return;
     const linked = await updateSession(current, session.user.id, (latest) => ({
       ...latest,
       pendingLink: false,
+      pendingRegistration: false,
       pendingSource: null,
     }));
     if (!linked || current !== generation) return;
@@ -281,14 +324,29 @@ export const useAuthStore = create<AuthState>((set, get) => {
     scheduleExpiry(linked);
   };
 
-  const accept = async (response: AuthResponse, source: LocalProfile) => {
+  const accept = async (
+    response: AuthResponse,
+    source: LocalProfile | null,
+    isRegistration: boolean,
+  ) => {
     const credentials = responseCredentials(response);
+    const isAdmin = credentials.user.role === 'ADMIN';
+    const pendingSource = isAdmin ? null : (source ?? (await openGuestProfile()));
     const current = ++generation;
-    const session: StoredSession = { ...credentials, pendingLink: true, pendingSource: source };
+    const session: StoredSession = {
+      ...credentials,
+      pendingLink: !isAdmin,
+      pendingRegistration: !isAdmin && isRegistration,
+      pendingSource,
+    };
     await persistCredentials(session, current);
     if (current !== generation) return;
-    set({ status: 'guest', user: null, profile: source, pendingLink: true });
     scheduleExpiry(session);
+    if (isAdmin) {
+      set({ status: 'authenticated', user: session.user, profile: null, pendingLink: false });
+      return;
+    }
+    set({ status: 'guest', user: null, profile: pendingSource, pendingLink: true });
     try {
       await finishLink(session, current);
     } catch {
@@ -300,17 +358,22 @@ export const useAuthStore = create<AuthState>((set, get) => {
     }
   };
 
-  const authenticate = async (request: () => Promise<AuthResponse | typeof CANCELLED>) => {
-    if (isAuthenticating || get().status !== 'guest' || get().pendingLink) {
+  const authenticate = async (
+    request: () => Promise<AuthResponse | typeof CANCELLED>,
+    isRegistration = false,
+  ) => {
+    if (isAuthenticating || !['guest', 'locked'].includes(get().status) || get().pendingLink) {
       throw new ApiError('Vui lòng hoàn tất lần đăng nhập trước.');
     }
     const source = get().profile;
-    if (!source || source.serverUserId !== null) throw new ApiError('Không tìm thấy hồ sơ khách.');
+    if (source && source.serverUserId !== null) throw new ApiError('Không tìm thấy hồ sơ khách.');
     isAuthenticating = true;
     const current = generation;
     try {
       const response = await request();
-      if (response !== CANCELLED && current === generation) await accept(response, source);
+      if (response !== CANCELLED && current === generation) {
+        await accept(response, source, isRegistration);
+      }
     } finally {
       isAuthenticating = false;
     }
@@ -342,7 +405,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
 
   setSessionHandlers({
     currentGeneration: () => generation,
-    credentials: async () => (await readSession(generation))?.credentials ?? null,
+    credentials: async () =>
+      get().status === 'locked' ? null : ((await readSession(generation))?.credentials ?? null),
     refresh,
     invalidate,
   });
@@ -354,10 +418,11 @@ export const useAuthStore = create<AuthState>((set, get) => {
       if (current !== generation) return;
       shouldClearSession = false;
     }
-    const guest = await openGuestProfile();
     const stored = await readSession(current);
     if (current !== generation) return;
-    const showGuest = (pendingLink = false) => {
+    const showGuest = async (pendingLink = false) => {
+      if (current !== generation) return;
+      const guest = await openGuestProfile();
       if (current === generation) set({ status: 'guest', user: null, profile: guest, pendingLink });
     };
     if (!stored) return showGuest();
@@ -365,13 +430,36 @@ export const useAuthStore = create<AuthState>((set, get) => {
       set({ status: 'loading', user: null, profile: null, pendingLink: false });
     }
     const snapshot = await usableSession(stored);
+    if (current !== generation) return;
+    if (stored.session.user.role === 'ADMIN') {
+      if (!snapshot) {
+        set({ status: 'locked', user: null, profile: null, pendingLink: false });
+        return;
+      }
+      const session = snapshot.session;
+      if (session.pendingLink || session.pendingSource) {
+        await updateSession(current, session.user.id, (latest) => ({
+          ...latest,
+          pendingLink: false,
+          pendingSource: null,
+        }));
+      }
+      if (current !== generation) return;
+      set({ status: 'authenticated', user: session.user, profile: null, pendingLink: false });
+      scheduleExpiry(session);
+      return;
+    }
     if (!snapshot || current !== generation) return showGuest(stored.session.pendingLink);
 
     let user: User | undefined;
     try {
       user = await authApi.me(snapshot.session.user.id, current);
       if (current !== generation) return;
-      if (user.id !== snapshot.session.user.id) {
+      if (!sameAccount(user, snapshot.session.user)) {
+        await invalidate((await readSession(current))?.credentials ?? snapshot.credentials);
+        return;
+      }
+      if (user.role === 'ADMIN') {
         await invalidate((await readSession(current))?.credentials ?? snapshot.credentials);
         return;
       }
@@ -398,7 +486,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
     const usable = latest && (await usableSession(latest));
     if (!usable || current !== generation) return showGuest(snapshot.session.pendingLink);
     if (usable.session.pendingLink) {
-      showGuest(true);
+      await showGuest(true);
       scheduleExpiry(usable.session);
       try {
         await finishLink(usable.session, current);
@@ -407,7 +495,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       }
       return;
     }
-    const profile = await openAccountProfile(usable.session.user.id);
+    const profile = await openAccountProfile(usable.session.user.id, usable.session.user.email);
     const finalSnapshot = await readSession(current);
     const finalSession = finalSnapshot && (await usableSession(finalSnapshot));
     if (!finalSession || current !== generation) return showGuest();
@@ -432,7 +520,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
       await hydration;
     },
     login: async (payload) => authenticate(() => authApi.login(payload)),
-    register: async (payload) => authenticate(() => authApi.register(payload)),
+    register: async (payload) => authenticate(() => authApi.register(payload), true),
     googleLogin: async () => {
       const current = generation;
       await authenticate(async () => {
@@ -483,9 +571,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
     getSessionIdentity: () => (get().status === 'authenticated' ? generation : undefined),
     updateUser: async (user, expectedProfile) => {
       const current = generation;
-      const profile = get().profile;
+      const { profile, user: currentUser } = get();
       if (
-        get().user?.id !== user.id ||
+        !currentUser ||
+        !sameAccount(currentUser, user) ||
         profile?.serverUserId !== expectedProfile.serverUserId ||
         profile?.dbName !== expectedProfile.dbName
       ) {
@@ -496,18 +585,21 @@ export const useAuthStore = create<AuthState>((set, get) => {
         set({ user: updated.user });
       }
     },
-    endDeletedSession: async (expectedUserId) => {
+    endDeletedSession: async (expectedOwner) => {
       const current = generation;
       const snapshot = await readSession(current);
-      if (shouldClearSession || snapshot?.session.user.id === expectedUserId) {
-        await closeSession(current);
+      const user = snapshot?.session.user;
+      const owner =
+        user && expectedOwner.includes(':') ? await accountKey(user.id, user.email) : user?.id;
+      if (shouldClearSession || owner === expectedOwner) {
+        await closeSession(current, undefined, 'user');
       }
     },
     logout: async () => {
       const current = generation;
       const pending = refreshFlight?.credentials.generation === current ? refreshFlight : undefined;
       const stored = withStorage(() => sessionStorage.get());
-      const closing = closeSession(current);
+      const closing = closeSession(current, undefined, 'user');
       const revoking = async () => {
         const session = await stored;
         if (!session?.refreshToken) return;
@@ -523,4 +615,11 @@ export const useAuthStore = create<AuthState>((set, get) => {
       await Promise.all([closing, revoking()]);
     },
   };
+});
+
+// Clear lists before the next profile renders and invalidate unfinished reads.
+useAuthStore.subscribe(({ profile }, previous) => {
+  if (profile === previous.profile) return;
+  useRecipientsStore.getState().reset();
+  useGiftsStore.getState().reset();
 });

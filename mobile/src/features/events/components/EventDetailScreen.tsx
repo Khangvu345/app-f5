@@ -202,6 +202,12 @@ function DetailBody({ data, onChanged }: { data: EventDetailData; onChanged: () 
               label={`Đã chi ${spentPercent}% ngân sách sự kiện`}
               tone={budget.alert ? 'danger' : 'primary'}
             />
+            <View style={styles.rowBetween}>
+              <Text style={styles.muted}>Đã sử dụng {spentPercent}%</Text>
+              {typeof budget.alertThresholdPercent === 'number' ? (
+                <Text style={styles.muted}>Cảnh báo tại {budget.alertThresholdPercent}%</Text>
+              ) : null}
+            </View>
           </>
         ) : (
           <Text style={styles.muted}>
@@ -210,6 +216,18 @@ function DetailBody({ data, onChanged }: { data: EventDetailData; onChanged: () 
               : 'Chưa đặt ngân sách cho sự kiện này.'}
           </Text>
         )}
+        {occurrence && budget ? (
+          <Button
+            title="Xem thống kê"
+            variant="secondary"
+            onPress={() =>
+              router.push({
+                pathname: '/(app)/statistics',
+                params: { occurrence: occurrence.id },
+              })
+            }
+          />
+        ) : null}
       </Card>
 
       <SectionHeader title="Ý tưởng quà" />
@@ -255,10 +273,14 @@ function DetailBody({ data, onChanged }: { data: EventDetailData; onChanged: () 
                   {`${REMINDER_LABELS[rule.daysBefore]} · ${rule.reminderTime}`}
                 </Text>
               </View>
-              <Badge
-                label={rule.isEnabled ? 'Bật' : 'Tắt'}
-                tone={rule.isEnabled ? 'primary' : 'neutral'}
-              />
+              {rule.hasSyncIssue ? (
+                <Badge label="Chưa đồng bộ" tone="warning" />
+              ) : (
+                <Badge
+                  label={rule.isEnabled ? 'Bật' : 'Tắt'}
+                  tone={rule.isEnabled ? 'primary' : 'neutral'}
+                />
+              )}
             </View>
           ))
         )}

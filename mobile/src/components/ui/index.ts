@@ -16,3 +16,4 @@ export { Screen } from './Screen';
 export { SelectField } from './SelectField';
 export type { SelectOption } from './SelectField';
 export { TextField } from './TextField';
+export { UsageProgress } from './UsageProgress';

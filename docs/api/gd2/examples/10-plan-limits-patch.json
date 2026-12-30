@@ -1,0 +1,9 @@
+{
+  "planType": "PREMIUM",
+  "limits": [
+    {
+      "limitKey": "ai_suggestions_per_request",
+      "limitValue": 10
+    }
+  ]
+}

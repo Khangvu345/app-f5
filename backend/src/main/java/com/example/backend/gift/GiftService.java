@@ -11,12 +11,14 @@ import java.util.Map;
 import com.example.backend.common.ApiException;
 import com.example.backend.gift.GiftRepository.ExpenseIdempotencyRecord;
 import com.example.backend.user.UserService;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Profile("!mobile-cloud")
 public class GiftService {
 
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999999999.99");

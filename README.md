@@ -1,53 +1,40 @@
 # GiftMate
 
-GiftMate giúp bạn nhớ dịp quan trọng, chọn quà theo sở thích của từng người và theo dõi chi tiêu.
-Bạn có thể lưu ý tưởng khi chưa có mạng, rồi tìm sản phẩm theo ngân sách khi kết nối lại.
+GiftMate giúp bạn nhớ những dịp quan trọng, tìm quà theo sở thích của người nhận
+và theo dõi số tiền đã chi. Bạn có thể lưu ý tưởng khi ngoại tuyến và tìm sản phẩm
+bằng AI khi có mạng.
 
-[Ảnh demo](#ảnh-demo) · [Chạy nhanh](#chạy-nhanh) · [Dùng Gemini](#dùng-gemini) · [Tài liệu](#tài-liệu)
-
-## Nghiệm thu GĐ2 trên một backend
-
-### Dùng API chung
-
-Sau khi [cài đặt mobile](mobile/README.md#cài-đặt), đặt `EXPO_PUBLIC_API_BASE_URL` trong `mobile/.env` thành URL gốc do nhóm cung cấp, gồm cả `/api/v1`.
-
-Expo Go tải mã ứng dụng từ Metro trên máy phát triển. Ứng dụng gọi API chung để đăng nhập và lấy dữ liệu. Từ thư mục `mobile`, chọn lệnh theo mạng của điện thoại rồi quét mã QR mới.
-
-- Cùng mạng LAN với máy tính, chạy `npm start -- --clear --go --lan`.
-- Dùng 4G/5G hoặc Wi-Fi khác, chạy `npm start -- --clear --go --tunnel`. Xem [cách kiểm tra kết nối](mobile/README.md#expo-go-và-kết-nối-mạng).
-
-Đăng nhập, khôi phục mật khẩu, AI và quản trị dùng chung địa chỉ này. Chỉ dùng tài khoản thử trên dữ liệu chung. Không cần chạy Docker hay đặt khóa Gemini, SMTP hoặc mật khẩu DB trên điện thoại.
-
-### Chạy riêng trên máy để phát triển
-
-1. Làm theo [Chạy nhanh](#chạy-nhanh) với DB thử riêng. Trước khi khởi động backend,
-   điền `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` và `SMTP_FROM`
-   trong `.env` ở gốc repo để thử nhận mã. Dùng SMTP hỗ trợ STARTTLS.
-   Nếu bỏ trống cấu hình gửi thư, yêu cầu gửi mã trả 503. Không đặt thông tin SMTP trong mobile.
-2. Mở `http://localhost:8080/actuator/health` trên máy chạy backend và kiểm tra trạng thái `UP`.
-   Với Android Emulator, đặt `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8080/api/v1` trong `mobile/.env`.
-   Khởi động lại Expo khi đổi URL. Đăng ký và đăng nhập bằng email thử.
-3. [Yêu cầu mã và đặt lại mật khẩu](docs/api/password-reset.md) trên cùng backend.
-   Kiểm tra đăng nhập lại bằng mật khẩu mới đúng tài khoản. Mật khẩu cũ và phiên cũ phải bị từ chối.
-   Khi báo lỗi, ghi commit, URL gốc, bước lỗi và mã HTTP. Che OTP, token và thông tin tài khoản.
+[Ảnh demo](#ảnh-demo) · [Chạy nhanh](#chạy-nhanh) · [Tự chạy backend](#tự-chạy-backend) · [Dùng Gemini](#dùng-gemini) · [Tài liệu](#tài-liệu) · [Nhóm phát triển](#nhóm-phát-triển)
 
 ## Ảnh demo
 
-| Trang chủ | Lịch tặng quà | Thêm nhanh |
+### Chuẩn bị sinh nhật
+
+Còn ba ngày đến sinh nhật Mẹ. Từ trang chủ, bạn có thể xem việc cần làm,
+mở lịch và chọn thời điểm nhận thông báo.
+
+| Hôm nay | Lịch sự kiện | Nhắc nhở |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/gd1/trang-chu.png" width="220" alt="Trang chủ GiftMate"> | <img src="docs/screenshots/gd1/lich-thang.png" width="220" alt="Các dịp tặng quà trên lịch tháng"> | <img src="docs/screenshots/gd1/them-nhanh.png" width="220" alt="Thao tác thêm nhanh"> |
+| <img src="docs/screenshots/giftmate/sinh-nhat-me.png" width="220" alt="Sinh nhật Mẹ và các việc cần làm hôm nay"> | <img src="docs/screenshots/giftmate/lich-su-kien.png" width="220" alt="Sinh nhật Mẹ trên lịch tháng"> | <img src="docs/screenshots/giftmate/nhac-nho.png" width="220" alt="Chọn ngày và giờ nhắc trước sinh nhật"> |
 
-### Gợi ý quà
+### Tìm quà bằng AI
 
-| 1. Chọn người nhận và dịp | 2. Xem gợi ý trong ngân sách | 3. Lưu ý tưởng |
+Mẹ thích đọc sách và uống trà hoa. Với ngân sách từ 200.000 đến 500.000 đồng,
+GiftMate gợi ý một bộ ấm trà gốm giá 460.000 đồng. Bạn có thể xem nơi mua
+hoặc lưu món quà vào Bộ sưu tập để cân nhắc sau.
+
+| Chọn sở thích và ngân sách | Xem gợi ý và lý do | Mở lại ý tưởng đã lưu |
 | :---: | :---: | :---: |
-| *Chờ ảnh biểu mẫu* | *Chờ ảnh kết quả* | *Chờ ảnh ý tưởng đã lưu* |
+| <img src="docs/screenshots/giftmate/chon-ngan-sach.png" width="220" alt="Chọn Mẹ, dịp sinh nhật, khoảng giá và sở thích"> | <img src="docs/screenshots/giftmate/goi-y-ai.png" width="220" alt="Gợi ý bộ ấm trà gốm và đường dẫn nơi mua"> | <img src="docs/screenshots/giftmate/bo-suu-tap.png" width="220" alt="Bộ ấm trà trong danh sách ý tưởng đã lưu"> |
 
-<!--
-Thêm ba ảnh PNG dọc từ cùng một lần demo, dùng hồ sơ thử và che thông tin riêng.
-Thay dòng "Chờ ảnh" trong bảng trên bằng dòng bên dưới khi đã có đủ tệp.
-| <img src="docs/screenshots/gd2/tim-qua.png" width="220" alt="Điều kiện tìm quà"> | <img src="docs/screenshots/gd2/goi-y.png" width="220" alt="Gợi ý và lý do chọn quà"> | <img src="docs/screenshots/gd2/da-luu.png" width="220" alt="Ý tưởng đã lưu"> |
--->
+### Theo dõi chi tiêu và phản hồi
+
+Khi mua quà, bạn ghi lại giá thực tế để theo dõi ngân sách cả năm.
+Sau khi tặng, bạn có thể lưu phản hồi của người nhận để lần sau dễ chọn hơn.
+
+| Ngân sách năm | Thống kê chi tiêu | Phản hồi sau khi tặng |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/giftmate/quan-ly-ngan-sach.png" width="220" alt="Tổng ngân sách, số tiền đã chi và số dư"> | <img src="docs/screenshots/giftmate/thong-ke.png" width="220" alt="Chi tiêu theo tháng và nhóm quan hệ"> | <img src="docs/screenshots/giftmate/phan-hoi-sau-khi-tang.png" width="220" alt="Giá mua thực tế và phản hồi của Mẹ về bộ ấm trà"> |
 
 ### Quản trị
 
@@ -55,7 +42,7 @@ Thay dòng "Chờ ảnh" trong bảng trên bằng dòng bên dưới khi đã c
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/gd2/admin/san-pham.png" width="220" alt="Tìm và lọc sản phẩm"> | <img src="docs/screenshots/gd2/admin/don-gia.png" width="220" alt="Giá đầu vào và đầu ra theo mô hình"> | <img src="docs/screenshots/gd2/admin/chi-phi.png" width="220" alt="Thống kê chi phí AI theo phiên bản giá"> |
 
-Ảnh quản trị minh họa bằng dữ liệu thử trên React Native Web.
+Các ảnh dùng dữ liệu minh họa trên React Native Web. Giao diện người dùng được trình bày trong khung iPhone.
 
 ## Cách GiftMate hoạt động
 
@@ -65,9 +52,47 @@ Thay dòng "Chờ ảnh" trong bảng trên bằng dòng bên dưới khi đã c
 
 ## Chạy nhanh
 
-Các lệnh dưới đây dùng PowerShell 7 tại thư mục gốc. Cần Docker Desktop cho backend và PostgreSQL,
-Node.js 24 cùng npm cho ứng dụng Expo. Nếu dùng API chung, chuyển thẳng đến [bước 3](#3-chạy-ứng-dụng)
-và đặt URL API của nhóm trong `mobile/.env`.
+Nếu đã có API GiftMate, bạn chỉ cần Node.js 24, npm và Expo Go tương thích SDK 58.
+Để chạy cả hệ thống trên máy, xem [Tự chạy backend](#tự-chạy-backend).
+
+### Cài ứng dụng
+
+Từ thư mục gốc dự án, chạy trong PowerShell 7.
+
+```powershell
+cd mobile
+npm ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+### Kết nối API có sẵn
+
+Trong `mobile/.env`, thay giá trị bên phải dấu `=` bằng URL gốc do nhóm cung cấp.
+Địa chỉ phải kết thúc bằng `/api/v1` đúng một lần.
+
+```dotenv
+EXPO_PUBLIC_API_BASE_URL=<URL_GỐC_API>
+```
+
+Khi điện thoại và máy tính dùng chung Wi-Fi, chạy lệnh sau trong thư mục `mobile`
+rồi quét mã QR để mở ứng dụng.
+
+```powershell
+npm start -- --clear --go --lan
+```
+
+Nếu dùng 4G/5G hoặc Wi-Fi khác, chạy `npm start -- --clear --go --tunnel`.
+Sau khi đổi URL, dừng Metro bằng `Ctrl+C`, chạy lại lệnh và quét mã QR mới.
+Xem [hướng dẫn kết nối](mobile/README.md#expo-go-và-kết-nối-mạng) nếu điện thoại không mở được ứng dụng.
+
+Dùng email để đăng nhập trên Expo Go. Đăng nhập Google cần bản Android native
+và `GOOGLE_CLIENT_ID` trên backend. Chỉ lưu khóa Gemini, thông tin SMTP và mật khẩu
+cơ sở dữ liệu trên máy chủ.
+
+## Tự chạy backend
+
+Cài Docker Desktop và mở PowerShell 7 tại thư mục gốc dự án.
+Các bước dưới đây khởi động Spring Boot và PostgreSQL trên máy của bạn.
 
 ### 1. Chuẩn bị môi trường
 
@@ -102,6 +127,10 @@ GEMINI_MODEL=
 > Flyway V13.1 gỡ các bảng tương ứng trong PostgreSQL và không chuyển dữ liệu sang SQLite.
 > Nếu DB cũ có dữ liệu cần giữ, chọn dự án Compose mới. Tắt profile không khôi phục các bảng đã gỡ.
 
+Để gửi mã [khôi phục mật khẩu](docs/api/password-reset.md), cấu hình `SMTP_HOST`,
+`SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` và `SMTP_FROM` trong `.env` ở gốc repo.
+Dùng nhà cung cấp hỗ trợ STARTTLS. Nếu chưa cấu hình, API gửi mã trả về HTTP 503.
+
 ### 2. Khởi động API và cơ sở dữ liệu
 
 ```powershell
@@ -115,31 +144,23 @@ Lần đầu cần mạng để tải thư viện và mô hình E5. Chờ `db` v
 sau đó kiểm tra API trả `UP`. Nếu chưa sẵn sàng, xem `docker compose -p $project logs --tail 100 backend`.
 Nếu cổng 5432 đang bận, đổi `DB_HOST_PORT` trong `.env`. API dùng cổng 8080.
 
-### 3. Chạy ứng dụng
+### 3. Kết nối ứng dụng với API cục bộ
 
-Mở terminal khác tại thư mục gốc. Chạy Expo trên máy phát triển.
-
-```powershell
-cd mobile
-npm ci
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
-```
+Mở terminal khác và làm theo [Cài ứng dụng](#cài-ứng-dụng) nếu chưa cài.
+Trong thư mục `mobile`, chọn cách chạy theo thiết bị.
 
 | Thiết bị | Cách kết nối |
 | --- | --- |
 | Android Emulator | Đặt `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:8080/api/v1` trong `mobile/.env`, mở máy ảo rồi chạy `npm run android`. |
 | Android qua USB | Bật USB debugging, kiểm tra `adb devices` rồi chạy `npm run android:usb -- --go` với Expo Go hoặc `npm run android:usb` để build bản native. |
 | iPhone cùng Wi-Fi, API local | Chạy `npm run ios:go`, quét mã QR bằng Camera và cho phép truy cập mạng cục bộ. |
-| Thiết bị dùng API chung | Làm theo [Dùng API chung](#dùng-api-chung) rồi mở bằng Expo Go tương thích SDK 58. |
 
-Các lệnh USB và iPhone ở trên dành cho backend cục bộ. Dùng email để đăng nhập qua Expo Go.
-Đăng nhập Google cần bản Android native và `GOOGLE_CLIENT_ID` trên backend.
 Xem [hướng dẫn thiết bị và Google Sign-In](mobile/README.md).
 
 ### 4. Thử một lượt tìm quà
 
-1. Đăng ký bằng email, tạo hồ sơ một người bạn thích đọc sách và chọn dịp sinh nhật.
-2. Nhập ngân sách từ **300.000 đến 500.000 đồng** rồi bấm **Gợi ý sản phẩm**.
+1. Đăng ký bằng email, tạo hồ sơ người nhận thích đọc sách và uống trà và chọn dịp sinh nhật.
+2. Nhập ngân sách từ **200.000 đến 500.000 đồng** rồi bấm **Gợi ý sản phẩm**.
 3. Kiểm tra giá và nơi mua, chọn một món rồi lưu ý tưởng. Mở lại danh sách đã lưu khi mất mạng.
 4. Với cấu hình mẫu, ứng dụng dùng danh mục dự phòng. Để thử xếp hạng bằng Gemini, làm theo phần dưới.
 
@@ -176,13 +197,23 @@ Xem [cách đối chiếu đơn giá](docs/api/gd2/don-gia-ai.md).
 
 ## Tài liệu
 
-[Mục lục đầy đủ](docs/README.md) · [Bằng chứng nghiệm thu](docs/testing/README.md)
+[Mục lục đầy đủ](docs/README.md) · [Kết quả kiểm thử](docs/testing/README.md)
 
 | Phần | Tài liệu |
 | --- | --- |
 | Ứng dụng | [React Native, Expo SDK 58 và TypeScript](mobile/README.md) · [Quy ước mobile](mobile/CONVENTIONS.md) |
 | Backend | [Spring Boot, Java 25 và PostgreSQL 18](backend/README.md) · [Quy ước backend](backend/CONVENTIONS.md) |
 | API | [Hợp đồng API](docs/api/README.md) · [Gợi ý quà và tìm kiếm E5](docs/api/gd2/uc14.md) |
-| Kiểm thử | [Tiêu chí nghiệm thu](backend/ai-docs/issues/20.md) · [Báo cáo thử nghiệm](docs/testing/ai/nghiem-thu-lan-anh.md) |
+| Kiểm thử | [Tiêu chí kiểm thử](backend/ai-docs/issues/20.md) · [Báo cáo thử nghiệm](docs/testing/ai/nghiem-thu-lan-anh.md) |
 | Vận hành | [pgAdmin, kiểm tra danh mục và nhật ký AI](docs/deployment/van-hanh.md) |
 | Phát triển | [Quy trình đóng góp](CONTRIBUTING.md) · [Kiểm tra Flyway](docs/deployment/flyway.md) |
+
+## Nhóm phát triển
+
+| Họ và tên | GitHub |
+| --- | --- |
+| **Vũ Minh Khang** (Nhóm trưởng) | [@Khangvu345](https://github.com/Khangvu345) |
+| Bùi Phạm Nam Khánh | [@Kkhanh-06](https://github.com/Kkhanh-06) |
+| Trần Thị Lan Anh | [@lananhtran123](https://github.com/lananhtran123) |
+| Nguyễn Thị Lan | [@Lan03-NT](https://github.com/Lan03-NT) |
+| Vũ Thị Thương | [@gojo1509](https://github.com/gojo1509) |

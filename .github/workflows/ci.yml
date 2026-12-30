@@ -87,11 +87,12 @@ jobs:
       - name: Install shared tools
         run: npm ci --no-audit
 
-      - name: Lint all PR commits
+      - name: Lint PR commits
         env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: npx --no -- commitlint --from "$BASE_SHA" --to "$HEAD_SHA" --verbose
+        run: bash .github/lint-pr-commits.sh
 
   security-audit:
     runs-on: ubuntu-latest

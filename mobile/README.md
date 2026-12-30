@@ -24,12 +24,12 @@ Sau khi đổi URL, dừng Metro bằng `Ctrl+C`, chọn lệnh bên dưới và
 
 ### Expo Go và kết nối mạng
 
-| Mạng của iPhone | Backend | Lệnh trong thư mục `mobile` |
-| --- | --- | --- |
-| Cùng Wi-Fi với máy tính | Local trên máy chạy Metro | `npm run ios:go` |
-| Cùng Wi-Fi với máy tính | API chung trong `.env` | `npm start -- --clear --go --lan` |
-| 4G/5G hoặc Wi-Fi khác | API chung truy cập được qua Internet | `npm start -- --clear --go --tunnel` |
-| 4G/5G hoặc Wi-Fi khác | Local có tunnel HTTPS riêng cho API | Đặt URL tunnel API kèm `/api/v1` trong `.env`, rồi chạy `npm start -- --clear --go --tunnel` |
+| Mạng của iPhone         | Backend                              | Lệnh trong thư mục `mobile`                                                                  |
+| ----------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Cùng Wi-Fi với máy tính | Local trên máy chạy Metro            | `npm run ios:go`                                                                             |
+| Cùng Wi-Fi với máy tính | API chung trong `.env`               | `npm start -- --clear --go --lan`                                                            |
+| 4G/5G hoặc Wi-Fi khác   | API chung truy cập được qua Internet | `npm start -- --clear --go --tunnel`                                                         |
+| 4G/5G hoặc Wi-Fi khác   | Local có tunnel HTTPS riêng cho API  | Đặt URL tunnel API kèm `/api/v1` trong `.env`, rồi chạy `npm start -- --clear --go --tunnel` |
 
 `--go` chọn Expo Go và `--clear` xóa cache Metro. Với `--lan`, iPhone tải mã ứng dụng trực tiếp từ máy tính qua mạng nội bộ. Với `--tunnel`, iPhone tải mã qua Internet. Giữ Metro chạy trong lúc thử.
 
